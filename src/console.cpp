@@ -460,9 +460,7 @@ void Console::slideTo(bool open) {
     if (!isVisible())
       panel->move(0, -height());
     panelInput.open(input);
-    for (const auto &entry : std::as_const(pending))
-      append(entry);
-    pending.clear();
+    flushLog();
   }
   auto end = QPoint(0, open ? 0 : -height());
   if (!motionAllowed || !slideEnabled) {
@@ -479,19 +477,32 @@ void Console::slideTo(bool open) {
 }
 void Console::write(QString message, Level level) {
   Entry entry{QTime::currentTime().toString("HH:mm:ss"), message, level};
-  if (!isVisible()) {
-    if (pending.size() >= 250)
-      pending.removeFirst();
-    pending.append(entry);
-  } else
-    append(entry);
+  if (pending.size() >= 250)
+    pending.removeFirst();
+  pending.append(entry);
+  if (isVisible())
+    flushLog();
 }
-void Console::append(const Entry &entry) {
+
+void Console::flushLog() {
+  if (pending.isEmpty())
+    return;
   auto *scroll = log->verticalScrollBar();
   bool follow =
       scroll->value() >= scroll->maximum() - 1 && !search->isVisible();
   QTextCursor cursor(log->document());
   cursor.movePosition(QTextCursor::End);
+  // Lay out and scroll the hidden backlog once when the console opens.
+  cursor.beginEditBlock();
+  for (const auto &entry : std::as_const(pending))
+    append(cursor, entry);
+  cursor.endEditBlock();
+  pending.clear();
+  if (follow)
+    scroll->setValue(scroll->maximum());
+}
+
+void Console::append(QTextCursor &cursor, const Entry &entry) {
   // Fold only consecutive event names. Keep inspected payloads verbatim.
   bool simple = entry.level == Event && !entry.text.contains(' ') &&
                 !entry.text.isEmpty();
@@ -551,8 +562,6 @@ void Console::append(const Entry &entry) {
   }
   if (repeats > 1)
     cursor.insertText(QString("  ×%1").arg(repeats), time);
-  if (follow)
-    scroll->setValue(scroll->maximum());
 }
 
 // One missing, extra, replaced or transposed character.

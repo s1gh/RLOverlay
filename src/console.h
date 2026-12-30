@@ -63,7 +63,8 @@ private:
     Level level;
   };
   QList<Entry> pending;
-  void append(const Entry &entry);
+  void flushLog();
+  void append(QTextCursor &cursor, const Entry &entry);
   void submit();
   QString lastEvent;
   int repeats = 0;

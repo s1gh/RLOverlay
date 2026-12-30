@@ -1,8 +1,10 @@
 #include "console.h"
 #include "check.h"
 #include <QApplication>
+#include <QScrollBar>
 #include <QSignalSpy>
 #include <QTemporaryDir>
+#include <QTextBlock>
 #include <QtTest/QTest>
 
 // Exercise the game-sized Wayland panel arrangement on the test desktop.
@@ -57,11 +59,31 @@ static void testSharedSurface(const QString &file) {
   CHECK(!surface.isVisible());
 }
 
+static void testBacklog(const QString &file) {
+  Console console(file);
+  console.fit({1280, 720});
+  auto *log = console.findChild<QPlainTextEdit *>("log");
+  QSignalSpy changes(log, &QPlainTextEdit::textChanged);
+  for (int i = 0; i < 250; ++i)
+    console.write(QString("Message %1").arg(i));
+  console.write("PlayerJoined", Console::Event);
+  console.write("PlayerJoined", Console::Event);
+  CHECK(changes.isEmpty());
+  console.toggle(false);
+  CHECK(changes.size() == 1);
+  CHECK(log->blockCount() == 249);
+  CHECK(log->document()->firstBlock().text().endsWith("Message 2"));
+  CHECK(log->toPlainText().endsWith("PlayerJoined  ×2"));
+  auto *scroll = log->verticalScrollBar();
+  CHECK(scroll->maximum() > 0 && scroll->value() == scroll->maximum());
+}
+
 int main(int argc, char **argv) {
   QApplication app(argc, argv);
   QTemporaryDir tmp;
   CHECK(tmp.isValid());
   testSharedSurface(tmp.filePath("shared.ini"));
+  testBacklog(tmp.filePath("backlog.ini"));
   auto path = tmp.filePath("console.ini");
   Console c(path);
   c.fit({2560, 1440});
