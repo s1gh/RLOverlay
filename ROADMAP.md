@@ -9,7 +9,7 @@ Keep the native event API tied to game packets and observable state changes. Put
 - Optional [Velocity](plugins/velocity) widget with live ball speed, match records and switchable units.
 - [Player setup](README.md#select-your-account) with connection guidance, measured snapshot rate, automatic roster updates and explicit account selection.
 - Native [Settings](README.md#settings) for on-demand animated previews, typed controls, layouts, shortcut recording, player selection and confirmed data resets.
-- [Starter widget](examples/starter), LuaLS definitions and automated checks against the running plugin API.
+- [Starter widget](examples/starter), [Goal Gap example](examples/goalgap), LuaLS definitions and automated checks against the running plugin API.
 - Linux and Windows build and test workflows in [GitHub Actions](.github/workflows/ci.yml).
 - Standalone [plugin development mode](README.md#develop-a-plugin) with reload on save, sample matches and simulated packets.
 - Unified Lua event subscriptions, player and match helpers, raw Stats API access, and console event inspection. See the [event reference](README.md#event-reference).

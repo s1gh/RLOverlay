@@ -1,0 +1,19 @@
+#panel {
+    background: rgba(13, 21, 40, 242);
+    border: 1px solid #34475f;
+    border-radius: 12px;
+}
+#title {
+    font: bold 12px "Fira Sans";
+    letter-spacing: 1px;
+    color: #cad8ec;
+}
+#lead {
+    font: italic bold 22px "Fira Sans Condensed";
+    border-radius: 7px;
+    color: #dfeaff;
+    background: #22334b;
+}
+#lead[state="tied"] { color: #86efda; background: #143b40; }
+#lead[state="BLUE"] { background: #1554ad; color: #ebf9ff; }
+#lead[state="ORANGE"] { background: #ff9857; color: #311608; }

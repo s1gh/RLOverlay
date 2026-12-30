@@ -1,0 +1,19 @@
+{
+  "api": 1,
+  "name": "Goal Gap",
+  "description": "See which team leads and by how many goals",
+  "x": 28, "y": 210, "width": 232, "height": 64,
+  "resizeMode": "responsive",
+  "layout": {
+    "padding": 6,
+    "children": [
+      {"id": "title", "text": "GOAL GAP", "center": true, "grow": 2},
+      {"id": "lead", "text": "—", "center": true, "grow": 3}
+    ]
+  },
+  "portrait": {
+    "below": 1,
+    "width": 128, "height": 144,
+    "layout": {"direction": "column"}
+  }
+}

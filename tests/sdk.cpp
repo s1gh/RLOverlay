@@ -94,4 +94,29 @@ int main(int argc, char **argv) {
   CHECK(widget.updateVisibility({{"mode", "match"}, {"phase", "live"}}));
   CHECK(widget.visibleInMatch() && blue->text() == "9" &&
         orange->text() == "6");
+
+  // Loading mid-match must work without waiting for the next goal.
+  api.state = QJsonObject{
+      {"Game",
+       QJsonObject{
+           {"Teams", QJsonArray{QJsonObject{{"TeamNum", 0}, {"Score", 3}},
+                                QJsonObject{{"TeamNum", 1}, {"Score", 1}}}}}}};
+  CHECK(examples.preview("goalgap").isEmpty());
+  auto &gap = *examples.active.front();
+  auto *lead = gap.findChild<QLabel *>("lead");
+  auto *title = gap.findChild<QLabel *>("title");
+  CHECK(lead && title && title->x() < lead->x());
+  CHECK(lead->text() == "BLUE +2" && lead->property("state") == "BLUE");
+  gap.place({0, 0, 128, 144});
+  CHECK(title->y() < lead->y());
+  auto score = [&](int blue, int orange) {
+    QJsonObject totals{{"blue", blue}, {"orange", orange}};
+    CHECK(gap.deliver("MatchChanged", {{"score", totals}}, false));
+  };
+  score(3, 3);
+  CHECK(lead->text() == "TIED" && lead->property("state") == "tied");
+  score(3, 4);
+  CHECK(lead->text() == "ORANGE +1" && lead->property("state") == "ORANGE");
+  CHECK(gap.deliver("MatchChanged", {}, false));
+  CHECK(lead->text() == "—" && lead->property("state") == "waiting");
 }

@@ -5,7 +5,6 @@
   "x": 28, "y": 140, "width": 240, "height": 56,
   "resizeMode": "responsive",
   "layout": {
-    "direction": "row",
     "children": [
       {"id": "blue", "center": true, "fadeMs": 180},
       {"id": "title", "center": true, "text": "SHOTS", "grow": 2},

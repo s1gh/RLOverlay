@@ -261,7 +261,7 @@ events.emit GoalReplayStart
 events.emit GoalReplayEnd
 ```
 
-Press F4 and drag a side until the frame is taller than it is wide. The totals should stack around the title. The same Lua handler updates either arrangement.
+Run `overlay.edit` or press the edit shortcut (F4 by default), then drag a side until the frame is taller than it is wide. The totals should stack around the title. The same Lua handler updates either arrangement.
 
 | To change | Edit | Try this |
 | --- | --- | --- |
@@ -278,6 +278,30 @@ end)
 Each key matches a label ID. Numbers such as `7.0` display as `7`. Pass a string such as `"07"` to preserve formatting. The host sends the current totals on load, so the starter needs no polling loop or custom preview data.
 
 To start your own plugin, copy `examples/starter` to `plugins/mywidget`, change its name in `plugin.json`, and launch `./build/rloverlay --mode dev`. Enter `plugin.preview mywidget` and edit the three files. A file save reloads the active preview. If a change fails, check the console. JSON syntax errors include the line number. A message such as `wide: Unknown label scroe` points to a variant that uses the wrong ID. A message such as `TeamShotsChanged — Unknown label 'scroe'` points to the Lua callback. Correct the ID in the indicated file and save again.
+
+#### Try a widget that changes color
+
+In the same session with `--plugins examples`, switch to [Goal Gap](examples/goalgap). The sample starts tied. Send these snapshots one at a time to see **BLUE +2**, **TIED** and **ORANGE +1**.
+
+```text
+plugin.preview goalgap
+events.emit UpdateState {"Game":{"PlaylistId":6,"Teams":[{"TeamNum":0,"Score":3},{"TeamNum":1,"Score":1}]}}
+events.emit UpdateState {"Game":{"PlaylistId":6,"Teams":[{"TeamNum":0,"Score":3},{"TeamNum":1,"Score":3}]}}
+events.emit UpdateState {"Game":{"PlaylistId":6,"Teams":[{"TeamNum":0,"Score":3},{"TeamNum":1,"Score":4}]}}
+```
+
+[main.lua](examples/goalgap/main.lua) returns a label's text and `state` together. [style.qss](examples/goalgap/style.qss) maps each state to colors. Try editing the orange background while Orange leads. Reloading picks up the current score, and rotating the layout requires no Lua changes.
+
+Choose an event based on what the widget needs when enabled halfway through a match.
+
+| What to show | Subscribe to | On load with a current snapshot |
+| --- | --- | --- |
+| Current score or lead | `MatchChanged` | Current score if both teams reported one |
+| Team shot totals | `TeamShotsChanged` | Current totals |
+| A change in score | `TeamScoreChanged` | Waits for a change |
+| A scorer announcement | `GoalScored` | Waits for the next goal |
+
+See the [event reference](#event-reference) for payload fields. Each `UpdateState` replaces the entire snapshot. If the score is missing, Goal Gap shows a dash until both scores arrive.
 
 #### Preview the bundled widgets
 
@@ -512,7 +536,7 @@ To follow a packet from the game to a widget, start with `feed.receive` and `Ove
 
 ### Repeatable tests
 
-[GitHub Actions](.github/workflows/ci.yml) builds and runs CTest on Linux and Windows. Use `ctest --test-dir build -R "sdk|api|preview" --output-on-failure` for a focused plugin check after building. The SDK test compares Lua function names, event names and raw subscriptions with the host, then loads the starter. The API tests check command declarations. Run the `events` test for event payloads and `plugin` for layout validation.
+[GitHub Actions](.github/workflows/ci.yml) builds and runs CTest on Linux and Windows. Use `ctest --test-dir build -R "sdk|api|preview" --output-on-failure` for a focused plugin check after building. The SDK test compares Lua function names, event names and raw subscriptions with the host, then exercises both example widgets in wide and portrait layouts. The API tests check command declarations. Run the `events` test for event payloads and `plugin` for layout validation.
 
 ```sh
 QT_QPA_PLATFORM=offscreen ./build/rloverlay --preview --mode static --duration 500 --snapshot preview.png
@@ -666,7 +690,7 @@ A snapshot alone cannot reliably distinguish a live round from a countdown. `unk
 
 ### Widget visibility
 
-RLOverlay hides all HUD widgets at startup, on disconnect and when a match or replay resets. Widgets need an `UpdateState` with a nonempty `Game` object. If RLOverlay saw `MatchCreated`, it also waits for `MatchInitialized`, `CountdownBegin` or `RoundStarted` so team selection stays clear. Free Play, training and replay playback skip this wait. When RLOverlay connects without seeing any start events, it waits for a player on blue or orange, or a kickoff signal. This keeps the HUD hidden in empty and spectator-only lobbies while allowing mid-match restarts. This keeps the HUD off the main menu and hides it between sessions. The Stats API has no loading screen signal, so the timing can differ from the loading screen itself. The console, Settings and HUD editor remain available.
+RLOverlay hides all HUD widgets at startup, on disconnect and when a match or replay resets. Widgets need an `UpdateState` with a nonempty `Game` object. If RLOverlay saw `MatchCreated`, it also waits for `MatchInitialized`, `CountdownBegin` or `RoundStarted` so team selection stays clear. Free Play, training and replay playback skip this wait. When RLOverlay connects without seeing any start events, it waits for a player on blue or orange, or a kickoff signal. This keeps the HUD hidden in empty and spectator-only lobbies while allowing mid-match restarts. The Stats API has no loading screen signal, so the timing can differ from the loading screen itself. The console, Settings and HUD editor remain available.
 
 Register one optional `rl.visibleWhen` rule at startup. It receives the same fields as `rl.match()` and must return a boolean. For a replay-only widget use
 
@@ -695,7 +719,7 @@ Hidden widgets still receive events. The player's HUD and widget toggles and gam
 Events carry `matchId` when known. Choose one event for each job.
 
 - Use `GoalScored` to announce the scorer.
-- Use `TeamScoreChanged` to display the updated score. The game sends goals and scores separately in either order, so adding a point yourself can double-count a goal.
+- Use `MatchChanged` to display the current score and `TeamScoreChanged` to react to a score change. The game sends goals and scores separately in either order, so adding a point yourself can double-count a goal.
 - Use `MatchChanged` to display the score and clock together. Use `StateUpdated` when you need every packet, for example to read changing boost levels from `rl.players()`.
 - Use `Save` for saves and `EpicSave` for epic saves. Each award produces one plugin event. Use `rl.raw.on("StatfeedEvent", ...)` to see every original award.
 
