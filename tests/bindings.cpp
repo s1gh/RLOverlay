@@ -1,12 +1,7 @@
 #include "bindings.h"
+#include "check.h"
 #include <QFile>
 #include <QTemporaryDir>
-
-#define CHECK(condition)                                                       \
-  do {                                                                         \
-    if (!(condition))                                                          \
-      qFatal("Line %d: %s", __LINE__, #condition);                             \
-  } while (false)
 
 int main() {
   QTemporaryDir tmp;
@@ -14,7 +9,9 @@ int main() {
   const auto path = tmp.filePath("settings/shortcuts.json");
   ShortcutSettings settings(path);
   auto initial = settings.list();
-  CHECK(settings.bindings()[0].trigger() == "CTRL+SHIFT+k");
+  CHECK(settings.bindings()[0].trigger() == "F2");
+  CHECK(settings.bindings()[1].trigger() == "F3");
+  CHECK(settings.bindings()[2].trigger() == "F4");
   CHECK(!QFile::exists(path));
   CHECK(settings.change("console F2").isEmpty());
   CHECK(settings.change("overlay shift+ctrl+k").isEmpty());
@@ -38,6 +35,8 @@ int main() {
   CHECK(settings.bindings()[0].trigger() == "grave");
   CHECK(settings.change("console |").isEmpty());
   CHECK(settings.bindings()[0].trigger() == "bar");
+  CHECK(settings.arguments({"bind", "console"})["|"] == "Current shortcut");
+  CHECK(settings.arguments({"bind", "unknown"}).isEmpty());
   CHECK(ShortcutSettings(path).bindings()[0].text() == "Bar");
   CHECK(!settings.change("edit Pipe").isEmpty());
   CHECK(settings.change("console Ctrl+|").isEmpty());
@@ -48,7 +47,7 @@ int main() {
   CHECK(ShortcutSettings(path).list() == initial);
   QFile corrupt(path);
   CHECK(corrupt.open(QIODevice::WriteOnly));
-  corrupt.write(R"({"console":"Ctrl+Shift+E"})");
+  corrupt.write(R"({"console":"F4"})");
   corrupt.close();
   CHECK(ShortcutSettings(path).list() == initial);
   ShortcutSettings blocked(path + "/cannot-write");

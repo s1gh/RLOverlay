@@ -29,12 +29,16 @@ def run(*args, expected=0, preview=True):
 with tempfile.TemporaryDirectory() as folder:
     tmp = Path(folder)
     (tmp / "defaults").mkdir()
-    for flag in ("--console", "--edit"):
+    for flag in ("--console", "--edit", "--settings"):
         metrics = tmp / "unfocused.json"
         run("--mode", "demo", flag, "--duration", "120", "--diagnostics", metrics, preview=False)
         hidden = json.loads(metrics.read_text())
-        assert not any(hidden[key] for key in ("visible", "console_visible", "editing"))
+        assert not any(hidden[key] for key in ("visible", "console_visible", "editing", "settings_visible"))
         assert all(p["paints"] == 0 for p in hidden["plugins"].values())
+    run("--mode", "demo", "--settings", "--duration", "150", "--diagnostics", metrics)
+    panel = json.loads(metrics.read_text())
+    assert panel["settings_visible"] and not panel["console_visible"] and not panel["editing"]
+    assert not (tmp / "defaults" / "plugins-preview.json").exists()
     png = tmp / "preview.png"
     report = run("--mode", "static", "--duration", "450", "--snapshot", png)
     assert png.stat().st_size > 1000, "Empty preview"
@@ -55,11 +59,16 @@ with tempfile.TemporaryDirectory() as folder:
     first = json.dumps(state)
     state["Data"]["Game"]["TimeSeconds"] -= 1
     feed.write_text((first + "\n") * 30 + "bad\n" + json.dumps(state) + "\n")
-    report = run("--replay", feed, "--no-motion")
+    report = run("--replay", feed, "--no-motion", "--diagnostics", metrics)
+    widgets = json.loads(metrics.read_text())["plugins"]
+    assert widgets["scoreboard"]["callbacks"] == 2 and widgets["shots"]["callbacks"] == 1, widgets
     assert "packets=31 invalid=1" in report, report
     assert "scoreboard updates=2" in report and "shots updates=1" in report, report
     feed.write_text(first + '\n{"Event":"MatchDestroyed","Data":{}}\n')
-    report = run("--replay", feed)
+    report = run("--replay", feed, "--diagnostics", metrics)
+    history = json.loads(metrics.read_text())["hud_history"]
+    assert "shots shown" in history[0] and "shots hidden" in history[-1], history
+    assert "MatchDestroyed" in history[-1], history
     assert "scoreboard updates=2" in report and "shots updates=2" in report, report
 
     plugins = tmp / "plugins"
@@ -184,7 +193,7 @@ end)
     sequence = [
         ("MatchInitialized", {}), ("RoundStarted", {}),
         ("UpdateState", snapshot(0)),
-        ("BallHit", {"Players": [blue], "Ball": {"PostHitSpeed": 1500}}),
+        ("BallHit", {"Players": [blue], "Ball": {"PostHitSpeed": 54}}),
         ("StatfeedEvent", {"EventName": "Shot", "MainTarget": blue}),
         ("StatfeedEvent", {"EventName": "AerialGoal", "MainTarget": blue}),
         ("GoalScored", {"Scorer": blue, "BallLastTouch": {"Player": orange}}),
@@ -206,10 +215,14 @@ end)
         packets.append(dict(Event="MatchEnded", Data=dict(MatchGuid=guid, WinnerTeamNum=winner)))
     feed.write_text("\n".join(map(json.dumps, packets)))
     prefs = tmp / "plugins-preview.json"
-    root = str(Path("plugins").resolve())
+    # QDir uses forward slashes for config keys on every platform.
+    root = Path("plugins").resolve().as_posix()
     prefs.write_text(json.dumps({root: {"session": {"enabled": True}}}))
     report = run("--layout-file", tmp / "layouts.json", "--replay", feed, "--player-id", "Steam|123|0")
     assert "session updates=4" in report and "error:" not in report, report
+    assert "storage" not in json.loads(prefs.read_text())[root]["session"]
+    prefs.write_text(json.dumps({root: {"session": {"enabled": True, "settings": {"keepResults": True}}}}))
+    run("--layout-file", tmp / "layouts.json", "--replay", feed, "--player-id", "Steam|123|0")
     assert json.loads(prefs.read_text())[root]["session"]["storage"]["Steam|123|0"] == "Wone\nWtwo\nLthree\n"
     # Once effects settle, the exact same labels should appear in both profiles.
     demo = dict(Event="StatfeedEvent", Data=dict(MatchGuid="one", EventName="Demolish",

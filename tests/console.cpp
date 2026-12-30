@@ -1,17 +1,67 @@
 #include "console.h"
+#include "check.h"
 #include <QApplication>
+#include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QtTest/QTest>
 
-#define CHECK(x)                                                               \
-  do {                                                                         \
-    if (!(x))                                                                  \
-      qFatal("line %d %s", __LINE__, #x);                                      \
-  } while (false)
+// Exercise the game-sized Wayland panel arrangement on the test desktop.
+static void testSharedSurface(const QString &file) {
+  QWidget surface;
+  Console console(file, &surface);
+  QWidget settings(&surface);
+  settings.hide();
+  PanelInput settingsInput(settings);
+  QPushButton done(&settings);
+  const auto screen = qApp->primaryScreen()->size();
+  qApp->setProperty("targetMonitor", qApp->primaryScreen()->name());
+  console.fit(screen);
+  console.toggle(false);
+  CHECK(QTest::qWaitForWindowActive(&surface));
+  CHECK(surface.size() == screen && console.isVisible() &&
+        !settings.isVisible());
+  auto *input = console.findChild<QLineEdit *>("command");
+  auto outside = surface.rect().bottomRight() - QPoint(5, 5);
+  CHECK(!console.geometry().contains(outside));
+  CHECK(surface.grab().toImage().pixelColor(outside).alpha() == 0);
+  QTest::mouseMove(input);
+  QTest::mouseMove(&surface, outside);
+  QTest::mouseClick(&surface, Qt::LeftButton, {}, outside);
+  CHECK(QApplication::focusWidget() == input);
+  QTest::keyClick(QGuiApplication::focusWindow(), Qt::Key_A);
+  CHECK(input->text() == "a");
+  QSignalSpy hidden(surface.windowHandle(), &QWindow::visibleChanged);
+  console.execute = [&](QString cmd) {
+    CHECK(cmd == "settings");
+    settings.setFixedSize(300, 200);
+    settingsInput.place(screen, {100, 100});
+    settingsInput.open(&done);
+    console.dismiss();
+  };
+  auto *open = console.findChild<QPushButton *>("openSettings");
+  QTest::mouseMove(open);
+  QTest::mouseClick(open, Qt::LeftButton);
+  CHECK(settings.isVisible() && !console.isVisible() && hidden.isEmpty());
+  QTest::mouseMove(&surface, outside);
+  CHECK(done.hasFocus());
+  QTest::mouseMove(&done);
+  QObject::connect(&done, &QPushButton::clicked, &settings, &QWidget::hide);
+  QTest::mouseClick(&done, Qt::LeftButton);
+  CHECK(!surface.isVisible());
+  settingsInput.open(&done);
+  CHECK(settings.isVisible() && !console.isVisible());
+  console.toggle(false);
+  settings.hide();
+  CHECK(console.isVisible() && surface.isVisible());
+  console.dismiss();
+  CHECK(!surface.isVisible());
+}
+
 int main(int argc, char **argv) {
   QApplication app(argc, argv);
   QTemporaryDir tmp;
   CHECK(tmp.isValid());
+  testSharedSurface(tmp.filePath("shared.ini"));
   auto path = tmp.filePath("console.ini");
   Console c(path);
   c.fit({2560, 1440});
@@ -275,6 +325,8 @@ int main(int argc, char **argv) {
   game.show();
   game.activateWindow();
   CHECK(QTest::qWaitForWindowActive(&game));
+  if (QGuiApplication::platformName() == "offscreen")
+    QCursor::setPos(c.geometry().bottomLeft() + QPoint(0, 20));
   for (bool animate : {true, false}) {
     c.toggle(animate);
     CHECK(QTest::qWaitForWindowActive(&c));

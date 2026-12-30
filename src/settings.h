@@ -1,0 +1,57 @@
+#pragma once
+#include "platform.h"
+#include <functional>
+#include <memory>
+
+class Overlay;
+class QLabel;
+class QPushButton;
+class QScrollArea;
+class QVBoxLayout;
+
+class Settings final : public QWidget {
+public:
+  explicit Settings(Overlay &session);
+  void open();
+  void releaseInput();
+  void updatePlayers();
+  void updatePlayerNotice(bool reposition);
+  bool playerNoticeVisible() const;
+  bool captureShortcut(int id);
+
+protected:
+  void keyPressEvent(QKeyEvent *event) override;
+  void hideEvent(QHideEvent *event) override;
+
+private:
+  enum Page { PluginsPage, LayoutPage, KeysPage, PlayerPage, DataPage };
+  Overlay &app;
+  PanelInput panelInput{*this};
+  Page page = PluginsPage;
+  QString selected;
+  QWidget *tabs;
+  QScrollArea *scroll;
+  QLabel *message, *setupStatus;
+  QPushButton *done, *backToGame, *confirm, *cancel;
+  std::function<void()> pending;
+
+  void clearPage();
+  void refresh(const QString &notice = {});
+  void ask(const QString &question, std::function<void()> action);
+  void refreshPluginOptions(const QString &notice);
+  void pluginPage(QVBoxLayout *body);
+  void layoutPage(QVBoxLayout *body);
+  void shortcutPage(QVBoxLayout *body);
+  struct Roster {
+    bool connected, replay, inMatch;
+    QList<QPair<QString, QString>> accounts;
+    bool operator==(const Roster &) const = default;
+  };
+  Roster roster() const;
+  Roster displayed{};
+  bool waitingForPlayer = false;
+  std::unique_ptr<QWidget> playerNotice;
+  void playerSetup(QVBoxLayout *body);
+  void playerPage(QVBoxLayout *body);
+  void dataPage(QVBoxLayout *body);
+};

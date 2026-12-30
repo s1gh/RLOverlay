@@ -1,13 +1,6 @@
+#include "check.h"
 #include "hyprfocus.h"
-#include <cstdio>
 using namespace Focus;
-#define CHECK(condition)                                                       \
-  do {                                                                         \
-    if (!(condition)) {                                                        \
-      fprintf(stderr, "Failed at line %d: %s\n", __LINE__, #condition);        \
-      return 1;                                                                \
-    }                                                                          \
-  } while (false)
 
 int main() {
   CHECK(hyprEvent("activewindow>>RocketLeague.exe,Rocket League") ==
@@ -36,21 +29,32 @@ int main() {
   CHECK(outputName({monitor}, 7) == "DP-2");
   CHECK(outputName({monitor}, 0).isEmpty());
   CHECK(outputName({monitor}, -1).isEmpty());
-  auto workspace = passiveWorkspace({monitor}, "DP-2");
-  CHECK(workspace == "game");
-  CHECK(gameOnWorkspace({other, rocket}, workspace));
+  auto workspace = visibleWorkspace({monitor}, "DP-2");
+  CHECK(workspace.name == "game" && !workspace.focused);
+  CHECK(gameOnWorkspace({other, rocket}, workspace.name));
   CHECK(!gameOnWorkspace({rocket}, "another"));
-  CHECK(!gameOnWorkspace({}, workspace));
+  CHECK(!gameOnWorkspace({}, workspace.name));
   other["focusHistoryID"] = 0;
-  CHECK(!gameOnWorkspace({rocket, other}, workspace));
+  CHECK(!gameOnWorkspace({rocket, other}, workspace.name));
   rocket["hidden"] = true;
-  CHECK(!gameOnWorkspace({rocket}, workspace));
+  CHECK(!gameOnWorkspace({rocket}, workspace.name));
+  rocket["hidden"] = false;
   monitor["focused"] = true;
-  CHECK(passiveWorkspace({monitor}, "DP-2").isEmpty());
+  const auto returning = visibleWorkspace({monitor}, "DP-2");
+  CHECK(returning.focused && returning.name == "game");
+  // A foreground terminal on the game workspace must still hide Settings.
+  CHECK(workspaceFocus(returning, {rocket, other}, true, true) ==
+        Window::Other);
+  CHECK(workspaceFocus(returning, {rocket}, false, false) == Window::Other);
+  CHECK(workspaceFocus({"desktop", true}, {rocket}, true, true) ==
+        Window::Other);
+  CHECK(workspaceFocus(workspace, {rocket}, false, false) == Window::Passive);
+  CHECK(workspaceFocus(returning, {rocket}, true, false) == Window::Passive);
+  CHECK(workspaceFocus(returning, {rocket}, true, true) == Window::Game);
   monitor["focused"] = false;
   monitor["specialWorkspace"] = QJsonObject{{"name", "special:term"}};
-  CHECK(passiveWorkspace({monitor}, "DP-2").isEmpty());
-  CHECK(passiveWorkspace({monitor}, "DP-3").isEmpty());
+  CHECK(visibleWorkspace({monitor}, "DP-2").name.isEmpty());
+  CHECK(visibleWorkspace({monitor}, "DP-3").name.isEmpty());
 
   Gate gate;
   int changes = 0;

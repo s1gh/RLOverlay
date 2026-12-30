@@ -1,16 +1,14 @@
 """Exercise the report, file adapters and invalid-run checks without a display."""
 
-import importlib.util
 import json
 from pathlib import Path
+import sys
 import tempfile
 import unittest
 
-spec = importlib.util.spec_from_file_location(
-    "runner", Path(__file__).parents[1] / "tools/benchmark.py"
-)
-runner = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(runner)
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from tools import benchmark as runner
+from tools.frametimes import frame_stats, read_column
 
 
 class Benchmark(unittest.TestCase):
@@ -53,6 +51,16 @@ class Benchmark(unittest.TestCase):
                 "ProcessID,SwapChainAddress,MsBetweenPresents\na,s,0\na,s,4\na,s,5\nb,y,30\n"
             )
             self.assertEqual(runner.frames(path, 240, True)["median"], 4.5)
+
+    def test_custom_csv(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "capture.csv"
+            path.write_text("capture metadata\nframe, ms\n1, 4.0\n2, 12.0\n")
+            report = frame_stats(read_column(path, "ms"), 240)
+            self.assertEqual(report["median"], 8)
+            self.assertEqual(report["over_two_pct"], 50)
+            with self.assertRaisesRegex(ValueError, "missing column"):
+                list(read_column(path, "unknown"))
 
     def test_compare(self):
         rows = []
@@ -142,9 +150,12 @@ class Benchmark(unittest.TestCase):
         with self.assertRaises(ValueError):
             runner.validate(metrics, "listener", 60)
         metrics.update(ticks=600, tick_span_ms=59999)
+        with self.assertRaisesRegex(ValueError, "No widgets enabled"):
+            runner.validate(metrics, "animated", 60)
+        metrics["plugins"] = {"scoreboard": {"error": "", "updates": 0}}
         with self.assertRaisesRegex(ValueError, "lost focus"):
             runner.validate(dict(metrics, focus_losses=1), "static", 60)
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, "No widget changes"):
             runner.validate(metrics, "animated", 60)
 
 

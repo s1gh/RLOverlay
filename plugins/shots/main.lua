@@ -1,5 +1,6 @@
 rl.visibleWhen(function(match)
-    return match.phase ~= "none" and match.phase ~= "lobby" and match.phase ~= "replay"
+    return match.mode == "match" and match.phase ~= "lobby"
+        and match.phase ~= "replay" and not match.isReplay
 end)
 
 local function reset()
@@ -8,14 +9,9 @@ end
 
 rl.on("MatchDestroyed", reset)
 rl.on("Disconnected", reset)
-rl.on("StateUpdated", function()
-    local totals = {[0]=0, [1]=0}
-    for _, player in ipairs(rl.players()) do
-        local team = player.team
-        if totals[team] then totals[team] = totals[team] + (player.shots or 0) end
-    end
-    local sum = totals[0] + totals[1]
+rl.on("TeamShotsChanged", function(shots)
+    local sum = shots.blue + shots.orange
     if sum == 0 then return reset() end
-    return {share={fill=totals[0] / sum}, track={fill=1},
-            left=string.format("%d", totals[0]), right=string.format("%d", totals[1])}
+    return {share={fill=shots.blue / sum}, track={fill=1},
+            left=shots.blue, right=shots.orange}
 end)

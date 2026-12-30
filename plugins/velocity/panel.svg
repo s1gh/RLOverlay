@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="324" height="96" viewBox="0 0 324 96">
+ <defs>
+  <linearGradient id="base" x2=".9" y2=".4">
+   <stop stop-color="#273a4e"/><stop offset=".49" stop-color="#101928"/><stop offset="1" stop-color="#121c2e"/>
+  </linearGradient>
+  <linearGradient id="speed" x2=".95" y2=".28">
+   <stop stop-color="#74f7ff"/><stop offset=".74" stop-color="#ccff5c"/>
+  </linearGradient>
+ </defs>
+ <path d="M15 1H323V81L308 95H1V15Z" fill="url(#base)" fill-opacity=".97" stroke="#4b6272"/>
+ <path d="M0 36V14L14 0H153L143 3H16L3 16Z" fill="url(#speed)"/>
+ <path d="M154 0H166L160 3H148ZM170 0H177L171 3H164Z" fill="#c6f972"/>
+ <path d="M6 70L63 4H82L25 70ZM30 70L87 4H92L35 70Z" fill="#a2ed52" opacity=".055"/>
+ <path d="M130 72L186 5H205L149 72ZM156 72L208 8V16L162 72Z" fill="#b4dbe9" opacity=".035"/>
+ <path d="M324 65V82L309 96H278L286 93H307L321 80Z" fill="#75e4f7"/>
+</svg>

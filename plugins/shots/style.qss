@@ -4,3 +4,7 @@ QLabel { font: italic 900 24px "Fira Sans Condensed"; }
 #title { color: #c5d7ef; font: 600 12px "Fira Sans"; letter-spacing: 1px; }
 #track { background: #fc8740; }
 #share { background: #45bcff; }
+#rail { background: #325579; }
+#panel[compact="true"] #left, #panel[compact="true"] #right { font-size: 32px; }
+#panel[wide="true"] #left, #panel[wide="true"] #right { font-size: 22px; }
+#panel[wide="true"] #title { font-size: 14px; }

@@ -1,6 +1,8 @@
 #pragma once
 #include "api.h"
+#include "layout.h"
 #include "motion.h"
+#include "option.h"
 #include <QLabel>
 #include <QWidget>
 enum class HudState;
@@ -8,25 +10,29 @@ struct lua_State;
 class HudLabel;
 class Plugin final : public QWidget {
 public:
-  explicit Plugin(const QString &path, Api &api, bool commands, Motion &motion,
-                  const QJsonObject &config = {});
+  explicit Plugin(const QString &path, Api &game, bool allowCommands,
+                  Motion &animator, const QJsonObject &config = {});
   ~Plugin() override;
   bool subscribed(const QString &name) const { return handlers.contains(name); }
-  bool deliver(const QString &event, const QJsonObject &data, bool animate);
+  bool deliver(const QString &event, const QJsonObject &payload, bool animate);
   QString id, title, error;
   bool enabled = true;
   QJsonObject defaults, settings, storage;
+  QMap<QString, PluginOption> options;
   QMap<QString, QString> consoleCommands;
   std::function<void()> storageChanged;
   QMap<QString, QString> complete(const QString &name, const QString &args);
   QString runCommand(const QString &name, const QString &args);
   QRect original, placed;
+  ResizeMode resizeMode = ResizeMode::Proportional;
   bool updateVisibility(const QJsonObject &match);
   bool visibleInMatch() const { return ruleVisible; }
   bool hiddenByUser = false;
   void place(QRect r);
-  void setHudState(HudState state);
-  qint64 updates = 0, paints = 0;
+  QPixmap editorImage();
+  QRect contentBounds() const { return panel->childrenRect(); }
+  void setHudState(HudState state, QWidget *openPanel = nullptr);
+  qint64 updates = 0, paints = 0, callbacks = 0;
 
 protected:
   void paintEvent(QPaintEvent *) override;
@@ -37,10 +43,33 @@ private:
   Motion &motion;
   QWidget *panel = nullptr;
   QString style;
-  QHash<QLabel *, QByteArray> artwork;
+  struct Artwork {
+    QString file;
+    QByteArray bytes;
+  };
+  QHash<QLabel *, Artwork> artwork;
+  QList<QLabel *> editorPlaceholders;
   void renderArt();
+  void applyStyle();
+  QRect labelBounds(QLabel *label) const;
   void placeLabel(QLabel *label);
   QHash<QLabel *, QRect> bounds;
+  struct Variant {
+    QJsonObject layout;
+    QSize size;
+    double threshold = 0;
+    QHash<QLabel *, QRect> boxes;
+    QHash<QLabel *, Artwork> art;
+  };
+  QJsonObject layout;
+  QHash<QString, QRect> layoutBoxes;
+  QString readLayouts(const QJsonObject &spec, QJsonArray &fields);
+  void reflow();
+  double layoutScale() const;
+  Variant compact, portrait, wide;
+  const Variant *variant = nullptr;
+  void selectLayout();
+  QSize designSize() const { return variant ? variant->size : original.size(); }
   Api &api;
   bool commands;
   bool loading = true;
@@ -51,6 +80,7 @@ private:
   QHash<QString, QList<int>> handlers;
   void bindApi();
   bool apply(bool animate);
-  bool invoke(int ref, const QJsonValue &argument, bool animate,
-              QString *reply = nullptr);
+  bool applyLabel(HudLabel *label, bool animate);
+  bool invoke(int ref, const QString &handler, const QJsonValue &argument,
+              bool animate, QString *reply = nullptr);
 };

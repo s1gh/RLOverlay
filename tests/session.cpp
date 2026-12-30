@@ -1,11 +1,17 @@
 // Link the application's real entry point to deterministic desktop events.
+#include "check.h"
 #include "console.h"
 #include "feed.h"
-#include "focus.h"
+#include "hyprfocus.h"
 #include "layout.h"
 #include "platform.h"
 #include "plugin.h"
+#include "settings.h"
 #include <QApplication>
+#include <QScrollArea>
+#include <QScrollBar>
+#include <QSignalSpy>
+#include <QSlider>
 #include <QtTest/QTest>
 
 static std::function<void(int)> shortcut;
@@ -28,11 +34,6 @@ template <typename T> static T *window() {
       return match;
   return nullptr;
 }
-#define CHECK(condition)                                                       \
-  do {                                                                         \
-    if (!(condition))                                                          \
-      qFatal("Line %d: %s", __LINE__, #condition);                             \
-  } while (false)
 
 static void testDisplays(Focus::Gate &gate, Plugin *hud, Console *console) {
   using namespace Focus;
@@ -63,10 +64,50 @@ static void testDisplays(Focus::Gate &gate, Plugin *hud, Console *console) {
   verify(main);
   gate.update(Window::Game, side);
   verify(expected);
+  console->findChild<QPushButton *>("openSettings")->click();
+  auto *settings = window<Settings>();
+  CHECK(settings && settings->isVisible() && settings->screen() == expected);
+  gate.update(Window::Game, main);
+  CHECK(settings->isVisible() && settings->screen() == main);
+  gate.update(Window::Game, side);
+  CHECK(settings->isVisible() && settings->screen() == expected);
+  CHECK(settings->geometry().center() == expected->geometry().center());
+  // Returning from the terminal must not remap Settings or rebuild its page.
+  auto *scroll = settings->findChild<QScrollArea *>();
+  CHECK(scroll && scroll->widget());
+  QPointer<QWidget> page = scroll->widget();
+  QSignalSpy visibility(settings->window()->windowHandle(),
+                        &QWindow::visibleChanged);
+  QJsonArray clients{QJsonObject{{"class", "RocketLeague.exe"},
+                                 {"mapped", true},
+                                 {"workspace", QJsonObject{{"name", "game"}}},
+                                 {"focusHistoryID", 1}}};
+  for (int i = 0; i < 20; ++i) {
+    gate.update(workspaceFocus({"game", false}, clients, true, true));
+    CHECK(!registered && settings->isVisible());
+    if (i % 2 == 0)
+      gate.update(workspaceFocus({"game", true}, clients, true, false));
+    gate.update(workspaceFocus({"game", true}, clients, true, true));
+    QCoreApplication::processEvents();
+    CHECK(registered && visibility.isEmpty() && page &&
+          page == scroll->widget());
+  }
+  gate.update(Window::Passive);
+  CHECK(settings->isVisible() && settings->screen() == expected);
+  CHECK(hud->isVisible() && !registered);
+  gate.update(Window::Other);
+  CHECK(!settings->isVisible() && !hud->isVisible());
+  gate.update(Window::Game, side);
+  CHECK(settings->isVisible() && settings->screen() == expected);
+  CHECK(!settings->findChild<QPushButton *>("replayPreview"));
+  settings->findChild<QPushButton *>("page-1")->click();
+  CHECK(!settings->findChild<QPushButton *>("motion-quality")->isEnabled());
   shortcut(3);
+  CHECK(!settings->isVisible());
   auto *editor = window<Editor>();
   CHECK(editor && editor->isVisible() && editor->size() == expected->size());
   CHECK(editor->screen() == expected);
+  CHECK(QTest::qWaitFor([hud] { return !hud->isVisible(); }));
   QTest::keyClick(editor, Qt::Key_Left);
   gate.update(Window::Game, main);
   CHECK(editor->isVisible() == pinned);
@@ -82,6 +123,318 @@ static void testDisplays(Focus::Gate &gate, Plugin *hud, Console *console) {
   QCoreApplication::quit();
 }
 
+static void testSettings(Focus::Gate &gate, Console *console) {
+  using namespace Focus;
+  CHECK(!window<Settings>());
+  console->findChild<QPushButton *>("openSettings")->click();
+  auto *panel = window<Settings>();
+  CHECK(panel && panel->isVisible() && !console->isVisible());
+  auto click = [panel](QString id) {
+    auto *button = panel->findChild<QPushButton *>(id);
+    CHECK(button && button->isVisible() && button->isEnabled());
+    button->click();
+    QCoreApplication::processEvents();
+  };
+  auto text = [panel](QString id, QString value) {
+    auto *input = panel->findChild<QLineEdit *>(id);
+    CHECK(input && input->isVisible());
+    input->setText(value);
+    QTest::keyClick(input, Qt::Key_Return);
+    QCoreApplication::processEvents();
+  };
+  auto plugin = [](QString id) -> Plugin * {
+    for (auto *w : QApplication::topLevelWidgets())
+      if (auto *p = dynamic_cast<Plugin *>(w); p && p->id == id)
+        return p;
+    return nullptr;
+  };
+  click("plugin-demos");
+  CHECK(!plugin("demos"));
+  click("choosePlayer");
+  CHECK(panel->findChild<QPushButton *>("page-3")->isChecked());
+  click("page-0");
+  click("page-4");
+  CHECK(!panel->findChild<QPushButton *>("clear-demos")->isEnabled());
+  click("page-0");
+  CHECK(!panel->findChild<QPushButton *>("replayPreview"));
+  QTest::keyClick(panel, Qt::Key_Tab, Qt::ControlModifier);
+  click("motion-balanced");
+  QTest::keyClick(panel, Qt::Key_Tab, Qt::ControlModifier | Qt::ShiftModifier);
+  auto stage = [panel] { return panel->findChild<QWidget *>("widgetPreview"); };
+  const auto previewFrame = stage()->geometry();
+  // The preview is a child of Settings. Inspect its effects independently of
+  // the HUD.
+  const QMap<QString, QString> animated{{"demos", "combo"},
+                                        {"scoreboard", "blue"},
+                                        {"shots", "left"},
+                                        {"rivals", "count5"},
+                                        {"velocity", "goal"}};
+  for (auto [id, label] : animated.asKeyValueRange()) {
+    click("plugin-" + id);
+    CHECK(stage()->geometry() == previewFrame);
+    click("replayPreview");
+    auto *field = stage()->findChild<QLabel *>(label);
+    CHECK(field && field->graphicsEffect() &&
+          field->graphicsEffect()->isEnabled());
+  }
+  click("plugin-session");
+  CHECK(stage() && stage()->geometry() == previewFrame && !plugin("session"));
+  click("replayPreview");
+  auto *streak = stage()->findChild<QLabel *>("streak");
+  CHECK(streak && streak->text() == "5");
+  auto *impact = dynamic_cast<LabelEffect *>(streak->graphicsEffect());
+  CHECK(impact && impact->impact == 2 && impact->isEnabled());
+  CHECK(QTest::qWaitFor([impact] { return !impact->isEnabled(); }, 1500));
+  CHECK(!plugin("session"));
+  click("replayPreview");
+  QPointer<QWidget> old = stage();
+  click("page-1");
+  CHECK(!old || !old->isVisible());
+  click("page-0");
+  auto previewRect = [&] {
+    return QRect(stage()->mapTo(panel, QPoint()), stage()->size());
+  };
+  const auto sessionPreview = previewRect();
+  click("togglePlugin");
+  auto *session = plugin("session");
+  CHECK(session && session->storage.isEmpty() && session->isVisible());
+  CHECK(previewRect() == sessionPreview);
+
+  // Toggling an unrelated plugin must never unmap the live HUD.
+  QSignalSpy visibility(session->windowHandle(), &QWindow::visibleChanged);
+  for (const auto *id : {"velocity", "scoreboard"}) {
+    click(QString("plugin-") + id);
+    const auto preview = previewRect();
+    click("togglePlugin");
+    CHECK(previewRect() == preview);
+    click("togglePlugin");
+    CHECK(previewRect() == preview);
+  }
+  CHECK(visibility.isEmpty() && plugin("session") == session &&
+        session->isVisible());
+  click("plugin-session");
+  auto *slider = panel->findChild<QSlider *>("option-recentGames");
+  CHECK(slider && slider->minimum() == 1 && slider->maximum() == 8);
+  slider->setValue(4);
+  CHECK(session->settings["recentGames"].toInt() == 4);
+  CHECK(stage()->findChild<QLabel *>("r4")->text().isEmpty());
+  auto *pageScroll = panel->findChild<QScrollArea *>();
+  auto *pageBar = pageScroll->verticalScrollBar();
+  pageBar->setValue(pageBar->maximum());
+  const auto originalRange = pageBar->maximum();
+  const auto initialPreview = previewRect();
+  auto openPicker = [&](QString key) {
+    auto *opener = panel->findChild<QPushButton *>("option-" + key);
+    const auto position = opener->mapTo(panel, QPoint());
+    QTest::mouseClick(opener, Qt::LeftButton);
+    QCoreApplication::processEvents();
+    auto *picker = panel->findChild<QWidget *>("picker-" + key);
+    CHECK(picker && picker->isVisible());
+    auto *viewport = pageScroll->viewport();
+    const QRect area(picker->mapTo(viewport, QPoint()), picker->size());
+    CHECK(viewport->rect().contains(area));
+    CHECK(!area.intersects(
+        QRect(opener->mapTo(viewport, QPoint()), opener->size())));
+    CHECK(opener->mapTo(panel, QPoint()) == position);
+    CHECK(pageBar->maximum() == originalRange &&
+          pageBar->value() == originalRange);
+    CHECK(previewRect() == initialPreview);
+  };
+  openPicker("summary");
+  QTest::keyClick(panel, Qt::Key_Escape);
+  CHECK(panel->isVisible() &&
+        !panel->findChild<QWidget *>("picker-summary")->isVisible());
+  openPicker("summary");
+  click("option-summary-Games played");
+  CHECK(stage()->findChild<QLabel *>("rate")->text() == "8");
+  CHECK(session->findChild<QLabel *>("rateLabel")->text() == "GAMES");
+  openPicker("winColor");
+  click("option-winColor#ffdc86");
+  CHECK(
+      session->findChild<QWidget *>("panel")->styleSheet().contains("#ffdc86"));
+  openPicker("winColor");
+  auto *hexInput = panel->findChild<QLineEdit *>("option-winColor-hex");
+  QTest::mouseClick(hexInput, Qt::LeftButton);
+  CHECK(hexInput->isVisible() && pageBar->value() == originalRange);
+  text("option-winColor-hex", "#oops");
+  CHECK(session->settings["winColor"] == "#ffdc86");
+  text("option-winColor-hex", "#abcdef");
+  CHECK(session->settings["winColor"] == "#abcdef");
+  CHECK(session->storage.isEmpty());
+  click("resetOptions");
+  click("confirm");
+  CHECK(session->settings == session->defaults);
+  click("togglePlugin");
+  click("plugin-velocity");
+  click("togglePlugin");
+  const auto velocityPreview = previewRect();
+  auto checkUnits = [&](QString choice, QString unit) {
+    click("option-units-" + choice);
+    CHECK(previewRect() == velocityPreview);
+    CHECK(panel->findChild<QPushButton *>("option-units-" + choice)->isChecked());
+    CHECK(stage()->findChild<QLabel *>("unit")->text() == unit);
+    CHECK(plugin("velocity")->findChild<QLabel *>("unit")->text() == unit);
+  };
+  checkUnits("mph", "MPH");
+  checkUnits("km/h", "KM/H");
+  click("togglePlugin");
+  click("plugin-rivals");
+  click("togglePlugin");
+  CHECK(plugin("rivals"));
+  CHECK(stage()->geometry() == previewFrame);
+  auto *bar = panel->findChild<QScrollArea *>()->verticalScrollBar();
+  const int barLeft = bar->mapTo(panel, QPoint()).x();
+  for (auto *control : {stage(), panel->findChild<QWidget *>("togglePlugin")}) {
+    const int right = control->mapTo(panel, QPoint()).x() + control->width();
+    CHECK(barLeft - right >= 12);
+  }
+  const int position = bar->maximum() - 5;
+  CHECK(position > 0);
+  bar->setValue(position);
+  auto *toggle = panel->findChild<QPushButton *>("option-hideSelf");
+  CHECK(toggle && toggle->accessibleName() == "Hide myself");
+  QTest::mouseClick(toggle, Qt::LeftButton);
+  QCoreApplication::processEvents();
+  CHECK(plugin("rivals")->settings["hideSelf"].toBool());
+  CHECK(bar->value() == position);
+  const auto bannerSize = stage()->findChild<QLabel *>("banner")->size();
+  click("option-returningOnly");
+  CHECK(stage()->geometry() == previewFrame);
+  auto *banner = stage()->findChild<QLabel *>("banner");
+  auto *lastRow = stage()->findChild<QLabel *>("row2");
+  CHECK(banner->size() == bannerSize && lastRow->isVisible());
+  CHECK(!stage()->findChild<QLabel *>("row3")->isVisible());
+  const int top = banner->mapTo(stage(), QPoint()).y();
+  const int bottom = lastRow->mapTo(stage(), QPoint()).y() + lastRow->height();
+  CHECK(qAbs(top - (stage()->height() - bottom)) <= 1);
+  click("option-returningOnly");
+  CHECK(stage()->findChild<QLabel *>("banner")->size() == bannerSize);
+  click("option-showNotes");
+  CHECK(bar->value() == position);
+  CHECK(!plugin("rivals")->settings["showNotes"].toBool());
+  click("resetOptions");
+  QTest::keyClick(panel, Qt::Key_Escape);
+  CHECK(panel->isVisible() &&
+        !plugin("rivals")->settings["showNotes"].toBool());
+  click("resetOptions");
+  click("confirm");
+  CHECK(plugin("rivals")->settings["showNotes"].toBool());
+  click("page-3");
+  click("player-Steam|123|0");
+  auto *rivals = plugin("rivals");
+  rivals->runCommand("list", {});
+  rivals->runCommand("note", "1 test");
+  CHECK(rivals->storage.size() == 1);
+  click("page-4");
+  click("clearHistory");
+  click("confirm");
+  CHECK(rivals->storage.size() == 1);
+  click("reset-rivals.reset notes");
+  click("confirm");
+  CHECK(rivals->storage.isEmpty());
+  rivals->runCommand("list", {});
+  rivals->runCommand("note", "1 test");
+  CHECK(rivals->storage.size() == 1);
+  click("page-0");
+  click("togglePlugin");
+  CHECK(!plugin("rivals"));
+  click("page-4");
+  click("clear-rivals");
+  click("confirm");
+  CHECK(!plugin("rivals") &&
+        !panel->findChild<QPushButton *>("clear-rivals")->isEnabled());
+  click("page-3");
+  click("clearPlayer");
+  click("confirm");
+  CHECK(!panel->findChild<QPushButton *>("clearPlayer"));
+  click("page-2");
+  auto *draft = panel->findChild<QLineEdit *>("key-overlay");
+  auto *record = panel->findChild<QPushButton *>("record-overlay");
+  click("record-overlay");
+  QTest::keyClick(record, Qt::Key_G);
+  CHECK(record->isChecked());
+  QTest::keyClick(record, Qt::Key_G, Qt::ControlModifier | Qt::ShiftModifier);
+  CHECK(draft->text() == "Ctrl+Shift+G" && !record->isChecked());
+  CHECK(assigned[1].text() == "F3");
+  click("record-overlay");
+  QTest::keyClick(record, Qt::Key_Escape);
+  CHECK(panel->isVisible() && !record->isChecked() &&
+        draft->text() == "Ctrl+Shift+G");
+  click("record-overlay");
+  shortcut(1);
+  CHECK(panel->isVisible() && draft->text() == assigned[0].text());
+  click("record-overlay");
+  QTest::keyClick(record, Qt::Key_Bar);
+  CHECK(draft->text() == "Bar");
+  click("record-overlay");
+  QTest::keyClick(record, Qt::Key_Delete);
+  CHECK(draft->text() == "off");
+  click("record-overlay");
+  QTest::keyClick(record, Qt::Key_F7);
+  text("key-console", "F8");
+  CHECK(panel->findChild<QLineEdit *>("key-overlay")->text() == "F7");
+  CHECK(assigned[0].text() == "F8");
+  text("key-overlay", "F8");
+  CHECK(assigned[1].text() != "F8");
+  click("resetKeys");
+  gate.update(Window::Passive);
+  CHECK(panel->isVisible() && !registered);
+  CHECK(!panel->findChild<QPushButton *>("confirm")->isVisible());
+  CHECK(panel->findChild<QLineEdit *>("key-overlay") == draft);
+  gate.update(Window::Game);
+  CHECK(panel->isVisible() && registered);
+  click("resetKeys");
+  gate.update(Window::Other);
+  CHECK(!panel->isVisible() && !registered);
+  gate.update(Window::Game);
+  CHECK(panel->isVisible() && registered);
+  CHECK(!panel->findChild<QPushButton *>("confirm")->isVisible());
+  CHECK(assigned[0].text() == "F8");
+  click("done");
+  gate.update(Window::Other);
+  gate.update(Window::Game);
+  CHECK(!panel->isVisible());
+  shortcut(1);
+  auto *input = console->findChild<QLineEdit *>("command");
+  input->setText("settings");
+  QTest::keyClick(input, Qt::Key_Return);
+  CHECK(panel->isVisible() &&
+        !panel->findChild<QPushButton *>("confirm")->isVisible());
+  CHECK(assigned[0].text() == "F8");
+  click("resetKeys");
+  click("confirm");
+  CHECK(assigned[0].text() == "F2");
+  click("page-1");
+  click("motion-balanced");
+  CHECK(console->findChild<QPushButton *>("profile")->text().startsWith(
+      "Balanced"));
+  if (panel->findChild<QPushButton *>("layout-test"))
+    click("layout-test");
+  else
+    text("layoutName", "test");
+  click("layout-default");
+  click("customize");
+  CHECK(!panel->isVisible());
+  auto *editor = window<Editor>();
+  CHECK(editor && editor->isVisible());
+  editor->finish(false);
+  shortcut(1);
+  CHECK(console->isVisible());
+}
+
+static void testSnapshotRate() {
+  SnapshotRate rate;
+  CHECK(rate.description(0).contains("Waiting"));
+  for (int frame = 0; frame <= 60; ++frame)
+    rate.observe(frame * 1000 / 60);
+  CHECK(rate.description(1000) == "60.0 Hz");
+  CHECK(rate.description(4000) == "No updates for 3 s");
+  rate.observe(4500);
+  CHECK(rate.description(4500).contains("Measuring"));
+  rate.observe(5500);
+  CHECK(rate.description(5500) == "1.0 Hz");
+}
+
 static void testDemoStreak() {
   // Enabling at 9s used to miss three hits. Cover every possible start
   // including the last minute, where a new simulated match is needed.
@@ -91,7 +444,7 @@ static void testDemoStreak() {
       demo.advance();
     demo.restartStreak();
     const int match = demo.tick / 301;
-    for (int i = 0; i < 79; ++i) {
+    for (int i = 0; i < 78; ++i) {
       CHECK(demo.advance() == (i < 60 && i % 3 == 0));
       CHECK(demo.tick / 301 == match);
     }
@@ -99,6 +452,103 @@ static void testDemoStreak() {
 }
 
 void Focus::watch(QObject &owner, Gate &gate) {
+  if (qApp->arguments().contains("--settings")) {
+    // Open the player page before the demo source sends its first snapshot.
+    gate.update(Window::Game);
+    auto *panel = window<Settings>();
+    CHECK(panel && panel->isVisible());
+    panel->findChild<QPushButton *>("page-3")->click();
+    CHECK(!panel->findChild<QPushButton *>("player-Steam|123|0"));
+    CHECK(panel->findChild<QLabel *>("setupTitle")->text() ==
+          "Set up your player");
+    CHECK(
+        panel->findChild<QLabel *>("stepTitle")->text().contains("Free Play"));
+    auto steps = panel->findChildren<QLabel *>("stepDetail");
+    CHECK(steps.size() == 3 && steps[1]->text().contains(assigned[0].text()));
+    if (panel->width() >= 800) {
+      auto *field = panel->findChild<QLabel *>("playerField");
+      CHECK(field && !field->pixmap().isNull());
+    }
+    // The second monitor gets input. Only leaving the game workspace
+    // should hide the page, including when input is already elsewhere.
+    for (auto away : {Window::Passive, Window::Other}) {
+      gate.update(Window::Passive);
+      CHECK(panel->isVisible() && !registered);
+      gate.update(away);
+      CHECK(panel->isVisible() == (away == Window::Passive));
+      gate.update(Window::Game);
+      CHECK(panel->isVisible() && registered);
+      CHECK(panel->findChild<QPushButton *>("page-3")->isChecked());
+    }
+    auto *back = panel->findChild<QPushButton *>("backToGame");
+    CHECK(back && back->isVisible());
+    CHECK(!panel->findChild<QPushButton *>("done")->isVisible());
+    back->click();
+    CHECK(!panel->isVisible());
+    QTimer::singleShot(0, &owner, [panel, &gate] {
+      // The roster arrived while the player was using the game menu.
+      CHECK(!panel->isVisible() && !window<Console>()->isVisible());
+      CHECK(QTest::qWaitFor([panel] { return panel->playerNoticeVisible(); },
+                            1000));
+      QWidget *notice = nullptr;
+      for (auto *w : QApplication::topLevelWidgets())
+        if (w->objectName() == "playerNotice")
+          notice = w;
+      CHECK(notice &&
+            notice->windowFlags().testFlag(Qt::WindowTransparentForInput));
+      CHECK(notice->windowFlags().testFlag(Qt::WindowDoesNotAcceptFocus));
+      CHECK(notice->testAttribute(Qt::WA_ShowWithoutActivating));
+      CHECK(notice->findChild<QLabel *>("noticeKey")->text() ==
+            assigned[0].text());
+      const bool single = qApp->arguments().contains("--replay");
+      CHECK(notice->grab().toImage().pixelColor(5, 40).alpha() == 255);
+      CHECK(notice->geometry().right() ==
+            notice->screen()->geometry().right() - 24);
+      CHECK(!panel->isVisible() && !window<Console>()->isVisible());
+      CHECK(notice->findChild<QLabel *>("accountName")->text() ==
+            (single ? "Alex" : "2 players detected"));
+      CHECK(notice->findChild<QLabel *>("platform")->text() ==
+            (single ? "Steam" : ""));
+      shortcut(2);
+      CHECK(!panel->playerNoticeVisible());
+      shortcut(2);
+      CHECK(panel->playerNoticeVisible());
+      gate.update(Window::Other);
+      CHECK(!panel->playerNoticeVisible());
+      gate.update(Window::Game);
+      CHECK(panel->playerNoticeVisible());
+      shortcut(1);
+      CHECK(!panel->playerNoticeVisible() && !window<Console>()->isVisible());
+      CHECK(panel->isVisible() &&
+            panel->findChild<QPushButton *>("page-3")->isChecked());
+      CHECK(!panel->findChild<QPushButton *>("backToGame")->isVisible());
+      CHECK(!panel->findChild<QLabel *>("setupTitle"));
+      auto player = [panel] {
+        return panel->findChild<QPushButton *>("player-Steam|123|0");
+      };
+      CHECK(player() && player()->isEnabled());
+      CHECK(panel->findChild<QPushButton *>("done")->isVisible());
+      CHECK(!panel->findChild<QPushButton *>("clearPlayer"));
+      // A changing clock must not recreate the row or steal keyboard focus.
+      QPointer<QPushButton> original = player();
+      original->setFocus();
+      QTest::qWait(1150);
+      CHECK(original && original == player());
+      CHECK(panel->focusWidget() == original);
+      player()->click();
+      CHECK(panel->findChild<QPushButton *>("clearPlayer"));
+      if (!single)
+        CHECK(player() && !player()->isEnabled());
+      panel->findChild<QPushButton *>("choosePlugins")->click();
+      CHECK(panel->findChild<QPushButton *>("page-0")->isChecked());
+      panel->findChild<QPushButton *>("done")->click();
+      shortcut(1);
+      CHECK(window<Console>()->isVisible() && !panel->isVisible());
+      QCoreApplication::quit();
+    });
+    return;
+  }
+  testSnapshotRate();
   testDemoStreak();
   QTimer::singleShot(0, &owner, [&gate] {
     auto *console = window<Console>();
@@ -119,6 +569,19 @@ void Focus::watch(QObject &owner, Gate &gate) {
       QTest::keyClick(input, Qt::Key_Return);
     };
     auto *log = console->findChild<QPlainTextEdit *>("log");
+    // A new HUD window must not remap the console or interrupt typing.
+    QSignalSpy remapped(console->window()->windowHandle(),
+                        &QWindow::visibleChanged);
+    for (const auto &command : {"plugin.reload shots", "plugin.reload"}) {
+      enter(command);
+      hud = window<Plugin>();
+      CHECK(hud && hud->isVisible());
+      CHECK(console->isVisible() && remapped.isEmpty());
+      CHECK(console->focusWidget() == input);
+      CHECK(log->toPlainText().contains(QString(command).endsWith("shots")
+                                            ? "Reloaded shots"
+                                            : "Reloaded plugins"));
+    }
     auto *selector = console->findChild<QPushButton *>("profile");
     CHECK(selector->text().startsWith("Balanced"));
     enter("profile quality");
@@ -129,6 +592,11 @@ void Focus::watch(QObject &owner, Gate &gate) {
     CHECK(selector->text().startsWith("Competitive"));
     enter("profile");
     CHECK(log->toPlainText().contains("Animation profile is competitive"));
+    enter("help game.info");
+    CHECK(log->toPlainText().contains("Inspect the latest game snapshot"));
+    enter("game.info");
+    CHECK(
+        log->toPlainText().simplified().contains("2 total, 1 blue, 1 orange"));
     enter("events.list");
     CHECK(log->toPlainText().contains("PlayerDemolished"));
     enter("events.watch GoalScored");
@@ -141,7 +609,7 @@ void Focus::watch(QObject &owner, Gate &gate) {
       QTest::keyClick(input, Qt::Key_Tab);
     };
     tab("plugin.enable");
-    CHECK(input->text() == "plugin.enable " && menu->count() == 3);
+    CHECK(input->text() == "plugin.enable " && menu->count() == 4);
     CHECK(menu->item(0)->data(Qt::UserRole) == "plugin.enable demos");
     CHECK(menu->item(0)->text().contains(
         "Demolitions, combos and personal bests"));
@@ -151,13 +619,15 @@ void Focus::watch(QObject &owner, Gate &gate) {
     CHECK(input->text() == "plugin.enable rivals");
     QTest::keyClick(input, Qt::Key_Return);
     tab("plugin.enable");
-    CHECK(menu->count() == 2);
+    CHECK(menu->count() == 3);
     tab("plugin.set");
     CHECK(menu->count() == 1 &&
           menu->item(0)->data(Qt::UserRole) == "plugin.set rivals");
     QTest::keyClick(input, Qt::Key_Tab);
     QTest::keyClick(input, Qt::Key_Tab);
-    CHECK(input->text() == "plugin.set rivals " && menu->count() == 2);
+    CHECK(input->text() == "plugin.set rivals " && menu->count() == 3);
+    tab("plugin.set rivals hideSelf t");
+    CHECK(input->text() == "plugin.set rivals hideSelf true");
     tab("plugin.set rivals showNotes");
     CHECK(menu->count() == 2);
     tab("plugin.set rivals showNotes t");
@@ -203,25 +673,27 @@ void Focus::watch(QObject &owner, Gate &gate) {
     enter("plugin.disable rivals");
     enter("rivals.list");
     CHECK(log->toPlainText().contains("Unknown command"));
+    enter("bind reset");
+    enter("confirm");
     enter("bind console |");
     CHECK(registered && assigned[0].trigger() == "bar");
-    enter("bind console F2");
-    CHECK(registered && assigned[0].text() == "F2");
-    enter("bind overlay F2");
-    CHECK(registered && assigned[1].text() == "Ctrl+Shift+O");
+    enter("bind console F6");
+    CHECK(registered && assigned[0].text() == "F6");
+    enter("bind overlay F6");
+    CHECK(registered && assigned[1].text() == "F3");
     enter("bind edit off");
     CHECK(registered && assigned[2].key.isEmpty());
     enter("bind reset");
-    CHECK(assigned[0].text() == "F2");
+    CHECK(assigned[0].text() == "F6");
     enter("cancel");
     enter("confirm");
-    CHECK(assigned[0].text() == "F2");
+    CHECK(assigned[0].text() == "F6");
     enter("bind reset");
     enter("confirm");
-    CHECK(registered && assigned[0].text() == "Ctrl+Shift+K");
+    CHECK(registered && assigned[0].text() == "F2");
     gate.update(Window::Overlay);
     CHECK(registered && console->isVisible());
-    enter("bind console F2");
+    enter("bind console F6");
     enter("bind reset");
     // Leave during the console's opening animation.
     gate.update(Window::Other);
@@ -232,7 +704,7 @@ void Focus::watch(QObject &owner, Gate &gate) {
     CHECK(hud->isVisible() && !console->isVisible());
     shortcut(1);
     enter("confirm");
-    CHECK(assigned[0].text() == "F2");
+    CHECK(assigned[0].text() == "F6");
     enter("bind reset");
     enter("confirm");
     console->dismiss();
@@ -248,17 +720,40 @@ void Focus::watch(QObject &owner, Gate &gate) {
     shortcut(2);
     shortcut(3);
     auto *editor = window<Editor>();
-    CHECK(editor && editor->isVisible() && !hud->isVisible());
+    // The live HUD must survive until the editor has painted its replacement.
+    CHECK(editor && editor->isVisible() && hud->isVisible());
+    CHECK(QTest::qWaitFor([hud] { return !hud->isVisible(); }));
+    CHECK(editor->isVisible());
+    auto *tools = editor->findChild<QWidget *>("widgetTools");
+    CHECK(tools && tools->isVisible());
+    const auto savedPosition = tools->pos();
     QTest::keyClick(editor, Qt::Key_Right);
+    const auto draft = tools->geometry();
+    CHECK(draft.topLeft() != savedPosition);
+    gate.update(Window::Passive);
+    CHECK(editor->isVisible() && !hud->isVisible() && !registered);
+    CHECK(tools->geometry() == draft);
+    gate.update(Window::Game);
+    CHECK(editor->isVisible() && !hud->isVisible() && registered);
+    CHECK(tools->geometry() == draft);
+    // Changing workspaces from the second monitor must still suspend editing.
+    gate.update(Window::Passive);
     gate.update(Window::Other);
     CHECK(!editor->isVisible() && !registered);
     shortcut(3);
     gate.update(Window::Game);
-    CHECK(!editor->isVisible() && hud->isVisible());
-    shortcut(3);
-    CHECK(editor->isVisible());
+    CHECK(editor->isVisible() && !hud->isVisible() && registered);
+    CHECK(tools->geometry() == draft);
+    gate.update(Window::Other);
+    CHECK(!editor->isVisible() && !hud->isVisible());
+    gate.update(Window::Game);
+    CHECK(editor->isVisible() && !hud->isVisible());
+    CHECK(tools->geometry() == draft);
     editor->finish(false);
     CHECK(hud->isVisible());
+    gate.update(Window::Other);
+    gate.update(Window::Game);
+    CHECK(hud->isVisible() && !editor->isVisible());
     QTest::qWait(30);
     auto paints = hud->paints;
     for (int i = 0; i < 100; ++i)
@@ -278,6 +773,9 @@ void Focus::watch(QObject &owner, Gate &gate) {
     QTest::qWait(30);
     CHECK(hud->paints == paints);
     shortcut(1);
+    testSettings(gate, console);
+    hud = window<Plugin>(); // Settings toggled and recreated the scoreboard.
+    CHECK(hud);
     gate.update(Window::Passive);
     CHECK(!registered && hud->isVisible() && !console->isVisible());
     gate.update(Window::Other);

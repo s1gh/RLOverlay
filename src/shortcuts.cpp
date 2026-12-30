@@ -43,9 +43,7 @@ struct Keys : QObject, QAbstractNativeEventFilter {
         mods |= MOD_ALT;
       if (b.modifiers & Binding::Super)
         mods |= MOD_WIN;
-      UINT key = b.key == "Grave"    ? VK_OEM_3
-                 : b.key.size() == 1 ? b.key.front().unicode()
-                                     : VK_F1 + b.key.mid(1).toInt() - 1;
+      UINT key;
       if (b.key == "Bar") {
         const SHORT mapping = VkKeyScanW(L'|');
         if (mapping == -1) {
@@ -59,7 +57,12 @@ struct Keys : QObject, QAbstractNativeEventFilter {
           mods |= MOD_CONTROL;
         if (HIBYTE(mapping) & 4)
           mods |= MOD_ALT;
-      }
+      } else if (b.key == "Grave")
+        key = VK_OEM_3;
+      else if (b.key.size() == 1)
+        key = b.key.front().unicode();
+      else
+        key = VK_F1 + b.key.mid(1).toInt() - 1;
       if (RegisterHotKey(nullptr, i + 1, mods, key))
         registered << i + 1;
       else

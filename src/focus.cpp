@@ -160,7 +160,8 @@ static void watchX11(QObject &owner, Gate &gate) {
         free(prop);
       }
     }
-    auto next = game && gate.selectScreen ? id : XCB_WINDOW_NONE;
+    const xcb_window_t next =
+        game && gate.selectScreen ? id : xcb_window_t{XCB_WINDOW_NONE};
     if (tracked != next) {
       uint32_t events = XCB_EVENT_MASK_NO_EVENT;
       if (tracked)
@@ -230,6 +231,14 @@ class HyprFocus final : public QObject {
     request->connectToServer(base + ".socket.sock");
   }
 
+  static bool interactiveWindowVisible() {
+    for (auto *widget : QApplication::topLevelWidgets())
+      if (widget->isVisible() &&
+          !widget->windowFlags().testFlag(Qt::WindowDoesNotAcceptFocus))
+        return true;
+    return false;
+  }
+
   void away() {
     if (!gate.hudVisible || qApp->screens().size() < 2) {
       gate.update(Window::Other);
@@ -239,15 +248,17 @@ class HyprFocus final : public QObject {
     // so moving the pointer across outputs doesn't blink the HUD.
     gate.update(Window::Passive);
     query("monitors", [this](QJsonDocument doc) {
-      auto workspace = passiveWorkspace(
+      auto workspace = visibleWorkspace(
           doc.array(), qApp->property("targetMonitor").toString());
-      if (workspace.isEmpty()) {
+      if (workspace.name.isEmpty() ||
+          (workspace.focused && !interactiveWindowVisible())) {
         gate.update(Window::Other);
         return;
       }
-      query("clients", [this, workspace](QJsonDocument doc) {
-        if (!gameOnWorkspace(doc.array(), workspace))
-          gate.update(Window::Other);
+      query("clients", [this, workspace](QJsonDocument clients) {
+        gate.update(workspaceFocus(workspace, clients.array(),
+                                   interactiveWindowVisible(),
+                                   qApp->focusWindow()));
       });
     });
   }
@@ -302,6 +313,17 @@ class HyprFocus final : public QObject {
       return;
     }
     if (kind == Event::Monitor || kind == Event::Workspace) {
+      // A keyboard-focused layer can leave activewindow pointing at the game.
+      // Release it as soon as the player moves to a different monitor.
+      if (kind == Event::Monitor && gate.active && qApp->focusWindow()) {
+        const auto monitor = event.sliced(sizeof("focusedmon>>") - 1);
+        const auto name = QString::fromUtf8(monitor).section(',', 0, 0);
+        if (!name.isEmpty() &&
+            name != qApp->property("targetMonitor").toString()) {
+          away();
+          return;
+        }
+      }
       check();
       return;
     }
@@ -309,15 +331,11 @@ class HyprFocus final : public QObject {
     // A layer surface has no toplevel class. Qt's keyboard enter/leave
     // arrives on a different connection from compositor focus events.
     if (kind == Event::Empty) {
-      for (auto *widget : QApplication::topLevelWidgets()) {
-        if (widget->isVisible() &&
-            !widget->windowFlags().testFlag(Qt::WindowDoesNotAcceptFocus)) {
-          ++gate.revision;
-          settle.start(40);
-          return;
-        }
-      }
-      away();
+      if (interactiveWindowVisible()) {
+        ++gate.revision;
+        settle.start(40);
+      } else
+        away();
       return;
     }
     if (kind == Event::Game && gate.selectScreen && qApp->screens().size() > 1)
@@ -335,13 +353,15 @@ public:
     retry.setSingleShot(true);
     settle.setSingleShot(true);
     connect(&settle, &QTimer::timeout, this, [this] {
-      if (!QGuiApplication::focusWindow())
+      if (!QGuiApplication::focusWindow() || !gate.active)
         away();
     });
     connect(qApp, &QGuiApplication::focusWindowChanged, this,
             [this](QWindow *window) {
-              if (!window && gate.active &&
-                  events.state() == QLocalSocket::ConnectedState)
+              if (events.state() != QLocalSocket::ConnectedState)
+                return;
+              if ((!window && gate.active) ||
+                  (window && gate.hudVisible && !gate.active))
                 check();
             });
     connect(&events, &QLocalSocket::readyRead, this, [this] {

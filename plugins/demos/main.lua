@@ -1,5 +1,11 @@
 -- Only the game clock spends combo time. Replays and countdowns cost nothing.
 local window = 20
+
+rl.visibleWhen(function(m)
+    return m.mode == "match" and m.phase ~= "lobby" and not m.isSpectating
+        and m.isOnTeam ~= false
+end)
+
 -- Each position is a streak count. Keep the final treatment above ×20.
 local tiers = {
     [0] = {"READY", "idle", 0},
@@ -39,8 +45,9 @@ end
 
 local function meter()
     return {
-        fill=math.max(0, remaining) / window,
-        drainMs=seconds and window * 1000 or 0,
+        fill=remaining / window,
+        -- Keep the last sliver until the game clock confirms expiry.
+        drainMs=seconds and remaining > 1 and window * 1000 or 0,
         state=tierFor(combo)[2]
     }
 end
@@ -61,9 +68,46 @@ local function render()
     }
 end
 
-local function reset()
+local function clearMatch()
     total, combo, remaining, last = 0, 0, 0, ""
     matchId, seconds, overtime = nil, nil, nil
+end
+
+-- Regulation counts down to zero and overtime counts up from it.
+local function gameTime(seconds, overtime)
+    if not seconds then return nil end
+    return overtime and seconds or -seconds
+end
+
+local function restore(m)
+    local id = rl.player_id()
+    if not id or not m.matchId or m.matchId == "" then return end
+    local key = id .. "/match/"
+    if rl.store.get(key .. "id") ~= m.matchId then return end
+    total = math.floor(rl.store.get(key .. "total") or 0)
+    last = rl.store.get(key .. "last") or ""
+    local hit = rl.store.get(key .. "time")
+    local now = gameTime(m.seconds, m.isOvertime)
+    if hit and now and now >= hit and now - hit < window
+        and m.phase ~= "ended" and m.phase ~= "podium" then
+        combo = math.floor(rl.store.get(key .. "combo") or 0)
+        remaining = window - (now - hit)
+    end
+end
+
+local function saveMatch(id)
+    -- The simulator reuses IDs and starts a fresh streak on reload.
+    if not matchId or matchId == "" or matchId:match("^demo%-") then return end
+    local key = id .. "/match/"
+    rl.store.set(key .. "id", matchId)
+    rl.store.set(key .. "total", total)
+    rl.store.set(key .. "last", last)
+    rl.store.set(key .. "combo", combo)
+    rl.store.set(key .. "time", gameTime(seconds, overtime))
+end
+
+local function reset()
+    clearMatch()
     return render()
 end
 rl.on("Preview", function()
@@ -87,31 +131,41 @@ local function playable(phase)
 end
 
 rl.on("MatchPhaseChanged", function(e)
-    -- Freeze at the displayed level, even between consecutive clock packets.
-    if remaining > 0 and seconds then
-        return {meter={drainMs=playable(e.phase) and window * 1000 or 0}}
+    -- Resume on the next clock tick. Phase changes alone can precede kickoff.
+    if remaining > 0 and not playable(e.phase) then
+        return {meter={drainMs=0}}
     end
 end)
 
-rl.on("StateUpdated", function(m)
+rl.on("MatchChanged", function(m)
+    if m.isSavedReplay or m.isReplay or m.phase == "replay" then return end
+    if not m.seconds and m.matchId == matchId then return end
     local fresh = m.matchId ~= matchId or seconds == nil
-    if m.matchId ~= matchId then reset() end
+    if m.matchId ~= matchId then clearMatch() end
     matchId = m.matchId
     local elapsed = 0
-    if seconds and m.seconds and overtime == m.isOvertime and not m.isReplay and playable(m.phase) then
+    if seconds and overtime == m.isOvertime and playable(m.phase) then
         elapsed = m.isOvertime and m.seconds - seconds or seconds - m.seconds
     end
     seconds, overtime = m.seconds, m.isOvertime
-    if fresh then return render() end
+    if fresh then
+        restore(m)
+        local patch = render()
+        if not playable(m.phase) then patch.meter.drainMs = 0 end
+        return patch
+    end
     if combo == 0 or elapsed <= 0 then return end
-    -- Keep the finished tier visible for one more playable second.
-    remaining = remaining - elapsed
-    if remaining <= -1 then
+    remaining = math.max(0, remaining - elapsed)
+    if remaining == 0 then
         combo = 0
         return render()
     end
     return {meter=meter()}
 end)
+
+local function increment(key)
+    rl.store.set(key, (rl.store.get(key) or 0) + 1)
+end
 
 rl.on("PlayerDemolished", function(e)
     local id, victim = rl.player_id(), e.victim
@@ -119,18 +173,15 @@ rl.on("PlayerDemolished", function(e)
     local phase = rl.match().phase
     if not playable(phase) then return end
     if e.matchId and matchId ~= e.matchId then
-        reset()
+        clearMatch()
         matchId = e.matchId
     end
     total, combo, remaining = total + 1, remaining > 0 and combo + 1 or 1, window
     last = victim.name or "Unknown"
+    saveMatch(id)
     if combo > best() then rl.store.set(id .. "/best", combo) end
-    local key = id .. "/total"
-    rl.store.set(key, (rl.store.get(key) or 0) + 1)
-    if victim.id then
-        key = id .. "/rival/" .. victim.id
-        rl.store.set(key, (rl.store.get(key) or 0) + 1)
-    end
+    increment(id .. "/total")
+    if victim.id then increment(id .. "/rival/" .. victim.id) end
     return render()
 end)
 

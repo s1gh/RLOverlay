@@ -1,15 +1,11 @@
 #include "plugins.h"
+#include "check.h"
 #include "jsonfile.h"
+#include "metrics.h"
 #include <QApplication>
 #include <QJsonArray>
 #include <QTemporaryDir>
 #include <QtTest/QTest>
-
-#define CHECK(x)                                                               \
-  do {                                                                         \
-    if (!(x))                                                                  \
-      qFatal("Line %d: %s", __LINE__, #x);                                     \
-  } while (false)
 
 int main(int argc, char **argv) {
   QApplication app(argc, argv);
@@ -19,12 +15,145 @@ int main(int argc, char **argv) {
   Motion motion;
   Profile profile(":memory:");
   auto &api = profile.api;
+  {
+    Plugins host(QDir("plugins"), tmp.filePath("velocity.json"), api, motion,
+                 {});
+    CHECK(host.catalog()["demos"].requiresPlayer);
+    CHECK(!host.catalog()["velocity"].requiresPlayer);
+    CHECK(host.execute("plugin.enable demos").contains("Settings → Player"));
+    CHECK(host.load("velocity", true).isEmpty());
+    auto *v = host.find("velocity");
+    CHECK(v && v->error.isEmpty());
+    auto update = [v](double speed) {
+      QJsonObject ball{{"Speed", speed}};
+      return v->deliver("raw.UpdateState",
+                        {{"Game", QJsonObject{{"Ball", ball}}}}, false);
+    };
+    CHECK(update(90));
+    CHECK(!update(90.1));
+    CHECK(v->findChild<QLabel *>("speed")->text() == "90");
+    auto *meter = v->findChild<QLabel *>("meter");
+    CHECK(qFuzzyCompare(meter->property("fill").toDouble(), 90.0 / 216));
+    CHECK(update(144));
+    CHECK(v->findChild<QLabel *>("speed")->property("state") == "fast");
+    CHECK(update(216));
+    CHECK(meter->property("fill").toDouble() == 1.0);
+    CHECK(v->resizeMode == ResizeMode::Responsive);
+    auto box = [v](const char *id) {
+      return v->findChild<QLabel *>(id)->geometry();
+    };
+    for (QSize size : {QSize(162, 288), QSize(218, 142), QSize(324, 96)}) {
+      v->place(QRect(QPoint(), size));
+      CHECK(v->size() == size);
+      CHECK(box("track") == box("meter") && box("meter") == box("ticks"));
+      CHECK(box("target").width() == box("target").height());
+      CHECK(qAbs(box("ball").width() * .95 - box("ball").height()) < 1);
+      CHECK(v->findChild<QLabel *>("speed")->text() == "216");
+      if (size.height() > size.width()) {
+        CHECK(box("ball").bottom() < box("speed").top());
+        CHECK(box("peak").bottom() < box("goal").top());
+      } else if (size.width() == 218) {
+        CHECK(box("speed").bottom() < box("peak").top());
+        CHECK(box("peak").top() == box("goal").top());
+      } else {
+        CHECK(box("peak").left() > box("speed").right());
+      }
+    }
+    CHECK(update(0));
+    CHECK(v->findChild<QLabel *>("speed")->text() == "0");
+    CHECK(v->deliver("raw.UpdateState", {}, false));
+    CHECK(v->findChild<QLabel *>("speed")->text() == "—");
+    CHECK(!v->deliver("GoalScored", {{"speed", -20}}, false));
+    CHECK(!v->deliver("BallHit", {{"speed", 230}}, false));
+    CHECK(v->deliver("GoalScored", {{"speed", 90}}, false));
+    CHECK(v->findChild<QLabel *>("goal")->text() == "90");
+    CHECK(v->findChild<QLabel *>("peak")->text() == "216");
+    CHECK(v->deliver("Disconnected", {}, false));
+    CHECK(v->findChild<QLabel *>("peak")->text() == "—");
+  }
   api.player = "Steam|123|0";
   QJsonObject me{{"PrimaryId", api.player}, {"TeamNum", 0}};
   QJsonObject rival{
       {"PrimaryId", "Epic|456|0"}, {"TeamNum", 1}, {"Name", "River"}};
   QJsonObject state{{"MatchGuid", "one"}, {"Players", QJsonArray{me, rival}}};
   profile.observe("UpdateState", state);
+  {
+    QJsonValue initial;
+    CHECK(!PluginOption{}.read(
+        QJsonObject{{"default", 3}, {"min", 4}, {"max", 8}}, initial));
+    CHECK(
+        !PluginOption{}.read(QJsonObject{{"default", 1}, {"max", 8}}, initial));
+    CHECK(!PluginOption{}.read(
+        QJsonObject{{"default", "A"}, {"choices", QJsonArray{"B"}}}, initial));
+    CHECK(!PluginOption{}.read(
+        QJsonObject{{"default", "red"}, {"type", "color"}}, initial));
+    const auto path = tmp.filePath("options.json");
+    Plugins host(QDir("plugins"), path, api, motion, {});
+    CHECK(host.load("session", true).isEmpty());
+    auto *widget = host.find("session");
+    CHECK(widget && widget->settings["winColor"] == "#85efd5");
+    CHECK(host.arguments({"plugin.set", "session", "summary"})
+              .contains("Games played"));
+    const auto original = widget->settings;
+    for (const auto *args :
+         {"summary Other", "recentGames 0", "recentGames 1.5", "recentGames 9",
+          "winColor #123456;", "winColor invalid"}) {
+      CHECK(!host.execute(QString("plugin.set session ") + args)
+                 .startsWith("Settings saved"));
+      CHECK(widget->settings == original);
+    }
+    CHECK(host.execute("plugin.set session summary Games played")
+              .startsWith("Settings saved"));
+    CHECK(host.execute("plugin.set session winColor #cdef01")
+              .startsWith("Settings saved"));
+    CHECK(host.load("session").isEmpty());
+    widget = host.find("session");
+    CHECK(widget->settings["summary"] == "Games played");
+    widget->place({0, 0, 648, 240});
+    CHECK(widget->findChild<QWidget *>("panel")->styleSheet().contains(
+        "#cdef01"));
+    CHECK(host.resetOptions("session").startsWith("Settings saved"));
+    CHECK(widget->settings == original);
+    Plugin stale(
+        "plugins/session", api, false, motion,
+        {{"enabled", true},
+         {"settings", QJsonObject{{"recentGames", 90}, {"winColor", "bad"}}}});
+    CHECK(stale.settings == original);
+  }
+  {
+    const auto path = tmp.filePath("session.json");
+    const auto root = QDir("plugins").absolutePath();
+    QJsonObject old{{"enabled", true},
+                    {"storage", QJsonObject{{api.player, "Wold\n"}}}};
+    CHECK(saveJson(path, {{root, QJsonObject{{"session", old}}}}));
+    {
+      Plugins host(QDir("plugins"), path, api, motion, {});
+      CHECK(host.load().isEmpty());
+      CHECK(host.storageFor("session").isEmpty());
+      host.find("session")->deliver("MatchEnded",
+                                    {{"matchId", "one"}, {"won", true}}, false);
+      CHECK(host.load("session").isEmpty());
+      CHECK(host.storageFor("session").value(api.player) == "Wone\n");
+      CHECK(host.load("session", false).isEmpty());
+      CHECK(host.load("session", true).isEmpty());
+      CHECK(host.storageFor("session").value(api.player) == "Wone\n");
+      CHECK(host.setOption("session", "keepResults", "true")
+                .startsWith("Settings saved"));
+    }
+    {
+      Plugins host(QDir("plugins"), path, api, motion, {});
+      CHECK(host.load().isEmpty());
+      CHECK(host.find("session")->findChild<QLabel *>("wins")->text() == "1");
+      CHECK(host.setOption("session", "keepResults", "false")
+                .startsWith("Settings saved"));
+      CHECK(host.storageFor("session").value(api.player) == "Wone\n");
+      CHECK(host.load("rivals", {}, true).isEmpty());
+    }
+    Plugins restarted(QDir("plugins"), path, api, motion, {});
+    CHECK(restarted.load().isEmpty());
+    CHECK(restarted.find("session")->findChild<QLabel *>("wins")->text() ==
+          "0");
+  }
   {
     auto legacy = tmp.filePath("legacy.json");
     QJsonObject old{
@@ -48,6 +177,9 @@ int main(int argc, char **argv) {
     CHECK(m.load().isEmpty());
     CHECK(m.active.size() == 2 && m.commands().isEmpty());
     auto *original = m.active.front().get();
+    api.mode = "match";
+    api.phase = "paused";
+    api.onTeam = true;
     CHECK(m.execute("plugin.enable rivals") == "Enabled rivals");
     CHECK(m.commands().contains("rivals.list"));
     CHECK(m.arguments({"rivals.note"}).contains(""));
@@ -55,8 +187,40 @@ int main(int argc, char **argv) {
     CHECK(m.arguments({"rivals.note"})["1"] == "River");
     CHECK(m.arguments({"rivals.note", "1"}).contains("-"));
     CHECK(m.execute("rivals.note 1 Fast kickoffs") == "Note updated");
+    CHECK(m.arguments({"plugin.data"})["rivals"] == "1 saved key");
+    auto *rivals = m.find("rivals");
+    int visibilityChanges = 0;
+    m.visibilityChanged = [&] { ++visibilityChanges; };
+    CHECK(rivals->visibleInMatch());
     CHECK(m.execute("plugin.set rivals returningOnly true")
               .startsWith("Settings saved"));
+    CHECK(!rivals->visibleInMatch() && visibilityChanges == 1);
+    api.opponents.insert("Epic|456|0", 1);
+    rivals->deliver("RosterChanged", {}, false);
+    CHECK(rivals->visibleInMatch());
+    CHECK(rivals->findChild<QLabel *>("name1")->text() == "River");
+    api.opponents.insert("Epic|456|0", 0);
+    rivals->deliver("RosterChanged", {}, false);
+    CHECK(!rivals->visibleInMatch());
+    CHECK(m.setOption("rivals", "returningOnly", "false")
+              .startsWith("Settings saved"));
+    CHECK(rivals->visibleInMatch() && visibilityChanges == 2);
+    CHECK(m.setOption("rivals", "returningOnly", "true")
+              .startsWith("Settings saved"));
+    api.mode = "unknown";
+    api.phase = "none";
+    {
+      Api sample;
+      auto preview = m.makePreview("rivals", sample, motion);
+      CHECK(preview->findChild<QLabel *>("name3")->text().isEmpty());
+      CHECK(preview->settings["returningOnly"].toBool());
+      CHECK(preview->storage.isEmpty());
+      sample.player = "Steam|123|0";
+      auto demo = m.makePreview("demos", sample, motion);
+      CHECK(demo->findChild<QLabel *>("combo")->text() == "×8");
+      CHECK(!demo->storage.isEmpty());
+      CHECK(m.storageFor("demos").isEmpty() && !m.find("demos"));
+    }
     CHECK(m.execute("plugin.set rivals returningOnly 1") ==
           "Expected true or false");
     CHECK(m.execute("plugin.reload rivals") == "Reloaded rivals");
@@ -81,9 +245,10 @@ int main(int argc, char **argv) {
               .startsWith("Settings saved"));
     CHECK(widget->findChild<QLabel *>("note1")->text().isEmpty());
     m.execute("plugin.reset rivals");
-    CHECK(widget->findChild<QLabel *>("note1")->text() == "Fast kickoffs");
+    CHECK(widget->findChild<QLabel *>("count1")->text() == "YOU");
+    CHECK(widget->findChild<QLabel *>("note2")->text() == "Fast kickoffs");
     CHECK(m.execute("rivals.note 1 -") == "Note cleared");
-    CHECK(widget->findChild<QLabel *>("note1")->text().isEmpty());
+    CHECK(widget->findChild<QLabel *>("note2")->text().isEmpty());
     CHECK(m.execute("rivals.note").startsWith("Run rivals.list"));
   }
   {
@@ -130,7 +295,7 @@ int main(int argc, char **argv) {
     auto label = [&](QString name) { return demos.findChild<QLabel *>(name); };
     auto tick = [&](int seconds, QString phase = "live",
                     bool overtime = false) {
-      demos.deliver("StateUpdated",
+      demos.deliver("MatchChanged",
                     {{"matchId", "test"},
                      {"phase", phase},
                      {"seconds", seconds},
@@ -150,9 +315,27 @@ int main(int argc, char **argv) {
     hit(false);
     hit(true, true);
     CHECK(label("total")->text() == "0");
+    demos.place({0, 0, 972, 54});
+    CHECK(label("last")->size().isEmpty());
+    CHECK(qAbs(label("best")->geometry().center().y() - demos.rect().center().y()) <= 1);
+    demos.place({0, 0, 162, 324});
+    const auto idleBest = label("best")->y();
+    const auto rail = label("rail")->geometry();
+    const auto comboBox = label("combo")->geometry();
     hit(true);
+    demos.grab();
+    CHECK(label("last")->text() == "River");
+    CHECK(label("best")->y() < idleBest);
+    CHECK(label("rail")->geometry() == rail);
+    CHECK(label("combo")->geometry() == comboBox);
+    demos.place(demos.original);
     tick(140);
     CHECK(label("meter")->height() == 42);
+    demos.place(QRect(0, 0, 162, 324));
+    CHECK(label("meter")->width() * 2 == label("rail")->width());
+    CHECK(label("meter")->height() == label("rail")->height());
+    CHECK(label("skull")->width() >= 100);
+    CHECK(label("skull")->geometry().center().x() == demos.rect().center().x());
     demos.place(QRect(0, 0, 648, 216));
     CHECK(label("meter")->height() == 84);
     tick(120, "replay");
@@ -167,16 +350,21 @@ int main(int argc, char **argv) {
     CHECK(label("combo")->property("state") == "flare");
     CHECK(label("rank")->text() == "UNREAL");
     tick(0, "live", true);
+    tick(19, "live", true);
+    CHECK(label("meter")->height() > 0 && label("rank")->text() == "UNREAL");
     tick(20, "live", true);
-    CHECK(label("meter")->height() == 0);
-    CHECK(label("rank")->text() == "UNREAL");
+    CHECK(label("meter")->height() == 0 && label("rank")->text() == "READY");
+    CHECK(label("combo")->text() == "×0" && label("total")->text() == "5");
+    tick(20, "replay", true);
+    tick(20, "countdown", true);
     tick(21, "live", true);
     CHECK(label("rank")->text() == "READY");
     hit(true);
     CHECK(label("combo")->text() == "×1");
     CHECK(demos.runCommand("stats", "").contains("6 demolitions   Best ×5"));
     tick(41, "live", true);
-    hit(true); // A hit during the hold starts a fresh streak.
+    CHECK(label("rank")->text() == "READY");
+    hit(true);
     CHECK(label("combo")->text() == "×1" &&
           label("rank")->text() == "IGNITION");
     const QStringList titles{
@@ -217,6 +405,16 @@ int main(int argc, char **argv) {
     CHECK(label("last")->fontMetrics().horizontalAdvance(
               label("last")->text()) <= label("last")->width());
     auto largeText = label("last")->text();
+    demos.place(QRect(0, 0, 972, 54));
+    CHECK(label("combo")->geometry().right() < label("rank")->x());
+    CHECK(label("rank")->text() == "WAR CRIME");
+    CHECK(label("finale")->geometry() == demos.rect());
+    CHECK(label("last")->text().endsWith("…"));
+    CHECK(label("last")->geometry().right() < label("rail")->x());
+    demos.place(QRect(0, 0, 162, 324));
+    CHECK(label("last")->text().endsWith("…"));
+    CHECK(label("finale")->y() > label("last")->geometry().bottom());
+    CHECK(label("rank")->y() > label("combo")->geometry().bottom());
     demos.place(demos.original);
     CHECK(label("last")->text().endsWith("…"));
     CHECK(label("last")->text() == label("last")->fontMetrics().elidedText(
@@ -225,12 +423,37 @@ int main(int argc, char **argv) {
     CHECK(label("last")->font().pixelSize() == 24);
     CHECK(label("last")->text() == largeText);
     demos.show();
-    demos.deliver("MatchPhaseChanged", {{"phase", "live"}}, true);
+    auto liveClock = [&](int seconds) {
+      demos.deliver("MatchChanged",
+                    {{"matchId", "test"},
+                     {"phase", "live"},
+                     {"seconds", seconds},
+                     {"isOvertime", true}},
+                    true);
+    };
+    liveClock(42);
     CHECK(QTest::qWaitFor([&] { return label("meter")->height() < 168; }, 500));
+    CHECK(QTest::qWaitFor([&] { return label("meter")->height() < 159; }, 500));
     const int frozen = label("meter")->height();
     demos.deliver("MatchPhaseChanged", {{"phase", "paused"}}, true);
     QTest::qWait(180);
     CHECK(label("meter")->height() == frozen);
+    demos.deliver("MatchPhaseChanged", {{"phase", "replay"}}, true);
+    tick(75, "replay", true);
+    demos.deliver("MatchPhaseChanged", {{"phase", "unknown"}}, true);
+    QTest::qWait(180);
+    CHECK(label("meter")->height() == frozen);
+    demos.deliver("MatchPhaseChanged", {{"phase", "countdown"}}, true);
+    tick(42, "countdown", true);
+    demos.deliver("MatchPhaseChanged", {{"phase", "live"}}, true);
+    liveClock(42);
+    QTest::qWait(180);
+    CHECK(label("meter")->height() == frozen);
+    liveClock(43);
+    CHECK(label("meter")->height() <= frozen);
+    CHECK(QTest::qWaitFor([&] { return label("meter")->height() < frozen; },
+                          500));
+    CHECK(label("combo")->text() == "×21");
     demos.deliver("MatchDestroyed", {}, false);
     CHECK(label("total")->text() == "0");
     CHECK(label("last")->text().isEmpty() && label("finale")->isHidden());
@@ -268,6 +491,10 @@ int main(int argc, char **argv) {
     CHECK(field("wins")->text() == "1" && field("losses")->text() == "0");
     CHECK(field("r8")->text() == "W" && field("r7")->text().isEmpty());
     auto saved = session.storage;
+    api.spectating = true;
+    outcome(2, false);
+    CHECK(session.storage == saved && field("losses")->text() == "0");
+    api.spectating = false;
     CHECK(session.runCommand("preview", "WLWWWWW").startsWith("Preview"));
     CHECK(field("heading")->text() == "PREVIEW" && field("storm")->isVisible());
     CHECK(field("rate")->text() == "86%" &&
@@ -309,6 +536,85 @@ int main(int argc, char **argv) {
     CHECK(session.storage.isEmpty());
   }
 
+  // Reopen the real plugin file as a new host would after a process restart.
+  {
+    const auto path = tmp.filePath("resume.json");
+    Api game;
+    game.player = "Steam|123|0";
+    game.mode = "match";
+    game.phase = "live";
+    auto state = [&](QString id, int seconds, int speed,
+                     bool overtime = false) {
+      game.state = {
+          {"MatchGuid", id},
+          {"Game", QJsonObject{{"TimeSeconds", seconds},
+                               {"bOvertime", overtime},
+                               {"Ball", QJsonObject{{"Speed", speed}}}}}};
+    };
+    state("first", 12, 157);
+    {
+      Plugins host(QDir("plugins"), path, game, motion, {});
+      CHECK(host.load("velocity", true).isEmpty());
+      CHECK(host.load("demos", true).isEmpty());
+      host.find("velocity")->deliver("GoalScored", {{"speed", 92}}, false);
+      for (int n = 0; n < 2; ++n)
+        host.find("demos")->deliver(
+            "PlayerDemolished",
+            {{"matchId", "first"},
+             {"attacker", QJsonObject{{"isMe", true}}},
+             {"victim", QJsonObject{{"name", "River"}}}},
+            false);
+    }
+    auto check = [&](QString peak, QString goal, QString total, QString combo,
+                     double fill) {
+      Plugins host(QDir("plugins"), path, game, motion, {});
+      CHECK(host.load().isEmpty());
+      auto *velocity = host.find("velocity");
+      auto *demos = host.find("demos");
+      CHECK(velocity && demos);
+      CHECK(velocity->findChild<QLabel *>("peak")->text() == peak);
+      CHECK(velocity->findChild<QLabel *>("goal")->text() == goal);
+      CHECK(demos->findChild<QLabel *>("total")->text() == total);
+      CHECK(demos->findChild<QLabel *>("combo")->text() == combo);
+      CHECK(demos->findChild<QLabel *>("last")->text() ==
+            (total == "2" ? "River" : ""));
+      CHECK(
+          qAbs(
+              demos->findChild<QLabel *>("meter")->property("fill").toDouble() -
+              fill) < 0.001);
+    };
+    state("first", 7, 34);
+    check("157", "92", "2", "×2", 0.75);
+    game.player = "Steam|987|0";
+    check("157", "92", "0", "×0", 0);
+    game.player = "Steam|123|0";
+    state("first", 3, 48, true);
+    check("157", "92", "2", "×2", 0.25);
+    state("first", 8, 48, true);
+    check("157", "92", "2", "×0", 0);
+    {
+      Api restart;
+      Plugins host(QDir("plugins"), path, restart, motion, {});
+      CHECK(host.load().isEmpty());
+      auto *velocity = host.find("velocity");
+      restart.phase = "ended";
+      for (bool replay : {true, false, true}) {
+        restart.state = {
+            {"MatchGuid", "first"},
+            {"Game", QJsonObject{{"bReplay", replay},
+                                 {"Ball", QJsonObject{{"Speed", 192}}}}}};
+        velocity->deliver("raw.UpdateState", restart.state, false);
+        CHECK(velocity->findChild<QLabel *>("speed")->text() == "—");
+        CHECK(velocity->findChild<QLabel *>("peak")->text() == "157");
+        CHECK(velocity->findChild<QLabel *>("goal")->text() == "92");
+      }
+    }
+    state("", 7, 25);
+    check("25", "—", "0", "×0", 0);
+    state("second", 300, 0);
+    check("0", "—", "0", "×0", 0);
+  }
+
   QDir root(tmp.filePath("scripts"));
   auto write = [&](QString name, QByteArray content) {
     QFile f(root.filePath(name));
@@ -316,11 +622,14 @@ int main(int argc, char **argv) {
   };
   for (QString id : {"alpha", "beta"}) {
     CHECK(root.mkpath(id));
-    write(id + "/style.qss", "");
+    write(id + "/style.qss", "QLabel { padding: 0px 2px; }");
     write(
         id + "/plugin.json",
-        R"({"api":1,"width":120,"height":30,"settings":{"count":1,"name":"test"},"labels":[{"id":"title","w":120,"h":30}]})");
+        R"({"api":1,"width":120,"height":30,"settings":{"count":1,"name":"test"},"labels":[{"id":"title","w":120,"h":30,"visible":false}]})");
     write(id + "/main.lua", R"(
+      rl.registerCommand("impact","Animate label",function()
+        return {title={text="Impact",visible=true,impact=99}}
+      end)
       rl.registerCommand("write","Record text",function(args)
         rl.store.set("value",args)
         rl.store.set("count",rl.setting("count"))
@@ -338,13 +647,48 @@ int main(int argc, char **argv) {
   }
   Plugins m(root, file, api, motion, {});
   CHECK(m.load().isEmpty());
+  {
+    auto &widget = *m.active.front();
+    CHECK(widget.findChild<QLabel *>("title")->isHidden());
+    auto *panel = widget.findChild<QWidget *>("panel");
+    const auto original = panel->styleSheet();
+    widget.place({0, 0, 240, 60});
+    CHECK(panel->styleSheet().contains("0px 4px"));
+    widget.place(widget.original);
+    CHECK(panel->styleSheet() == original);
+    widget.show();
+    widget.runCommand("impact", "");
+    auto *title = widget.findChild<QLabel *>("title");
+    CHECK(title->isVisible());
+    auto *effect = dynamic_cast<LabelEffect *>(title->graphicsEffect());
+    CHECK(effect && effect->impact == 4);
+  }
+  CHECK(m.execute("plugin.disable ..") == "Unknown plugin: ..");
   CHECK(m.execute("plugin.set alpha count nan") == "Expected a number");
   m.execute("plugin.set alpha count 3");
   m.execute("plugin.set alpha name new name");
   m.execute("alpha.write hello");
   CHECK(m.active.front()->findChild<QLabel *>("title")->text() == "hello");
   CHECK(m.execute("beta.read") == "empty");
+  CHECK(m.execute("plugin.reset alpha extra") == "Usage: plugin.reset <id>");
+  CHECK(m.execute("alpha.check") == "new name");
+
+  Metrics metrics(false);
+  metrics.beginDispatch("UpdateState");
+  metrics.finishWarmup(m);
+  auto alphaStats = [&] {
+    return metrics.report(m)["plugins"].toObject()["alpha"].toObject();
+  };
+  CHECK(alphaStats()["updates"].toInt() == 0);
+  metrics.delivered(*m.active.front(), metrics.now());
+  CHECK(alphaStats()["delivery"].toObject()["samples"].toInt() == 1);
   CHECK(m.execute("plugin.reload alpha") == "Reloaded alpha");
+  CHECK(alphaStats()["updates"].toInt() == 0);
+  CHECK(alphaStats()["delivery"].toObject()["samples"].toInt() == 0);
+  metrics.beginDispatch("UpdateState");
+  metrics.beginDispatch("Disconnected");
+  const auto report = metrics.report(m);
+  CHECK(report["ticks"].toInt() == 1 && report["disconnects"].toInt() == 1);
   CHECK(m.execute("alpha.check") == "new name");
   CHECK(m.execute("alpha.read") == "hello");
   write("alpha/main.lua", "rl.store.set('value','bad')\nerror('broken')");

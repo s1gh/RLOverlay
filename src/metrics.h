@@ -1,6 +1,7 @@
 #pragma once
 #include <QElapsedTimer>
 #include <QJsonObject>
+#include <QPointer>
 #include <algorithm>
 #include <vector>
 
@@ -25,4 +26,36 @@ struct Timing {
             {"p99_ms", at(990)},       {"p999_ms", at(999)},
             {"max_ms", worst / 1e6}};
   }
+};
+
+class Plugins;
+class Plugin;
+
+// Timings are optional. Normal play only needs the elapsed time for "status".
+class Metrics {
+public:
+  explicit Metrics(bool enabled) : recording(enabled) { clock.start(); }
+  void finishWarmup(const Plugins &plugins);
+  qint64 elapsed() const { return clock.elapsed(); }
+  qint64 now() const { return recording ? clock.nsecsElapsed() : 0; }
+  void decoded(qint64 start, bool valid);
+  qint64 beginDispatch(const QString &event);
+  void delivered(Plugin &plugin, qint64 start);
+  void dispatched(qint64 start);
+  void lostFocus();
+  QJsonObject report(const Plugins &plugins);
+
+private:
+  struct Widget {
+    QPointer<Plugin> instance;
+    qint64 updates = 0, paints = 0, callbacks = 0;
+    Timing delivery;
+  };
+  Widget &widget(Plugin &plugin);
+  QHash<QString, Widget> widgets;
+  QElapsedTimer clock;
+  bool recording;
+  qint64 startMs = 0, firstTick = 0, lastTick = 0;
+  qint64 ticks = 0, invalid = 0, disconnects = 0, focusLosses = 0;
+  Timing decode, dispatch, gaps;
 };

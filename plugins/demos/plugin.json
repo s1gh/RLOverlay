@@ -1,18 +1,218 @@
 {
-  "api": 1, "name": "Demolition Derby", "enabled": false,
+  "api": 1,
+  "name": "Demolition Derby",
+  "enabled": false,
+  "requiresPlayer": true,
   "description": "Demolitions, combos and personal bests",
-  "x": 28, "y": 424, "width": 324, "height": 108, "background": "panel.svg",
+  "x": 28,
+  "y": 424,
+  "width": 324,
+  "height": 108,
+  "background": "panel.svg",
+  "resizeMode": "responsive",
   "labels": [
-    {"id":"bolts","svg":"bolts.svg","visible":false,"x":0,"y":0,"w":324,"h":108},
-    {"id":"hazard","svg":"hazard.svg","visible":false,"x":0,"y":0,"w":324,"h":108},
-    {"id":"finale","svg":"finale.svg","visible":false,"x":0,"y":0,"w":324,"h":108},
-    {"id":"total","x":69,"y":10,"w":56,"h":39,"center":true,"text":"0"},
-    {"id":"heading","x":69,"y":45,"w":56,"h":14,"center":true,"text":"DEMOS"},
-    {"id":"best","x":33,"y":67,"w":115,"h":17,"text":"BEST   ×0"},
-    {"id":"last","elide":true,"x":13,"y":84,"w":125,"h":16,"text":"Waiting for match"},
-    {"id":"meter","x":143,"y":12,"w":4,"h":84,"vertical":true},
-    {"id":"aura","x":149,"y":2,"w":157,"h":100},
-    {"id":"combo","x":151,"y":4,"w":158,"h":66,"center":true,"text":"×0"},
-    {"id":"rank","x":150,"y":67,"w":160,"h":28,"center":true,"text":"READY"}
-  ]
+    {
+      "id": "bolts",
+      "svg": "bolts.svg",
+      "wideSvg": "bolts-wide.svg",
+      "visible": false,
+      "x": 0,
+      "y": 0,
+      "w": 324,
+      "h": 108,
+      "compact": [-132, 108, 324, 108],
+      "portrait": [-142, 204, 304, 120],
+      "wide": [0, 0, 540, 60],
+      "stretch": true
+    },
+    {
+      "id": "hazard",
+      "svg": "hazard.svg",
+      "wideSvg": "hazard-wide.svg",
+      "visible": false,
+      "x": 0,
+      "y": 0,
+      "w": 324,
+      "h": 108,
+      "compact": [-132, 108, 324, 108],
+      "portrait": [-142, 204, 304, 120],
+      "wide": [0, 0, 540, 60],
+      "stretch": true
+    },
+    {
+      "id": "finale",
+      "svg": "finale.svg",
+      "wideSvg": "finale-wide.svg",
+      "visible": false,
+      "x": 0,
+      "y": 0,
+      "w": 324,
+      "h": 108,
+      "compact": [-132, 108, 324, 108],
+      "portrait": [-142, 204, 304, 120],
+      "wide": [0, 0, 540, 60],
+      "stretch": true
+    }
+  ],
+  "layout": {
+    "direction": "row",
+    "padding": 4,
+    "gap": 4,
+    "children": [
+      {
+        "direction": "stack",
+        "w": 137,
+        "children": [
+          {
+            "direction": "column",
+            "group": "summary",
+            "w": 125,
+            "children": [
+              {
+                "direction": "row",
+                "h": 64,
+                "children": [
+                  {"id": "skull", "svg": "skull.svg", "w": 68, "h": 64},
+                  {
+                    "direction": "column",
+                    "children": [
+                      {"id": "total", "center": true, "text": "0", "h": 39},
+                      {"id": "heading", "center": true, "text": "DEMOS", "h": 14}
+                    ]
+                  }
+                ]
+              },
+              {
+                "direction": "column",
+                "h": 34,
+                "children": [
+                  {
+                    "direction": "row",
+                    "gap": 5,
+                    "h": 17,
+                    "children": [
+                      {"id": "crown", "svg": "crown.svg", "w": 16, "h": 14},
+                      {"id": "best", "text": "BEST   ×0"}
+                    ]
+                  },
+                  {"id": "last", "collapseWhenEmpty": true, "elide": true, "text": "Waiting for match", "h": 17}
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "direction": "stack",
+        "w": 4,
+        "h": 84,
+        "group": "timer",
+        "children": ["rail", {"id": "meter", "vertical": "auto"}]
+      },
+      {
+        "direction": "stack",
+        "group": "comboPanel",
+        "children": [
+          {"id": "sparks", "svg": "sparks.svg", "wideSvg": "sparks-wide.svg", "w": 162, "h": 99},
+          "aura",
+          {
+            "direction": "column",
+            "children": [
+              {"id": "combo", "center": true, "text": "×0", "h": 65},
+              {"id": "rank", "center": true, "text": "READY", "h": 28}
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "compact": {
+    "below": 1.55,
+    "width": 192,
+    "height": 216,
+    "layout": {
+      "direction": "column",
+      "children": [
+        {"direction": "row", "gap": 9, "children": [{"use": "summary", "w": 139}, {"use": "timer"}]},
+        {"use": "comboPanel"}
+      ]
+    }
+  },
+  "portrait": {
+    "below": 0.8,
+    "width": 162,
+    "height": 324,
+    "layout": {
+      "direction": "column",
+      "children": [
+        {
+          "direction": "column",
+          "children": [
+            {"id": "skull", "w": 104, "h": 98},
+            {"h": 44, "children": [{"id": "total", "w": 60}, {"id": "heading", "w": 67}]},
+            {
+              "direction": "column",
+              "h": 45,
+              "children": [
+                {"h": 23, "gap": 5, "children": [{"id": "crown", "w": 19, "h": 17}, {"id": "best", "w": 77}]},
+                {"id": "last", "h": 22, "w": 140}
+              ]
+            }
+          ]
+        },
+        {"use": "timer", "w": 142, "h": 4},
+        {
+          "direction": "stack",
+          "h": 114,
+          "children": [
+            {"id": "sparks", "w": 154, "h": 94},
+            "aura",
+            {
+              "direction": "column",
+              "children": [{"id": "combo", "h": 70}, {"id": "rank", "h": 31}]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "wide": {
+    "above": 6.2,
+    "width": 540,
+    "height": 60,
+    "layout": {
+      "gap": 8,
+      "children": [
+        {
+          "gap": 6,
+          "children": [
+            {
+              "grow": 46,
+              "children": [
+                {"id": "skull", "w": 54, "h": 51},
+                {"direction": "column", "w": 60, "children": [{"id": "total", "h": 36}, {"id": "heading", "h": 15}]}
+              ]
+            },
+            {
+              "direction": "column",
+              "grow": 54,
+              "children": [
+                {"h": 22, "gap": 5, "children": [{"id": "crown", "w": 20, "h": 18}, "best"]},
+                {"id": "last", "h": 21}
+              ]
+            }
+          ]
+        },
+        {"use": "timer", "h": 44},
+        {
+          "direction": "stack",
+          "children": [
+            "sparks",
+            "aura",
+            {"children": [{"id": "combo", "grow": 38}, {"id": "rank", "grow": 62}]}
+          ]
+        }
+      ]
+    }
+  }
 }

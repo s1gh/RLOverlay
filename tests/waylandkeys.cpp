@@ -1,4 +1,5 @@
 #include "waylandkeys.h"
+#include "check.h"
 #include "hypr-shortcuts-server.h"
 #include <QCoreApplication>
 #include <QFile>
@@ -10,11 +11,6 @@
 #include <thread>
 #include <unistd.h>
 
-#define CHECK(expr)                                                            \
-  do {                                                                         \
-    if (!(expr))                                                               \
-      qFatal("line %d %s", __LINE__, #expr);                                   \
-  } while (false)
 static void destroy(wl_client *, wl_resource *r) { wl_resource_destroy(r); }
 static void bindManager(wl_client *client, void *, uint32_t, uint32_t id) {
   static const struct hyprland_global_shortcuts_manager_v1_interface methods = {
@@ -22,7 +18,10 @@ static void bindManager(wl_client *client, void *, uint32_t, uint32_t id) {
          const char *app, const char *, const char *trigger) {
         CHECK(QByteArray(app) == "rloverlay");
         CHECK(WaylandKeys::actionId(name) > 0);
-        CHECK(QByteArray(trigger).startsWith("CTRL+SHIFT+"));
+        CHECK(QByteArray(trigger) ==
+              defaultBindings()[WaylandKeys::actionId(name) - 1]
+                  .trigger()
+                  .toUtf8());
         static const struct hyprland_global_shortcut_v1_interface shortcut = {
             destroy};
         auto *r = wl_resource_create(c, &hyprland_global_shortcut_v1_interface,
@@ -42,7 +41,7 @@ int main(int argc, char **argv) {
   // Run the generated binding script against a small fake Hyprland Lua API.
   QStringList conflicts;
   auto code =
-      WaylandKeys::installScript({QJsonObject{{"key", "k"}, {"modmask", 5}}},
+      WaylandKeys::installScript({QJsonObject{{"key", "F2"}, {"modmask", 0}}},
                                  conflicts, defaultBindings());
   CHECK(conflicts.size() == 1);
   auto *l = luaL_newstate();
@@ -69,9 +68,9 @@ int main(int argc, char **argv) {
   for (int i = 0; i < 2; i++)
     CHECK(luaL_dostring(l, code.toUtf8().constData()) == 0);
   CHECK(luaL_dostring(l, R"(
-    assert(not bound["CTRL + SHIFT + K"])
-    assert(bound["CTRL + SHIFT + O"]=="rloverlay:overlay")
-    assert(bound["CTRL + SHIFT + E"]=="rloverlay:edit")
+    assert(not bound["F2"])
+    assert(bound["F3"]=="rloverlay:overlay")
+    assert(bound["F4"]=="rloverlay:edit")
   )") == 0);
   CHECK(luaL_dostring(l, WaylandKeys::cleanupScript().toUtf8().constData()) ==
         0);
@@ -89,7 +88,7 @@ int main(int argc, char **argv) {
     CHECK(luaL_dostring(l, R"(
       assert(bound["F2"]=="rloverlay:console")
       assert(bound["ALT + K"]=="rloverlay:overlay")
-      assert(not bound["CTRL + SHIFT + E"])
+      assert(not bound["F4"])
     )") == 0);
   }
   WaylandKeys::installScript({QJsonObject{{"key", "K"}, {"modmask", 8}}},

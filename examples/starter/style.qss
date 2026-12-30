@@ -1,0 +1,10 @@
+#panel {
+    background: rgba(13, 21, 40, 235);
+    border: 1px solid #34475f;
+    border-radius: 12px;
+}
+
+QLabel { font: bold 26px "Fira Sans"; }
+#blue { color: #59caff; }
+#orange { color: #ff9756; }
+#title { font-size: 12px; letter-spacing: 2px; color: #d4def0; }

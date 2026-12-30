@@ -3,9 +3,10 @@
 #include "jsonfile.h"
 #include <cmath>
 
-Plugins::Plugins(QDir root, QString file, Api &api, Motion &motion,
-                 QStringList allowed)
-    : root(root), file(file), api(api), motion(motion), allowed(allowed) {
+Plugins::Plugins(QDir directory, QString configPath, Api &game,
+                 Motion &animator, QStringList trustedPlugins)
+    : root(directory), file(configPath), api(game), motion(animator),
+      allowed(trustedPlugins) {
   QFile input(file);
   if (input.exists()) {
     QJsonDocument parsed;
@@ -19,6 +20,11 @@ Plugins::Plugins(QDir root, QString file, Api &api, Motion &motion,
     if (root.absolutePath() == QDir("plugins").absolutePath())
       renameBundledWidgets(saved);
   }
+  for (auto [id, info] : catalog().asKeyValueRange())
+    if (!info.persistStorageWhen.isEmpty())
+      persistenceOptions.insert(id, info.persistStorageWhen);
+  // Ignore results saved by older versions unless persistence is enabled.
+  saved = persistentConfig(saved);
   timer.setSingleShot(true);
   timer.setInterval(750);
   QObject::connect(&timer, &QTimer::timeout, [this] {
@@ -30,6 +36,33 @@ Plugins::Plugins(QDir root, QString file, Api &api, Motion &motion,
 Plugins::~Plugins() {
   if (dirty && !save())
     qWarning() << "Cannot save plugin data" << file;
+}
+
+QStringList Plugins::installedIds() const {
+  root.refresh();
+  return root.entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name);
+}
+
+QMap<QString, Plugins::Info> Plugins::catalog() const {
+  QMap<QString, Info> result;
+  for (const auto &id : installedIds()) {
+    QFile manifest(root.filePath(id + "/plugin.json"));
+    if (!manifest.open(QIODevice::ReadOnly))
+      continue;
+    const auto spec = QJsonDocument::fromJson(manifest.readAll()).object();
+    result[id] = {spec["name"].toString().simplified(),
+                  spec["description"].toString().simplified(),
+                  spec["requiresPlayer"].toBool(),
+                  spec["persistStorageWhen"].toString()};
+  }
+  return result;
+}
+
+QJsonObject Plugins::storageFor(const QString &id) const {
+  // Active plugins can have changes waiting for the next save.
+  if (auto *plugin = find(id))
+    return plugin->storage;
+  return saved.value(id).toObject()["storage"].toObject();
 }
 
 Plugin *Plugins::find(const QString &id) const {
@@ -45,6 +78,25 @@ void Plugins::scheduleSave() {
     timer.start();
 }
 
+// Keep the full state in memory across reloads. Filter only the disk copy.
+QJsonObject Plugins::persistentConfig(QJsonObject config) const {
+  for (auto [id, key] : persistenceOptions.asKeyValueRange()) {
+    auto plugin = config.value(id).toObject();
+    if (plugin.contains("storage") &&
+        !plugin.value("settings").toObject().value(key).toBool()) {
+      plugin.remove("storage");
+      config[id] = plugin;
+    }
+  }
+  return config;
+}
+
+bool Plugins::writeConfig(const QJsonObject &config) const {
+  auto updated = document;
+  updated[root.absolutePath()] = persistentConfig(config);
+  return saveJson(file, updated);
+}
+
 bool Plugins::save() {
   if (!valid)
     return false;
@@ -55,8 +107,7 @@ bool Plugins::save() {
       saved[p->id] = config;
     }
   }
-  document[root.absolutePath()] = saved;
-  if (!saveJson(file, document))
+  if (!writeConfig(saved))
     return false;
   timer.stop();
   dirty = false;
@@ -72,21 +123,38 @@ bool Plugins::commit(const QString &id, const QJsonObject &config) {
   return false;
 }
 
+static void initialize(Plugin &plugin, const Api &api, bool animate = false) {
+  plugin.deliver("Loaded", {}, false);
+  if (!api.state.isEmpty())
+    for (const auto &event : Events{}.updates(api))
+      plugin.deliver(event.name, event.data, animate);
+}
+
+// Preview scripts can use saved preferences, but never real storage or
+// commands.
+std::unique_ptr<Plugin> Plugins::makePreview(const QString &id, Api &sample,
+                                             Motion &animator,
+                                             QWidget *parent) const {
+  auto config = saved.value(id).toObject();
+  config["enabled"] = true;
+  config.remove("storage");
+  auto widget = std::make_unique<Plugin>(root.filePath(id), sample, false,
+                                         animator, config);
+  if (parent && widget->error.isEmpty()) {
+    widget->setParent(parent);
+    widget->show();
+  }
+  initialize(*widget, sample, parent != nullptr);
+  widget->deliver("Preview", Events::match(sample), true);
+  return widget;
+}
+
 QString Plugins::preview(const QString &id) {
   std::unique_ptr<Plugin> widget;
   if (id != "stop") {
-    root.refresh();
-    if (!root.entryList(QDir::Dirs | QDir::NoDotAndDotDot).contains(id))
+    if (!installedIds().contains(id))
       return "Unknown plugin: " + id;
-    auto config = saved.value(id).toObject();
-    config["enabled"] = true;
-    config.remove("storage");
-    widget =
-        std::make_unique<Plugin>(root.filePath(id), api, false, motion, config);
-    const auto snapshot = Events::match(api);
-    if (!api.state.isEmpty())
-      widget->deliver("StateUpdated", snapshot, false);
-    widget->deliver("Preview", snapshot, true);
+    widget = makePreview(id, api, motion);
     if (!widget->error.isEmpty())
       return id + " — " + widget->error;
   }
@@ -115,9 +183,7 @@ QString Plugins::load(QString id, std::optional<bool> enable,
     return "Select one plugin to clear";
   if (!valid)
     return "Invalid plugin data file: " + file;
-  root.refresh();
-  const auto ids =
-      root.entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name);
+  const auto ids = installedIds();
   if (ids.isEmpty())
     return "No plugins in " + root.absolutePath();
   if (!id.isEmpty() && !ids.contains(id))
@@ -148,8 +214,7 @@ QString Plugins::load(QString id, std::optional<bool> enable,
         return "Plugin disabled. Use plugin.enable " + id;
       continue;
     }
-    if (!api.state.isEmpty())
-      p->deliver("StateUpdated", Events::match(api), false);
+    initialize(*p, api);
     if (!p->error.isEmpty())
       return key + " — " + p->error;
     next.push_back(std::move(p));
@@ -161,12 +226,9 @@ QString Plugins::load(QString id, std::optional<bool> enable,
     auto config = nextSaved.value(id).toObject();
     config.remove("storage");
     nextSaved[id] = config;
-    auto updated = document;
-    updated[root.absolutePath()] = nextSaved;
-    if (!saveJson(file, updated))
+    if (!writeConfig(nextSaved))
       return "Could not clear plugin data";
     saved = nextSaved;
-    document = updated;
     if (!find(id))
       return {};
   }
@@ -214,27 +276,21 @@ QMap<QString, QString> Plugins::arguments(const QStringList &words) {
   }
   if (words.size() == 1 &&
       (cmd == "plugin.data" || cmd == "plugin.data.reset")) {
-    root.refresh();
-    for (const auto &id : root.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
+    for (const auto &id : installedIds()) {
       if (!root.exists(id + "/plugin.json"))
         continue;
-      auto *p = find(id);
-      auto data =
-          p ? p->storage : saved.value(id).toObject()["storage"].toObject();
-      result[id] = QString("%1 saved keys").arg(data.size());
+      const auto count = storageFor(id).size();
+      result[id] =
+          count == 1 ? "1 saved key" : QString("%1 saved keys").arg(count);
     }
   } else if (words.size() == 1 &&
              (cmd == "plugin.enable" || cmd == "plugin.preview")) {
-    root.refresh();
-    for (const auto &id : root.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
+    const auto plugins = catalog();
+    for (auto [id, info] : plugins.asKeyValueRange()) {
       if (cmd == "plugin.enable" && find(id))
         continue;
-      QFile manifest(root.filePath(id + "/plugin.json"));
-      if (!manifest.open(QIODevice::ReadOnly))
-        continue;
-      const auto spec = QJsonDocument::fromJson(manifest.readAll()).object();
-      const auto name = spec["name"].toString().simplified();
-      const auto description = spec["description"].toString().simplified();
+      const auto &name = info.title;
+      const auto &description = info.description;
       result[id] = name.isEmpty()          ? description
                    : description.isEmpty() ? name
                                            : name + "  ·  " + description;
@@ -264,8 +320,19 @@ QMap<QString, QString> Plugins::arguments(const QStringList &words) {
       auto value = settings.value(words[2]);
       if (value.isBool())
         return {{"true", "On"}, {"false", "Off"}};
-      result[""] = QString(value.isDouble() ? "Enter a number" : "Enter text") +
-                   ". Current value is " + value.toVariant().toString();
+      const auto option = plugin->options.value(words[2]);
+      for (const auto &choice : option.choices)
+        result[choice] = choice == value.toString() ? "Current" : option.label;
+      if (!result.isEmpty())
+        return result;
+      QString hint = value.isDouble() ? "Enter a number" : "Enter text";
+      if (option.slider())
+        hint = QString("Enter a whole number from %1 to %2")
+                   .arg(option.minimum)
+                   .arg(option.maximum);
+      if (option.color)
+        hint = "Enter a color such as #7CEACF";
+      result[""] = hint + ". Current value is " + value.toVariant().toString();
     }
   }
   return result;
@@ -274,18 +341,20 @@ QMap<QString, QString> Plugins::arguments(const QStringList &words) {
 QString Plugins::execute(const QString &line) {
   const auto command = line.section(' ', 0, 0);
   const auto id = line.section(' ', 1, 1);
-  if (command == "plugin.data" || command == "plugin.data.reset") {
-    if (id.isEmpty() || line.count(' ') != 1)
-      return "Usage: " + command + " <id>";
-    if (!root.entryList(QDir::Dirs | QDir::NoDotAndDotDot).contains(id))
+  const bool dataCommand =
+      command == "plugin.data" || command == "plugin.data.reset";
+  if ((dataCommand || command == "plugin.reset" ||
+       command == "plugin.settings") &&
+      (id.isEmpty() || line.count(' ') != 1))
+    return "Usage: " + command + " <id>";
+  if (dataCommand) {
+    if (!installedIds().contains(id))
       return "Unknown plugin: " + id;
     if (command == "plugin.data.reset") {
       auto error = load(id, {}, true);
       return error.isEmpty() ? "Cleared stored data for " + id : error;
     }
-    auto *plugin = find(id);
-    auto data = plugin ? plugin->storage
-                       : saved.value(id).toObject()["storage"].toObject();
+    const auto data = storageFor(id);
     return QString(data.size() == 1 ? "%1 has %2 saved key (%3 bytes)\n%4"
                                     : "%1 has %2 saved keys (%3 bytes)\n%4")
         .arg(id)
@@ -294,10 +363,8 @@ QString Plugins::execute(const QString &line) {
         .arg(file);
   }
   if (command == "plugin.list") {
-    root.refresh();
     QStringList lines;
-    for (auto key :
-         root.entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name)) {
+    for (auto key : installedIds()) {
       auto *p = find(key);
       lines << key + "\t" +
                    (!p                   ? "Disabled"
@@ -313,11 +380,15 @@ QString Plugins::execute(const QString &line) {
       enable = command == "plugin.enable";
     if ((enable && id.isEmpty()) || line.count(' ') > 1)
       return "Usage: " + command + " <id>";
-    if (enable && root.exists(id) && *enable == (find(id) != nullptr))
+    if (enable && *enable == (find(id) != nullptr) &&
+        installedIds().contains(id))
       return "Already " + QString(*enable ? "enabled" : "disabled");
     auto error = load(id, enable);
     if (!error.isEmpty())
       return error;
+    if (enable.value_or(false) && api.player.isEmpty() &&
+        catalog().value(id).requiresPlayer)
+      return "Enabled " + id + ". Choose your account in Settings → Player.";
     return (enable ? *enable ? "Enabled " : "Disabled " : "Reloaded ") +
            (id.isEmpty() ? QString("plugins") : id);
   }
@@ -339,36 +410,56 @@ QString Plugins::execute(const QString &line) {
       lines << it.key() + " = " + it.value().toVariant().toString();
     return lines.isEmpty() ? "No settings" : lines.join('\n');
   }
-  auto config = saved.value(id).toObject();
-  auto settings = p->settings;
   if (command == "plugin.reset")
-    settings = p->defaults;
-  else if (command == "plugin.set") {
-    auto key = line.section(' ', 2, 2), text = line.section(' ', 3);
-    if (!settings.contains(key) || text.isEmpty())
-      return "Use plugin.set " + id + " <setting> <value>";
-    if (settings.value(key).isBool()) {
-      if (text != "true" && text != "false")
-        return "Expected true or false";
-      settings[key] = text == "true";
-    } else if (settings.value(key).isDouble()) {
-      bool ok = false;
-      double value = text.toDouble(&ok);
-      if (!ok || !std::isfinite(value))
-        return "Expected a number";
-      settings[key] = value;
-    } else
-      settings[key] = text;
+    return resetOptions(id);
+  if (command == "plugin.set")
+    return setOption(id, line.section(' ', 2, 2), line.section(' ', 3));
+  return "Unknown plugin command";
+}
+
+QString Plugins::resetOptions(const QString &id) {
+  auto *p = find(id);
+  return p ? saveSettings(*p, p->defaults) : "Plugin disabled";
+}
+
+QString Plugins::setOption(const QString &id, const QString &key,
+                           const QString &text) {
+  auto *p = find(id);
+  if (!p)
+    return "Plugin disabled";
+  auto settings = p->settings;
+  if (!settings.contains(key) || text.isEmpty())
+    return "Use plugin.set " + id + " <setting> <value>";
+  if (settings.value(key).isBool()) {
+    if (text != "true" && text != "false")
+      return "Expected true or false";
+    settings[key] = text == "true";
+  } else if (settings.value(key).isDouble()) {
+    bool ok = false;
+    double value = text.toDouble(&ok);
+    if (!ok || !std::isfinite(value))
+      return "Expected a number";
+    settings[key] = value;
   } else
-    return "Unknown plugin command";
+    settings[key] = text;
+  const auto error = p->options.value(key).validate(settings.value(key));
+  return error.isEmpty() ? saveSettings(*p, settings) : error;
+}
+
+QString Plugins::saveSettings(Plugin &plugin, const QJsonObject &settings) {
+  const auto &id = plugin.id;
+  auto config = saved.value(id).toObject();
   QJsonObject overrides;
   for (auto it = settings.begin(); it != settings.end(); ++it)
-    if (p->defaults.value(it.key()) != it.value())
+    if (plugin.defaults.value(it.key()) != it.value())
       overrides.insert(it.key(), it.value());
   config["settings"] = overrides;
   if (!commit(id, config))
     return "Could not save plugin settings";
-  p->settings = settings;
-  p->deliver("SettingsChanged", settings, false);
-  return p->error.isEmpty() ? "Settings saved for " + id : p->error;
+  plugin.settings = settings;
+  const bool wasVisible = plugin.visibleInMatch();
+  plugin.deliver("SettingsChanged", settings, false);
+  if (visibilityChanged && wasVisible != plugin.visibleInMatch())
+    visibilityChanged();
+  return plugin.error.isEmpty() ? "Settings saved for " + id : plugin.error;
 }

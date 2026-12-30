@@ -2,8 +2,10 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QRegularExpression>
+#include <QSet>
 #include <QSqlError>
 #include <QSqlQuery>
+#include <algorithm>
 #include <cmath>
 
 const QStringList Api::rawEvents = {
@@ -115,12 +117,35 @@ Profile::Profile(QString path) {
       !q.exec("CREATE TABLE IF NOT EXISTS encounters (player TEXT, opponent "
               "TEXT, match_id TEXT, PRIMARY KEY(player,opponent,match_id)) "
               "WITHOUT ROWID") ||
+      !q.exec(
+          "CREATE TABLE IF NOT EXISTS last_finish (slot INTEGER PRIMARY KEY, "
+          "match_id TEXT, spectating INTEGER)") ||
       !q.exec("SELECT player FROM identity WHERE slot=1")) {
     qWarning() << "Profile unavailable" << db.lastError() << q.lastError();
     return;
   }
   if (q.next())
     api.player = q.value(0).toString();
+  if (q.exec("SELECT match_id,spectating FROM last_finish WHERE slot=1") &&
+      q.next()) {
+    api.finishedId = q.value(0).toString();
+    api.finishedSpectating = q.value(1).toBool();
+  }
+}
+
+// Only the last finish is needed to recognize looping highlights on restart.
+void Profile::rememberFinish() {
+  if (guid.isEmpty() || guid == api.finishedId || api.mode != "match" ||
+      api.historyReplay)
+    return;
+  api.finishedId = guid;
+  api.finishedSpectating = api.spectating;
+  QSqlQuery q(db);
+  q.prepare("INSERT OR REPLACE INTO last_finish VALUES(1,?,?)");
+  q.addBindValue(guid);
+  q.addBindValue(api.spectating);
+  if (!q.exec())
+    qWarning() << "Cannot save last match finish" << q.lastError();
 }
 
 int Profile::record(const QString &other) {
@@ -148,25 +173,26 @@ void Profile::refresh() {
   api.opponents = {};
   if (api.player.isEmpty())
     return;
-  auto players = api.state["Players"].toArray();
+  const auto players = api.state.value("Players").toArray();
   for (auto entry : players) {
-    auto p = entry.toObject();
+    const auto p = entry.toObject();
     if (p["PrimaryId"].toString() == api.player) {
-      if (!api.me.isEmpty()) {
+      if (!api.me.isEmpty() || p["bBot"].toBool()) {
         api.me = {};
         return;
       }
       api.me = p;
     }
   }
-  int team = api.me["TeamNum"].toInt(-1);
+  int team = api.me.value("TeamNum").toInt(-1);
   if (api.historyReplay || (team != 0 && team != 1) || guid.isEmpty() ||
-      api.state["Game"].toObject()["bReplay"].toBool())
+      api.state.value("Game").toObject().value("bReplay").toBool())
     return;
   for (auto entry : players) {
-    auto p = entry.toObject();
+    const auto p = entry.toObject();
     auto id = p["PrimaryId"].toString();
-    if (p["TeamNum"].toInt(-1) != 1 - team || id == api.player || !valid(id))
+    if (p["TeamNum"].toInt(-1) != 1 - team || id == api.player ||
+        p["bBot"].toBool() || !valid(id))
       continue;
     int prior = record(id);
     if (prior >= 0)
@@ -185,6 +211,7 @@ void Profile::observe(const QString &event, const QJsonObject &data) {
       event == "MatchDestroyed" || event == "MatchCreated" ||
       event == "Disconnected") {
     api.historyReplay = event == "ReplayCreated";
+    reported = Detection::Waiting;
     api.state = {};
     api.me = {};
     api.opponents = {};
@@ -195,8 +222,10 @@ void Profile::observe(const QString &event, const QJsonObject &data) {
   if (event != "UpdateState")
     return;
   if (guid != incoming) {
-    if (!guid.isEmpty() && !incoming.isEmpty())
+    if (!guid.isEmpty() && !incoming.isEmpty()) {
       api.historyReplay = false;
+      reported = Detection::Waiting;
+    }
     guid = incoming;
     counts = {};
     choices.clear();
@@ -207,15 +236,12 @@ void Profile::observe(const QString &event, const QJsonObject &data) {
 
 QMap<QString, QString> Profile::playerChoices() const {
   QMap<QString, QString> result;
-  if (api.state["Game"].toObject()["bReplay"].toBool())
+  if (inReplay())
     return {{"", "Wait until the replay ends"}};
-  for (auto entry : api.state["Players"].toArray()) {
-    auto player = entry.toObject();
-    auto id = player["PrimaryId"].toString();
+  for (const auto &[id, name] : accounts()) {
     int row = choices.indexOf(id);
     if (row >= 0)
-      result[QString::number(row + 1)] =
-          player["Name"].toString() + " (" + id + ")";
+      result[QString::number(row + 1)] = name + " (" + id + ")";
   }
   if (result.isEmpty())
     result[""] = "Run player.list to list current accounts";
@@ -240,23 +266,56 @@ bool Profile::resetAll() {
   if (!db.transaction())
     return false;
   QSqlQuery query(db);
-  if (!query.exec("DELETE FROM encounters") ||
+  if (!query.exec("DELETE FROM last_finish") ||
+      !query.exec("DELETE FROM encounters") ||
       !query.exec("DELETE FROM identity") || !db.commit()) {
     db.rollback();
     return false;
   }
+  api.finishedId.clear();
   api.player.clear();
+  reported = Detection::Waiting;
   choices.clear();
   counts = {};
   refresh();
   return true;
 }
 
+QString Profile::playerStatus(bool changesOnly) {
+  if (api.player.isEmpty())
+    return changesOnly
+               ? QString()
+               : "No player selected. Run player.list in Free Play or a match.";
+  const auto current =
+      api.me.isEmpty() ? Detection::Missing : Detection::Detected;
+  if (changesOnly && (current == reported || api.phase == "replay" ||
+                      api.phase == "ended" || api.phase == "podium"))
+    return {};
+  if (api.historyReplay || api.mode == "replay")
+    return changesOnly ? QString()
+                       : "Player profile loaded\tWatching a replay.";
+
+  // An empty or bot-only roster during loading says nothing about our account.
+  if (current == Detection::Missing &&
+      (api.phase == "lobby" || accounts().isEmpty()))
+    return changesOnly ? QString()
+                       : "Player profile loaded\tWaiting for game data.";
+  reported = current;
+  if (current == Detection::Missing)
+    return "Player not found\tYour selected account isn't in the current "
+           "roster.";
+  auto name = api.me.value("Name").toString().simplified();
+  if (name.isEmpty())
+    name = "Unnamed player";
+  return "Player detected\t" + name + " (" + api.player.section('|', 0, 0) +
+         ")";
+}
+
 QString Profile::console(const QString &cmd) {
   if (cmd == "player.opponents") {
     QStringList lines;
     for (auto entry : api.state["Players"].toArray()) {
-      auto p = entry.toObject();
+      const auto p = entry.toObject();
       auto id = p["PrimaryId"].toString();
       if (api.opponents.contains(id)) {
         int count = api.opponents.value(id).toInt();
@@ -273,49 +332,72 @@ QString Profile::console(const QString &cmd) {
   if (cmd == "player.list") {
     choices.clear();
     QStringList lines;
-    if (api.state["Game"].toObject()["bReplay"].toBool())
+    if (inReplay())
       return "Wait until the replay ends.";
-    for (auto entry : api.state["Players"].toArray()) {
-      auto p = entry.toObject();
-      auto id = p["PrimaryId"].toString();
-      if (!valid(id) || choices.contains(id))
-        continue;
+    for (const auto &[id, name] : accounts()) {
       choices.append(id);
-      lines << QString("%1. %2  (%3)")
-                   .arg(choices.size())
-                   .arg(p["Name"].toString(), id);
+      lines << QString("%1. %2  (%3)").arg(choices.size()).arg(name, id);
     }
     return lines.isEmpty()
-               ? "Start a private match with bots, then run player.list."
+               ? "No players detected. Enter Free Play or join a match, then "
+                 "run player.list again."
                : lines.join("\n") +
                      "\nRun player.select N with your account number.";
   }
   if (cmd == "player.status")
-    return api.player.isEmpty()
-               ? "No player selected. Run player.list in a private match with "
-                 "bots."
-               : api.player + (api.me.isEmpty() ? " (outside the match)"
-                                                : " (in this match)");
+    return playerStatus();
   QString id;
   if (cmd.startsWith("player.select ")) {
-    id = choices.value(cmd.mid(14).toInt() - 1);
-    bool present = false;
-    for (auto p : api.state["Players"].toArray())
-      if (p.toObject()["PrimaryId"].toString() == id)
-        present = true;
-    if (id.isEmpty() || !present ||
-        api.state["Game"].toObject()["bReplay"].toBool())
+    id = choices.value(cmd.section(' ', 1).toInt() - 1);
+    if (id.isEmpty())
       return "Choose a current account from player.list.";
   } else if (cmd != "player.clear")
     return "Run help to see player commands.";
+  auto error = selectAccount(id);
+  return error.isEmpty() ? console("player.status") : error;
+}
+
+bool Profile::inReplay() const {
+  return api.historyReplay || api.phase == "replay" ||
+         api.state.value("Game").toObject().value("bReplay").toBool();
+}
+
+QList<QPair<QString, QString>> Profile::accounts() const {
+  QList<QPair<QString, QString>> result;
+  if (inReplay())
+    return result;
+  QSet<QString> seen;
+  for (auto entry : api.state["Players"].toArray()) {
+    const auto player = entry.toObject();
+    auto id = player["PrimaryId"].toString();
+    // An ID shared by two rows cannot identify a single local player.
+    if (seen.contains(id)) {
+      result.removeIf([&](const auto &row) { return row.first == id; });
+      continue;
+    }
+    seen.insert(id);
+    if (!player["bBot"].toBool() && valid(id))
+      result.append({id, player["Name"].toString()});
+  }
+  return result;
+}
+
+QString Profile::selectAccount(const QString &id) {
+  if (!id.isEmpty()) {
+    const auto players = accounts();
+    if (std::none_of(players.begin(), players.end(),
+                     [&](const auto &entry) { return entry.first == id; }))
+      return "That account is no longer available.";
+  }
   QSqlQuery q(db);
   q.prepare("INSERT OR REPLACE INTO identity VALUES(1,?)");
   q.addBindValue(id.isEmpty() ? QStringLiteral("") : id);
   if (!q.exec())
     return "Cannot save profile.";
   api.player = id;
+  reported = Detection::Waiting;
   counts = {};
   choices.clear();
   refresh();
-  return console("player.status");
+  return {};
 }

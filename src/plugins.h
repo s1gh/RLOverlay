@@ -7,10 +7,24 @@
 
 class Plugins {
 public:
-  Plugins(QDir root, QString file, Api &api, Motion &motion,
-          QStringList allowed);
+  Plugins(QDir directory, QString configPath, Api &game, Motion &animator,
+          QStringList trustedPlugins);
   ~Plugins();
   std::vector<std::unique_ptr<Plugin>> active;
+  QStringList installedIds() const;
+  struct Info {
+    QString title, description;
+    bool requiresPlayer = false;
+    QString persistStorageWhen;
+  };
+  QMap<QString, Info> catalog() const;
+  Plugin *find(const QString &id) const;
+  QJsonObject storageFor(const QString &id) const;
+  std::unique_ptr<Plugin> makePreview(const QString &id, Api &sample,
+                                      Motion &animator,
+                                      QWidget *parent = nullptr) const;
+  QString setOption(const QString &id, const QString &key, const QString &text);
+  QString resetOptions(const QString &id);
   QString load(QString id = {}, std::optional<bool> enable = {},
                bool clearStorage = false);
   bool resetAll();
@@ -19,6 +33,7 @@ public:
   QString execute(const QString &line);
   QMap<QString, QString> commands() const;
   std::function<void()> changed;
+  std::function<void()> visibilityChanged;
   std::function<void(QString)> warning;
 
 private:
@@ -28,10 +43,13 @@ private:
   Motion &motion;
   QStringList allowed;
   QJsonObject document, saved;
+  QMap<QString, QString> persistenceOptions;
+  QJsonObject persistentConfig(QJsonObject config) const;
+  bool writeConfig(const QJsonObject &config) const;
   QTimer timer;
   bool valid = true, dirty = false;
   void scheduleSave();
-  Plugin *find(const QString &id) const;
+  QString saveSettings(Plugin &plugin, const QJsonObject &settings);
   bool save();
   bool commit(const QString &id, const QJsonObject &config);
 };

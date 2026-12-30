@@ -1,11 +1,92 @@
 {
-  "api": 1, "background": "panel.svg", "name": "Shot Tracker", "x": 28, "y": 230, "width": 264, "height": 44, "fadeMs": 300,
+  "api": 1,
+  "name": "Shot Tracker",
   "description": "Shot totals and shot share by team",
-  "labels": [
-    {"id":"left","x":12,"y":1,"w":54,"h":30,"center":true,"text":"0"},
-    {"id":"title","x":81,"y":1,"w":132,"h":30,"center":true,"text":"TEAM SHOTS"},
-    {"id":"track","x":12,"y":33,"w":240,"h":4},
-    {"id":"share","x":12,"y":33,"w":240,"h":4},
-    {"id":"right","x":198,"y":1,"w":54,"h":30,"center":true,"text":"0"}
-  ]
+  "x": 28,
+  "y": 230,
+  "width": 264,
+  "height": 44,
+  "fadeMs": 300,
+  "resizeMode": "responsive",
+  "layout": {
+    "direction": "stack",
+    "children": [
+      {"id": "plate", "svg": "panel.svg", "wideSvg": "wide.svg"},
+      {
+        "direction": "column",
+        "padding": 7,
+        "gap": 2,
+        "children": [
+          {
+            "direction": "row",
+            "gap": 3,
+            "children": [
+              {"id": "left", "center": true, "text": "0"},
+              {
+                "direction": "row",
+                "w": 109,
+                "gap": 3,
+                "group": "heading",
+                "children": [
+                  {"id": "target", "svg": "target.svg", "size": 16},
+                  {"id": "title", "text": "TEAM SHOTS", "center": true, "w": 90}
+                ]
+              },
+              {"id": "right", "center": true, "text": "0"}
+            ]
+          },
+          {"direction": "stack", "h": 4, "children": ["rail", "track", "share"], "group": "bar"}
+        ]
+      }
+    ]
+  },
+  "compact": {
+    "below": 3.5,
+    "width": 164,
+    "height": 83,
+    "layout": {
+      "children": [
+        "plate",
+        {
+          "direction": "column",
+          "padding": 7,
+          "gap": 2,
+          "children": [
+            {
+              "direction": "column",
+              "children": [{"use": "heading", "h": 22}, {"direction": "row", "h": 36, "children": ["left", "right"]}]
+            },
+            {"use": "bar", "h": 6}
+          ]
+        }
+      ]
+    }
+  },
+  "wide": {
+    "above": 9,
+    "width": 232,
+    "height": 26,
+    "layout": {
+      "children": [
+        "plate",
+        {
+          "direction": "column",
+          "children": [
+            {
+              "children": [
+                "left",
+                {
+                  "w": 124,
+                  "gap": 3,
+                  "children": [{"id": "target", "size": 16}, {"id": "title", "w": 105}]
+                },
+                "right"
+              ]
+            },
+            {"use": "bar", "h": 5}
+          ]
+        }
+      ]
+    }
+  }
 }

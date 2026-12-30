@@ -1,15 +1,11 @@
 #include "layout.h"
+#include "check.h"
 #include "motion.h"
 #include <QApplication>
 #include <QPushButton>
 #include <QTemporaryDir>
 #include <QtTest/QTest>
 
-#define CHECK(x)                                                               \
-  do {                                                                         \
-    if (!(x))                                                                  \
-      qFatal("line %d %s", __LINE__, #x);                                      \
-  } while (false)
 int main(int argc, char **argv) {
   QApplication app(argc, argv);
   QTemporaryDir tmp;
@@ -17,8 +13,8 @@ int main(int argc, char **argv) {
   LayoutStore store(path, "DP-2", "game");
   QSize canvas(1000, 700);
   QRect rect(100, 200, 200, 100);
-  Item item{"test", rect, store.get("test", rect, canvas),
-            QPixmap(rect.size())};
+  Item item{"test", rect, store.get("test", rect, canvas), QPixmap(rect.size()),
+            {},     {}};
   item.image.fill(Qt::blue);
   CHECK(item.place.rect(canvas, rect.size()) == rect);
   auto edge = Placement::fromRect({800, 600, 200, 100}, canvas, rect.size());
@@ -72,29 +68,74 @@ int main(int argc, char **argv) {
     previewSize = bounds.size();
     return QPixmap(previewSize);
   };
-  Editor freeEdit(canvas, {item}, "balanced");
-  freeEdit.save = [&](auto draft, QString profile) {
-    return store.save(draft, profile);
-  };
-  freeEdit.show();
-  QTest::qWait(20);
-  auto resize = [&](QPoint from, QPoint to, Qt::KeyboardModifiers mods) {
+  auto resize = [&](Editor &freeEdit, QPoint from, QPoint to,
+                    Qt::KeyboardModifiers mods) {
     QTest::mousePress(&freeEdit, Qt::LeftButton, mods, from);
     QMouseEvent move(QEvent::MouseMove, to, freeEdit.mapToGlobal(to),
                      Qt::NoButton, Qt::LeftButton, mods);
     QApplication::sendEvent(&freeEdit, &move);
     QTest::mouseRelease(&freeEdit, Qt::LeftButton, mods, to);
   };
-  resize({299, 299}, {399, 299}, Qt::ShiftModifier);
+  Editor locked(canvas, {item}, "balanced");
+  locked.show();
+  // If focus changes swallow a release, hovering must not resize the widget.
+  auto *lockedTools = locked.findChild<QWidget *>("widgetTools");
+  QTest::mousePress(&locked, Qt::LeftButton, {}, {299, 299});
+  CHECK(!lockedTools->isVisible());
+  QPoint hoverAt(399, 299);
+  QMouseEvent hover(QEvent::MouseMove, hoverAt, locked.mapToGlobal(hoverAt),
+                    Qt::NoButton, Qt::NoButton, {});
+  QApplication::sendEvent(&locked, &hover);
+  CHECK(lockedTools->isVisible() && lockedTools->width() == 200);
+  QTest::mouseRelease(&locked, Qt::LeftButton, {}, hoverAt);
+  resize(locked, {299, 299}, {399, 299}, Qt::ShiftModifier);
+  CHECK(previewSize == QSize(280, 140));
+  locked.finish(false);
+  item.resizeMode = ResizeMode::Stretch;
+  Editor freeEdit(canvas, {item}, "balanced");
+  freeEdit.save = [&](auto draft, QString profile) {
+    return store.save(draft, profile);
+  };
+  freeEdit.show();
+  QTest::qWait(20);
+  resize(freeEdit, {299, 299}, {399, 299}, Qt::ShiftModifier);
   CHECK(previewSize == QSize(300, 100));
-  resize({399, 299}, {549, 349}, {});
+  resize(freeEdit, {399, 299}, {549, 349}, {});
   CHECK(previewSize == QSize(450, 150));
   QTest::keyClick(&freeEdit, Qt::Key_Right);
   freeEdit.finish(true);
-  auto custom = LayoutStore(path, "DP-2", "game").get("test", rect, canvas);
+  LayoutStore resized(path, "DP-2", "game");
+  auto custom = resized.get("test", rect, canvas, ResizeMode::Stretch);
+  CHECK(resized.get("test", rect, canvas, ResizeMode::Responsive) == custom);
+  auto repaired = resized.get("test", rect, canvas);
+  CHECK(repaired.scale == custom.scale && repaired.scaleY == repaired.scale);
+  CHECK(repaired.x == custom.x && repaired.y == custom.y);
   CHECK(custom.rect(canvas, rect.size()) == QRect(101, 200, 450, 150));
+  // Velocity at minimum width and maximum height must still be resizable.
+  Item velocity = item;
+  velocity.resizeMode = ResizeMode::Responsive;
+  velocity.original = {100, 200, 324, 96};
+  velocity.place = Placement::fromRect({100, 200, 162, 288}, canvas,
+                                       velocity.original.size());
+  Editor tall(canvas, {velocity}, "balanced");
+  tall.show();
+  resize(tall, {261, 487}, {321, 447}, {});
+  CHECK(previewSize == QSize(222, 248));
+  QTest::keyClick(&tall, Qt::Key_Z, Qt::ControlModifier);
+  CHECK(previewSize == QSize(162, 288));
+  resize(tall, {261, 340}, {341, 390}, {});
+  CHECK(previewSize == QSize(242, 288));
+  resize(tall, {200, 200}, {220, 260}, {});
+  CHECK(previewSize == QSize(242, 228));
+  tall.save = [&](const auto &draft, QString) {
+    CHECK(draft[0].place.rect(canvas, velocity.original.size()) ==
+          QRect(100, 260, 242, 228));
+    return true;
+  };
+  tall.finish(true);
+
   // Both resets affect just the selected widget and preserve its visibility.
-  Item second{"other", rect, edge, item.image};
+  Item second{"other", rect, edge, item.image, {}, {}};
   item.place = custom;
   item.place.hidden = true;
   Editor tools(canvas, {item, second}, "balanced");
@@ -107,6 +148,11 @@ int main(int argc, char **argv) {
   QTest::qWait(10);
   CHECK(panel->isVisible() &&
         !panel->geometry().intersects(custom.rect(canvas, rect.size())));
+  CHECK(panel->width() == 450 && panel->pos() == QPoint(101, 350));
+  QTest::mousePress(&tools, Qt::LeftButton, {}, {200, 240});
+  CHECK(!panel->isVisible());
+  QTest::mouseRelease(&tools, Qt::LeftButton, {}, {200, 240});
+  CHECK(panel->isVisible());
   auto checkDraft = [&](QRect expected, bool hidden) {
     bool checked = false;
     tools.save = [&](const auto &draft, QString) {
@@ -135,8 +181,18 @@ int main(int argc, char **argv) {
   QTest::keyClick(&tools, Qt::Key_Tab);
   CHECK(tools.rect().contains(panel->geometry()));
   CHECK(!panel->geometry().intersects(edge.rect(canvas, rect.size())));
+  CHECK(panel->geometry().bottom() == 599);
   tools.suspend();
   CHECK(!panel->isVisible());
+  Item above = item, below = item;
+  above.place = Placement::fromRect({100, 100, 200, 100}, canvas, rect.size());
+  below.place = Placement::fromRect({100, 300, 200, 100}, canvas, rect.size());
+  item.place = Placement::fromRect(rect, canvas, rect.size());
+  Editor stack(canvas, {item, above, below}, "balanced");
+  stack.show();
+  auto *tab = stack.findChild<QWidget *>("widgetTools");
+  CHECK(tab->geometry().left() == rect.right() + 1);
+  CHECK(tab->findChild<QPushButton *>("resetSize")->isVisible());
   Motion m;
   QLabel label;
   m.setProfile("competitive");

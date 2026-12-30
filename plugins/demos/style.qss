@@ -2,7 +2,7 @@ QLabel { color: #fff4df; font: 600 12px "Fira Sans"; }
 #heading { color: #ffc56d; font-size: 11px; letter-spacing: 2px; }
 #total, #combo, #rank { font: italic 900 40px "Fira Sans Condensed"; }
 #best { color: #ffda8d; font-size: 11px; letter-spacing: 1px; }
-#last { color: #f0dfe4; }
+#last { qproperty-alignment: AlignVCenter; color: #f0dfe4; }
 #combo { color: #c5afbc; font-size: 50px; }
 #rank { color: #d1b6bf; font-size: 18px; letter-spacing: 1px; }
 
@@ -87,3 +87,20 @@ QLabel { color: #fff4df; font: 600 12px "Fira Sans"; }
 #rank[state="finale"] { color: #ffed76; font-size: 24px; letter-spacing: 2px; }
 #best[state="finale"], #meter[state="finale"] { color: #ffed76; }
 #meter[state="finale"] { background: #fff6b3; }
+#rail { background: #59404a; }
+
+#panel[portrait="true"] #last { qproperty-alignment: AlignCenter; font-size: 14px; }
+#panel[portrait="true"] #total { font-size: 44px; }
+#panel[portrait="true"] #combo { font-size: 68px; }
+#panel[portrait="true"] #rank[state="long"] { font-size: 15px; }
+#panel[wide="true"] #combo { font-size: 48px; }
+#panel[wide="true"] #rank { font-size: 21px; }
+#panel[wide="true"] #rank[state="long"] { font-size: 16px; }
+#panel[wide="true"] #rank[state="finale"] { font-size: 25px; }
+#panel[wide="true"] #best { font-size: 14px; }
+#panel[wide="true"] #last { font-size: 15px; }
+#panel[wide="true"] #rank[state="critical"] { background: transparent; color: #ffad50; }
+#panel[portrait="true"] #combo[state="warning"],
+#panel[portrait="true"] #combo[state="danger"],
+#panel[portrait="true"] #combo[state="meltdown"],
+#panel[portrait="true"] #combo[state="critical"] { font-size: 59px; }

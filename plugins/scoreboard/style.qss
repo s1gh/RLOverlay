@@ -2,3 +2,8 @@ QLabel { color: #f9fbff; font: italic 900 36px "Fira Sans Condensed"; }
 #blue, #orange { font-size: 47px; }
 #phase { color: #bdd1ef; font: 600 11px "Fira Sans"; letter-spacing: 1px; }
 #phase[state="overtime"] { color: #ffdc76; }
+/* In a short strip the phase becomes an underline beneath the clock. */
+#panel[wide="true"] #phase { color: transparent; background: #90a4c5; }
+#panel[wide="true"] #phase[state="overtime"] { background: #ffdc76; }
+#panel[wide="true"] #clock { font-size: 39px; }
+#panel[wide="true"] #clock[state="overtime"] { color: #ffdc76; }

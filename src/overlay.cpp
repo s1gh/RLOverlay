@@ -1,0 +1,597 @@
+#include "overlay.h"
+#include "animationprofiles.h"
+#include "jsonfile.h"
+#include <QApplication>
+#include <QJsonArray>
+#include <QJsonDocument>
+
+Overlay::Overlay(const QCommandLineParser &options, Profile &player,
+                 QScreen *screen, const QString &layoutPath, bool liveGame)
+    : cli(options), profile(player), mode(cli.value("mode")), live(liveGame),
+      listener(mode == "listener"), dev(mode == "dev"),
+      noMotion(mode == "static" || cli.isSet("no-motion")), file(layoutPath),
+      configDir(QFileInfo(file).absolutePath()), target(screen),
+      layoutName(cli.value("layout")), store(file, screen->name(), layoutName),
+      panelSurface(!dev && !listener && !cli.isSet("preview") &&
+                           QGuiApplication::platformName().startsWith("wayland")
+                       ? std::make_unique<QWidget>()
+                       : nullptr),
+      console(configDir + "/console.ini", panelSurface.get()),
+      shortcuts(configDir + "/shortcuts.json"),
+      unfocused(listener ? HudState::Hidden : configureHudTransitions()),
+      manager(QDir(cli.value("plugins")),
+              configDir + (live ? "/plugins.json" : "/plugins-preview.json"),
+              profile.api, animator,
+              live ? cli.values("allow-commands") : QStringList{}),
+      metrics(cli.isSet("diagnostics") && !cli.value("warmup").toInt()) {
+  qApp->setProperty("targetMonitor", screen->name());
+  profile.api.display = screenInfo(screen);
+  configureMotion(cli.isSet("profile") ? cli.value("profile")
+                                       : store.profile());
+  manager.visibilityChanged = [this] { showHud(); };
+  manager.warning = [this](QString text) {
+    console.write(text, Console::Warning);
+  };
+  manager.changed = [this] {
+    if (mode == "demo" && !demoTracker) {
+      for (const auto &plugin : manager.active) {
+        if (plugin->id == "demos") {
+          demoTracker = plugin.get();
+          feed.restartDemoStreak();
+          break;
+        }
+      }
+    }
+    drafts.clear();
+    updateSubscriptions();
+    updatePluginCommands();
+    arrange();
+  };
+
+  console.arguments = [this](const QStringList &words) {
+    return arguments(words);
+  };
+  console.confirmation = [this](const QString &cmd) {
+    return confirmation(cmd);
+  };
+  console.execute = [this](const QString &cmd) { execute(cmd); };
+}
+
+void Overlay::configureMotion(const QString &name) {
+  rendering = noMotion ? "competitive" : name;
+  console.setProfile(rendering, noMotion);
+  animator.setProfile(rendering);
+  for (auto &[screen, draft] : drafts)
+    draft->setProfile(name);
+  motion = profileFps(rendering) > 0;
+}
+
+void Overlay::updateSubscriptions() {
+  trackPlayers = Events::playerEvents.contains(watched);
+  trackRoster = watched == "RosterChanged";
+  for (const auto &p : manager.active) {
+    trackRoster |= p->subscribed("RosterChanged");
+    for (const auto &name : Events::playerEvents)
+      trackPlayers |= p->subscribed(name);
+  }
+}
+
+void Overlay::updatePluginCommands() {
+  console.setPluginCommands(manager.commands(), dev);
+  console.setPlugins(
+      std::count_if(manager.active.begin(), manager.active.end(),
+                    [](const auto &p) { return p->error.isEmpty(); }));
+}
+
+bool Overlay::enabled(const Plugin &plugin) const {
+  return gameReady && visible && !editor && !plugin.hiddenByUser &&
+         plugin.visibleInMatch() && plugin.error.isEmpty();
+}
+
+QWidget *Overlay::openPanel() {
+  if (settings && settings->isVisible())
+    return settings.get();
+  return console.isVisible() ? &console : nullptr;
+}
+
+void Overlay::showHud() {
+  if (settings)
+    settings->updatePlayerNotice(true);
+  auto state = focus.hudVisible ? HudState::Visible : unfocused;
+  auto *panel = openPanel();
+  for (auto &p : manager.active)
+    p->setHudState(enabled(*p) ? state : HudState::Hidden, panel);
+}
+
+void Overlay::arrange(bool display) {
+  for (auto &p : manager.active) {
+    auto place = store.get(p->id, p->original, target->size(), p->resizeMode);
+    p->hiddenByUser = place.hidden;
+    p->place(place.rect(target->size(), p->original.size()));
+  }
+  if (display)
+    showHud();
+}
+
+static bool hudReady(const Api &api, const QStringList &starts) {
+  if (api.state.value("Game").toObject().isEmpty())
+    return false;
+  if (api.mode == "freeplay" || api.mode == "training" || api.mode == "replay")
+    return true;
+  if (!starts.isEmpty())
+    return starts.size() > 1 || starts.first() != "MatchCreated";
+
+  // On reconnect we may have missed MatchCreated. An empty or spectator-only
+  // roster can already have a field, a ball and a full match clock.
+  for (const auto &entry : api.state.value("Players").toArray()) {
+    const int team = entry.toObject().value("TeamNum").toInt(-1);
+    if (team == 0 || team == 1)
+      return true;
+  }
+  return false;
+}
+
+QList<Event> Overlay::observe(const QString &event, const QJsonObject &data) {
+  profile.observe(event, data);
+  const auto &api = profile.api;
+  auto batch =
+      events.process(profile.api, event, data, trackPlayers, trackRoster);
+  if (api.state.isEmpty())
+    gameReady = false;
+  else if (!gameReady)
+    gameReady = hudReady(api, events.startEvents());
+  return batch;
+}
+
+void Overlay::send(const QString &event, const QJsonObject &data) {
+  const auto start = metrics.beginDispatch(event);
+  if (listener)
+    return;
+  if (event != "UpdateState" && event != "ClockUpdatedSeconds" &&
+      event != "BallHit" && event != "BoostPickup" && event != "Disconnected")
+    console.write(event, Console::Event);
+  const auto oldPhase = profile.api.phase;
+  const auto oldMode = profile.api.mode;
+  const bool wasSavedReplay = profile.api.historyReplay;
+  const bool hadSnapshot = !profile.api.state.isEmpty();
+  const bool wasReady = gameReady;
+  auto batch = observe(event, data);
+  if (live && oldPhase != profile.api.phase &&
+      (profile.api.phase == "ended" || profile.api.phase == "podium"))
+    profile.rememberFinish();
+  if (event == "UpdateState") {
+    rate.observe(metrics.elapsed());
+    if (live) {
+      const auto status = profile.playerStatus(true);
+      if (!status.isEmpty())
+        console.write(status);
+    }
+  } else if (event == "Disconnected" ||
+             (hadSnapshot && profile.api.state.isEmpty()))
+    rate = {};
+  if (settings)
+    settings->updatePlayers();
+  if (!watched.isEmpty() && console.isVisible()) {
+    for (const auto &item : batch)
+      if (item.name == watched)
+        console.write(item.name + " " +
+                          QString::fromUtf8(QJsonDocument(item.data).toJson(
+                              QJsonDocument::Compact)),
+                      Console::Event);
+  }
+  // Reuse the snapshot already built for high-frequency updates.
+  QJsonObject match;
+  if (event == "UpdateState") {
+    for (const auto &item : batch)
+      if (item.name == "StateUpdated") {
+        match = item.data;
+        break;
+      }
+  } else if (oldPhase != profile.api.phase || oldMode != profile.api.mode ||
+             wasSavedReplay != profile.api.historyReplay ||
+             (hadSnapshot && profile.api.state.isEmpty())) {
+    match = Events::match(profile.api);
+  }
+  if (Api::rawEvents.contains(event))
+    batch.prepend({"raw." + event, data});
+  QStringList changes;
+  for (auto &p : manager.active) {
+    const auto before = metrics.now();
+    const bool wasVisible = p->visibleInMatch();
+    bool healthy = p->error.isEmpty();
+    bool changed = false;
+    for (const auto &item : batch)
+      changed |= p->deliver(item.name, item.data, motion);
+    if (!match.isEmpty())
+      p->updateVisibility(match);
+    if (wasReady != gameReady || wasVisible != p->visibleInMatch()) {
+      // The compositor may keep a transparent HUD window mapped. Log the
+      // game decision independently of focus and desktop window state.
+      const bool allowed = gameReady && p->visibleInMatch();
+      if (allowed != (wasReady && wasVisible))
+        changes << p->id + (allowed ? " shown" : " hidden");
+      const bool shown = enabled(*p) && focus.hudVisible;
+      p->setHudState(shown ? HudState::Visible : HudState::Hidden, openPanel());
+    }
+    if (changed && editor)
+      editor->refreshWidget(p->id, p->editorImage());
+    if (healthy && !p->error.isEmpty()) {
+      console.write(p->id + ": " + p->error, Console::Error);
+      updatePluginCommands();
+    }
+    metrics.delivered(*p, before);
+  }
+  if (!changes.isEmpty()) {
+    const auto game = profile.api.state.value("Game").toObject();
+    QString context = profile.api.mode + "/" + profile.api.phase;
+    if (game["bReplay"].toBool())
+      context += " bReplay";
+    if (game["bHasWinner"].toBool())
+      context += " bHasWinner";
+    visibilityHistory << QString("%1ms  %2  %3  %4")
+                             .arg(metrics.elapsed())
+                             .arg(event, context, changes.join(", "));
+    if (visibilityHistory.size() > 10)
+      visibilityHistory.removeFirst();
+  }
+  metrics.dispatched(start);
+}
+
+void Overlay::suspendEditor() {
+  if (!editor)
+    return;
+  editor->suspend();
+  drafts[target.data()].reset(editor);
+  editor = nullptr;
+}
+
+void Overlay::edit() {
+  if (!focus.active)
+    return;
+  if (editor) {
+    editor->finish(true);
+    return;
+  }
+  if (!target)
+    return;
+  console.dismiss();
+  if (settings)
+    settings->hide();
+  animator.setProfile(rendering);
+  auto draft = drafts.extract(target.data());
+  if (!draft.empty()) {
+    editor = draft.mapped().release();
+    for (auto &p : manager.active)
+      if (p->error.isEmpty())
+        editor->refreshWidget(p->id, p->editorImage());
+    editor->refreshSizes();
+  } else {
+    QList<Item> items;
+    for (auto &p : manager.active) {
+      if (!p->error.isEmpty())
+        continue;
+      auto place = store.get(p->id, p->original, target->size(), p->resizeMode);
+      items.append({p->id, p->original, place, p->editorImage(), p->title,
+                    [widget = p.get()](QRect bounds) {
+                      widget->place(bounds);
+                      return widget->editorImage();
+                    },
+                    p->resizeMode});
+    }
+    if (items.isEmpty())
+      return;
+    editor = new Editor(target->size(), items, store.profile());
+  }
+  editor->firstFrame = [this, current = editor] {
+    if (editor == current && !editor->firstFrame)
+      showHud();
+  };
+  editor->save = [this](const QList<Item> &items, QString selected) {
+    const bool changed = selected != store.profile();
+    if (!store.save(items, selected))
+      return false;
+    if (changed)
+      configureMotion(selected);
+    console.write("Layout saved. Animation profile is " + rendering);
+    return true;
+  };
+  editor->done = [this] {
+    editor->deleteLater();
+    editor = nullptr;
+    if (reloadPending) {
+      reloadPending = false;
+      preview->reload();
+    }
+    if (target)
+      arrange();
+  };
+  editor->show();
+  editor->raise();
+  editor->activateWindow();
+  editor->setFocus();
+}
+
+void Overlay::action(int id) {
+  if (!focus.active)
+    return;
+  if (settings && settings->isVisible() && settings->captureShortcut(id))
+    return;
+  if (id == 1 && settings && settings->playerNoticeVisible())
+    id = 4;
+  if (id == 3) {
+    edit();
+    return;
+  }
+  if (editor)
+    return;
+  if (id == 2) {
+    visible = !visible;
+    showHud();
+  } else if (id == 4 && !dev && target) {
+    if (!settings)
+      settings = std::make_unique<Settings>(*this);
+    settings->open();
+    console.dismiss();
+  } else {
+    console.toggle(!noMotion);
+    if (settings)
+      settings->hide();
+  }
+}
+
+void Overlay::installShortcuts() {
+  if (enableShortcuts && focus.active)
+    enableShortcuts(false);
+  enableShortcuts = {};
+  shortcutOwner.reset();
+  if (cli.isSet("no-shortcuts")) {
+    qApp->setProperty("shortcutStatus", "Disabled by --no-shortcuts");
+    return;
+  }
+  const auto &keys = shortcuts.bindings();
+  if (std::all_of(keys.begin(), keys.end(),
+                  [](const Binding &b) { return b.key.isEmpty(); })) {
+    qApp->setProperty("shortcutStatus", "All shortcuts disabled");
+    return;
+  }
+  qApp->setProperty("shortcutStatus", QVariant());
+  shortcutOwner = std::make_unique<QObject>();
+  enableShortcuts =
+      registerKeys(*shortcutOwner, keys, [this](int id) { action(id); });
+  if (enableShortcuts && focus.active)
+    enableShortcuts(true);
+}
+
+QString Overlay::stats() const {
+  QString result = QString("mode=%1 elapsed_ms=%2 packets=%3 invalid=%4")
+                       .arg(mode)
+                       .arg(metrics.elapsed())
+                       .arg(packets)
+                       .arg(invalid);
+  if (qApp->property("shortcutStatus").isValid())
+    result += "\nShortcuts: " + qApp->property("shortcutStatus").toString();
+  result += "\nProfile " + rendering + "   Layout " + layoutName;
+  if (target)
+    result += "\nMonitor " + target->name() +
+              (cli.isSet("monitor") ? " (pinned)" : " (automatic)");
+  for (auto &p : manager.active)
+    result += QString("\n%1 updates=%2 paints=%3 %4")
+                  .arg(p->id)
+                  .arg(p->updates)
+                  .arg(p->paints)
+                  .arg(p->error);
+  return result;
+}
+
+bool Overlay::saveMetrics() {
+  if (!cli.isSet("diagnostics"))
+    return true;
+  QJsonArray screens;
+  for (auto *screen : qApp->screens())
+    screens.append(screenInfo(screen));
+  auto report = metrics.report(manager);
+  report["mode"] = mode;
+  report["hud_history"] = QJsonArray::fromStringList(visibilityHistory);
+  report["platform"] = qApp->platformName();
+  report["screens"] = screens;
+  report["target"] = qApp->property("targetMonitor").toString();
+  report["simulated_hz"] = cli.value("simulate-hz").toInt();
+  report["motion"] = motion;
+  report["profile"] = rendering;
+  report["console_visible"] = console.isVisible();
+  report["settings_visible"] = settings && settings->isVisible();
+  report["editing"] = editor != nullptr;
+  report["visible"] =
+      focus.hudVisible &&
+      std::any_of(manager.active.begin(), manager.active.end(),
+                  [this](const auto &p) { return enabled(*p); });
+  return saveJson(cli.value("diagnostics"), report);
+}
+
+int Overlay::capture() {
+  if (cli.isSet("snapshot")) {
+    if (settings && settings->isVisible())
+      return settings->grab().save(cli.value("snapshot")) ? 0 : 3;
+    if (console.isVisible())
+      return console.grab().save(cli.value("snapshot")) ? 0 : 3;
+    if (editor)
+      return editor->grab().save(cli.value("snapshot")) ? 0 : 3;
+    QRect area;
+    for (auto &p : manager.active)
+      if (!p->hiddenByUser)
+        area |= p->placed;
+    if (area.isEmpty() || area.width() > 8192 || area.height() > 8192)
+      return 3;
+    QImage image(area.size(), QImage::Format_ARGB32_Premultiplied);
+    image.fill(Qt::transparent);
+    for (auto &p : manager.active)
+      if (focus.hudVisible && enabled(*p))
+        p->render(&image, p->placed.topLeft() - area.topLeft(), {},
+                  QWidget::DrawChildren);
+    if (!image.save(cli.value("snapshot")))
+      return 3;
+  }
+  return 0;
+}
+
+int Overlay::run() {
+  const int warmup = cli.value("warmup").toInt();
+  const int duration = cli.value("duration").toInt();
+  const int hz = cli.value("simulate-hz").toInt();
+  const bool simulate = hz > 0;
+  if (dev)
+    updatePluginCommands();
+  else if (!listener) {
+    const auto error = manager.load();
+    if (!error.isEmpty()) {
+      qCritical().noquote() << error;
+      return 2;
+    }
+  }
+  const bool diagnostics = cli.isSet("diagnostics");
+  if (diagnostics && warmup)
+    QTimer::singleShot(warmup, Qt::PreciseTimer, &focusOwner,
+                       [this] { metrics.finishWarmup(manager); });
+  if (!listener) {
+    console.fit(target->size());
+    console.setConnection(dev                   ? "Developer"
+                          : live                ? "Connecting"
+                          : cli.isSet("replay") ? "Replay"
+                          : simulate            ? "Simulation"
+                          : mode == "static"    ? "Static"
+                                                : "Demo",
+                          live);
+    if (dev)
+      console.write("Type `plugin.preview` and press `Tab` to choose a widget.",
+                    Console::Guide);
+    else
+      console.write(
+          "Type `help` to see commands or press `Tab` to complete one.",
+          Console::Guide);
+    if (live) {
+      if (profile.api.player.isEmpty())
+        console.write(
+            "Open `Settings` and choose `Player` to set up your account.",
+            Console::Guide);
+      else
+        console.write(profile.playerStatus());
+    }
+  }
+  if (dev) {
+    preview.emplace();
+    preview->reload = [this] {
+      if (editor) {
+        reloadPending = true;
+        return;
+      }
+      const auto error = manager.preview(previewId);
+      if (!error.isEmpty())
+        console.write(error, Console::Error);
+      else
+        console.write(previewId == "stop" ? "Preview stopped"
+                                          : "Previewing " + previewId);
+      const QDir root(cli.value("plugins"));
+      preview->watch(previewId == "stop" ? QString()
+                                         : root.absoluteFilePath(previewId));
+    };
+  }
+
+  if (!listener) {
+    watchMonitors();
+    int pendingAction = dev                     ? 1
+                        : cli.isSet("settings") ? 4
+                        : cli.isSet("edit")     ? 3
+                        : cli.isSet("console")  ? 1
+                                                : 0;
+    installShortcuts();
+    focus.changed = [this](bool active) {
+      if (enableShortcuts)
+        enableShortcuts(active);
+      if (!active) {
+        metrics.lostFocus();
+        if (settings && settings->isVisible())
+          settings->releaseInput();
+        console.dismiss();
+        animator.setProfile(rendering);
+      }
+    };
+    // The game can stay visible while another monitor has keyboard focus.
+    focus.redraw = [this, pendingAction]() mutable {
+      if (!focus.hudVisible && editor) {
+        pendingAction = 3; // Resume the draft before showing the saved HUD.
+        suspendEditor();
+        if (target)
+          arrange(false);
+      }
+      if (!focus.hudVisible && settings && settings->isVisible()) {
+        pendingAction = 4;
+        settings->hide();
+      }
+      if (focus.active && pendingAction) {
+        int id = pendingAction;
+        pendingAction = 0;
+        action(id);
+      }
+      showHud();
+    };
+    if (dev || cli.isSet("preview"))
+      focus.update(Focus::Window::Game);
+    else
+      Focus::watch(focusOwner, focus);
+  }
+  feed.receive = [this](const QByteArray &bytes) {
+    const auto begin = metrics.now();
+    const auto packet = Api::decode(bytes);
+    metrics.decoded(begin, !packet.name.isEmpty());
+    if (packet.name.isEmpty()) {
+      ++invalid;
+      return;
+    }
+    ++packets;
+    send(packet.name, packet.data);
+  };
+  if (simulate) {
+    feed.simulate(hz);
+  } else if (cli.isSet("replay")) {
+    if (mode != "live" || !feed.replay(cli.value("replay"), !duration))
+      return 2;
+    mode = "replay";
+  } else if (mode == "static" || mode == "demo") {
+    feed.demo(mode == "static");
+  } else if (!dev) {
+    profile.api.transmit = [this](const QByteArray &bytes) {
+      return feed.transmit(bytes);
+    };
+    feed.connectionChanged = [this, offline = false](bool connected) mutable {
+      if (connected) {
+        send("Connected", {});
+        console.setConnection("Connected");
+        console.write("Connected to Stats API");
+        qInfo() << "Connected to Stats API";
+      } else if (!offline) {
+        console.setConnection("Reconnecting", true);
+        console.write("Stats API unavailable. Retrying every two seconds.",
+                      Console::Warning);
+        send("Disconnected", {});
+      }
+      offline = !connected;
+    };
+    feed.live(cli.value("port").toInt());
+  }
+  int previewResult = 0;
+  QObject::connect(qApp, &QApplication::aboutToQuit, &focusOwner,
+                   [this, &previewResult] {
+                     qInfo().noquote() << stats();
+                     previewResult = capture();
+                     if (!saveMetrics()) {
+                       qCritical() << "Diagnostics write failed";
+                       previewResult = 4;
+                     }
+                   });
+  if (duration)
+    QTimer::singleShot(duration, Qt::PreciseTimer, qApp,
+                       [] { QCoreApplication::exit(0); });
+  int result = qApp->exec();
+  delete editor;
+  return result ? result : previewResult;
+}

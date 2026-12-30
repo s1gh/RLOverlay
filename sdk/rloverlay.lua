@@ -1,0 +1,311 @@
+---@meta
+
+-- Editor declarations only. RLOverlay installs this API before running main.lua.
+---@alias RL.Value string|number|boolean
+---@alias RL.Team 0|1
+---@alias RL.Mode "unknown"|"menu"|"freeplay"|"training"|"match"|"replay"
+---@alias RL.Phase "none"|"unknown"|"lobby"|"countdown"|"live"|"paused"|"replay"|"ended"|"podium"
+---@alias RL.Totals {blue: number, orange: number}
+
+---@class RL.Label
+---@field text? string|number
+---@field visible? boolean
+---@field state? string QSS selector value.
+---@field fill? number Fraction from zero to one.
+---@field drainMs? number Full meter duration in milliseconds. Zero freezes the meter.
+---@field impact? 0|1|2|3|4 Animate a text change. Level 4 adds a shockwave.
+
+---@alias RL.View table<string, string|number|RL.Label>
+
+---@class RL.Player
+---@field id? string Persistent account ID when known.
+---@field platform? string Platform prefix of the account ID, e.g. Steam or Epic.
+---@field name? string
+---@field team? RL.Team
+---@field isMe? boolean Absent without a selected account or valid player ID.
+---@field isTeammate? boolean
+---@field isOpponent? boolean
+---@field isBot? boolean
+---@field previousMatches? number Prior encounters, excluding this match.
+---@field shots? number
+---@field goals? number
+---@field saves? number
+---@field assists? number
+---@field touches? number
+---@field demos? number
+---@field score? number
+---@field boost? number Boost percentage when reported.
+
+---@class RL.Event
+---@field matchId? string
+
+---@class RL.Match: RL.Event
+---@field mode RL.Mode Detected activity. A known goal replay stays in match mode.
+---@field playlistId? integer Raw Game.PlaylistId when available.
+---@field phase RL.Phase
+---@field seconds? number Counts up in overtime. MatchChanged rounds down to whole seconds.
+---@field isOvertime? boolean
+---@field isReplay? boolean Replay flag excluding post-match highlights.
+---@field isOnTeam? boolean Last live blue or orange assignment. Absent without a selected player.
+---@field isSpectating boolean Spectator view detected in a live match, including its goal replays.
+---@field isSavedReplay boolean True when watching a saved replay file.
+---@field winner? RL.Team Winning team index when the game reports a unique winning team name.
+---@field score? RL.Totals
+
+---@class RL.Display
+---@field name string
+---@field width number Logical pixels.
+---@field height number Logical pixels.
+---@field x number
+---@field y number
+---@field physicalWidth number
+---@field physicalHeight number
+---@field scale number
+---@field hz number
+
+---@class RL.Demolition: RL.Event
+---@field attacker RL.Player
+---@field victim RL.Player
+
+---@class RL.Goal: RL.Event
+---@field scorer? RL.Player
+---@field assister? RL.Player
+---@field lastTouch? RL.Player
+---@field speed? number Goal line speed in km/h.
+---@field roundSeconds? number
+---@field isOvertime? boolean
+
+---@class RL.Result: RL.Event
+---@field winner? RL.Team
+---@field won? boolean Absent when the local team or winner is unknown.
+---@field score? RL.Totals
+
+---@class RL.Shots: RL.Event
+---@field blue number
+---@field orange number
+
+---@class RL.PhaseChange: RL.Event
+---@field phase RL.Phase
+---@field previousPhase RL.Phase
+
+---@class RL.ScoreChange: RL.Event
+---@field previousScore RL.Totals
+---@field score RL.Totals
+---@field team? RL.Team Team taking the lead, for LeadChanged.
+
+---@class RL.PlayerEvent: RL.Event
+---@field player RL.Player
+
+---@class RL.Award: RL.PlayerEvent
+---@field stat string
+---@field other? RL.Player
+
+---@class RL.BallHit: RL.Event
+---@field players RL.Player[]
+---@field speed? number Post-hit ball speed in km/h.
+---@field previousSpeed? number Pre-hit ball speed in km/h.
+
+---@class RL.Clock: RL.Event
+---@field seconds? number
+---@field isOvertime? boolean
+
+---@class RL.PlayerStats: RL.PlayerEvent
+---@field delta table<"score"|"goals"|"assists"|"shots"|"saves"|"touches"|"demos", number>
+
+---@class RL.BoostPickup: RL.PlayerEvent
+---@field amount? number
+---@field type? string|number
+
+---@class RL.BoostUse: RL.PlayerEvent
+---@field amount number
+
+---@class RL.Possession: RL.Event
+---@field team RL.Team
+---@field previousTeam RL.Team
+
+---@class RL.Crossbar: RL.Event
+---@field speed? number
+---@field lastTouch RL.Player
+
+---@class RL.Replay: RL.Event
+---@field fileName? string
+---@field date? string
+
+---@class RLOverlay
+rl = {}
+
+---@class RL.Raw
+rl.raw = {}
+
+---@class RL.Store
+rl.store = {}
+
+---Subscribe at startup. Return changed labels or nothing.
+---Use MatchChanged for a whole-second clock and StateUpdated for every snapshot.
+---@overload fun(name: "MatchChanged"|"StateUpdated"|"OvertimeStarted"|"Preview", callback: fun(event: RL.Match): RL.View?)
+---@overload fun(name: "PlayerDemolished", callback: fun(event: RL.Demolition): RL.View?)
+---@overload fun(name: "MatchEnded", callback: fun(event: RL.Result): RL.View?)
+---@overload fun(name: "TeamShotsChanged", callback: fun(event: RL.Shots): RL.View?)
+---@overload fun(name: "PlayerJoined"|"PlayerLeft"|"OpponentEncountered"|"PlayerRespawned"|"BoostFull"|"BoostDepleted", callback: fun(event: RL.PlayerEvent): RL.View?)
+---@overload fun(name: "GoalScored"|"FirstGoal", callback: fun(event: RL.Goal): RL.View?)
+---@overload fun(name: "TeamScoreChanged"|"LeadChanged"|"ScoreEqualized", callback: fun(event: RL.ScoreChange): RL.View?)
+---@overload fun(name: "MatchPhaseChanged", callback: fun(event: RL.PhaseChange): RL.View?)
+---@overload fun(name: "PlayerStatsChanged", callback: fun(event: RL.PlayerStats): RL.View?)
+---@overload fun(name: "ClockUpdated", callback: fun(event: RL.Clock): RL.View?)
+---@overload fun(name: "BallHit"|"FirstTouch", callback: fun(event: RL.BallHit): RL.View?)
+---@overload fun(name: "BoostPickedUp", callback: fun(event: RL.BoostPickup): RL.View?)
+---@overload fun(name: "BoostConsumed", callback: fun(event: RL.BoostUse): RL.View?)
+---@overload fun(name: "PossessionChanged", callback: fun(event: RL.Possession): RL.View?)
+---@overload fun(name: "CrossbarHit", callback: fun(event: RL.Crossbar): RL.View?)
+---@overload fun(name: "ReplayCreated", callback: fun(event: RL.Replay): RL.View?)
+---@overload fun(name: "IdentityChanged"|"HistoryReset", callback: fun(event: {id: string}): RL.View?)
+---@overload fun(name: "SettingsChanged", callback: fun(event: table<string, RL.Value>): RL.View?)
+---@overload fun(name: "StatAwarded"|"Shot"|"Save"|"EpicSave"|"Assist"|"Center"|"Clear"|"BicycleHit"|"FlipReset"|"HatTrick"|"AerialGoal"|"BackwardsGoal"|"BicycleGoal"|"LongGoal"|"TurtleGoal"|"OvertimeGoal"|"PoolShot"|"HoopsSwishGoal"|"OwnGoal"|"MVP"|"Playmaker"|"Savior"|"HighFive"|"LowFive", callback: fun(event: RL.Award): RL.View?)
+---@overload fun(name: "Loaded"|"Connected"|"Disconnected"|"OpponentsChanged"|"RosterChanged"|"MatchCreated"|"MatchStarted"|"MatchDestroyed"|"MatchPaused"|"MatchResumed"|"CountdownStarted"|"RoundStarted"|"GoalReplayStarted"|"GoalReplayWillEnd"|"GoalReplayEnded"|"PodiumStarted"|"MatchAbandoned", callback: fun(event: RL.Event): RL.View?)
+function rl.on(name, callback) end
+
+---@class RL.RawPlayer
+---@field PrimaryId? string
+---@field Name? string
+---@field TeamNum? number
+---@field Shots? number
+---@field Goals? number
+---@field Saves? number
+---@field Assists? number
+---@field Touches? number
+---@field Demos? number
+---@field Score? number
+---@field Boost? number
+---@field bBot? boolean
+---@field bDemolished? boolean
+---@field [string] any
+
+---@class RL.RawGame
+---@field Ball? {Speed: number?, TeamNum: integer?} Ball speed in km/h.
+---@field TimeSeconds? number
+---@field bOvertime? boolean
+---@field bReplay? boolean
+---@field bHasWinner? boolean
+---@field Teams? {TeamNum: number, Score: number}[]
+---@field [string] any
+
+---@class RL.RawState
+---@field MatchGuid? string
+---@field Game? RL.RawGame
+---@field Players? RL.RawPlayer[]
+---@field [string] any
+
+---@alias RL.RawEvent
+---| "UpdateState"
+---| "BallHit"
+---| "BoostPickup"
+---| "ClockUpdatedSeconds"
+---| "CountdownBegin"
+---| "CrossbarHit"
+---| "GoalReplayEnd"
+---| "GoalReplayStart"
+---| "GoalReplayWillEnd"
+---| "GoalScored"
+---| "MatchCreated"
+---| "MatchDestroyed"
+---| "MatchEnded"
+---| "MatchInitialized"
+---| "MatchPaused"
+---| "MatchUnpaused"
+---| "PlayerJoined"
+---| "PlayerLeft"
+---| "PodiumStart"
+---| "ReplayCreated"
+---| "RoundStarted"
+---| "StatfeedEvent"
+
+---Subscribe to the original Stats API packet data before normalization.
+---@overload fun(name: "UpdateState", callback: fun(data: RL.RawState): RL.View?)
+---@param name RL.RawEvent
+---@param callback fun(data: table<string, any>): RL.View?
+function rl.raw.on(name, callback) end
+
+---Latest unmodified UpdateState data, if available.
+---@return RL.RawState?
+function rl.raw.state() end
+
+---Register one visibility rule at startup. Hidden widgets still receive events.
+---@param rule fun(match: RL.Match): boolean
+function rl.visibleWhen(rule) end
+
+---Read the latest cached match snapshot.
+---@return RL.Match
+function rl.match() end
+
+---Return the selected account ID, even outside a match.
+---@return string?
+function rl.player_id() end
+
+---Return the selected player when present in the current roster.
+---@return RL.Player?
+function rl.me() end
+
+---Return the cached roster, including bots.
+---@return RL.Player[]
+function rl.players() end
+
+---Return players identified as opponents of the selected account.
+---@return RL.Player[]
+function rl.opponents() end
+
+---Return teammates excluding the selected player.
+---@return RL.Player[]
+function rl.teammates() end
+
+---Return the current overlay monitor and scale.
+---@return RL.Display
+function rl.display() end
+
+---Read a setting declared in plugin.json.
+---@param key string
+---@return RL.Value
+function rl.setting(key) end
+
+---Read this plugin's stored value. Missing keys return nil.
+---@param key string
+---@return RL.Value?
+function rl.store.get(key) end
+
+---Save a scalar, or pass nil to remove the key.
+---@param key string
+---@param value RL.Value?
+function rl.store.set(key, value) end
+
+---Remove stored keys starting with a nonempty prefix.
+---@param prefix string
+---@return integer removed
+function rl.store.clearPrefix(prefix) end
+
+---@alias RL.CommandHandler fun(args: string): string|RL.View|nil, RL.View?
+
+---Register a console command. The host adds the plugin ID prefix.
+---@param name string
+---@param help string
+---@param callback RL.CommandHandler
+---@param complete? fun(args: string): table<string, string>?
+function rl.registerCommand(name, help, callback, complete) end
+
+---@alias RL.Perspective "Fly"|"SoftAttach"|"HardAttach"|"PlayerView"|"AutoCam"|"Camera_Director"
+
+---@class RL.Camera
+---@field Focus? string "Ball" or a numeric player shortcut.
+---@field Perspective? RL.Perspective
+
+---Queue a game command from a handler in an explicitly allowed live plugin.
+---Success means the packet was queued. The game decides whether it applies.
+---@overload fun(name: "ChangePOV", args: RL.Camera): boolean, string
+---@overload fun(name: "LoadReplay", args: {FileName?: string, Path?: string}): boolean, string
+---@overload fun(name: "SeekReplay", args: {Frame?: integer, TimeSeconds?: number}): boolean, string
+---@overload fun(name: "SetGameSpeed", args: {Speed: number}): boolean, string
+---@overload fun(name: "SetHUDVisibility", args: {bVisible: boolean}): boolean, string
+---@overload fun(name: "SetMatchPaused", args: {bPaused: boolean}): boolean, string
+---@param name "ChangePOV"|"LoadReplay"|"SeekReplay"|"SetGameSpeed"|"SetHUDVisibility"|"SetMatchPaused"
+---@param args table<string, RL.Value>
+---@return boolean success
+---@return string error Empty on success.
+function rl.command(name, args) end

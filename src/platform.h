@@ -1,10 +1,24 @@
 #pragma once
 #include "bindings.h"
+#include <QTimer>
 #include <QWidget>
 #include <functional>
 enum class HudState { Visible, Hidden, Transparent };
 HudState configureHudTransitions();
-bool setLayerKeyboardExclusive(QWidget &widget, bool exclusive);
+void showHudWindow(QWidget &widget, QWidget *openPanel);
+// Console and Settings share one input surface over the game on Wayland.
+// Elsewhere each panel is its own window.
+class PanelInput final : public QTimer {
+  QWidget &panel;
+  QWidget &surface;
+  bool eventFilter(QObject *source, QEvent *event) override;
+
+public:
+  explicit PanelInput(QWidget &widget);
+  void place(QSize screen, QPoint origin);
+  void open(QWidget *focus);
+  void release();
+};
 void positionWindow(QWidget &widget, QPoint origin, bool interactive);
 // Desktop portals own their session bindings. Native grabs can be released
 // whenever the game loses focus.

@@ -11,12 +11,16 @@ endif()
 add_library(keybindings STATIC src/bindings.cpp)
 target_link_libraries(keybindings PUBLIC Qt6::Core)
 add_library(overlay_widgets STATIC
-  src/api.cpp src/events.cpp src/console.cpp src/layout.cpp src/platform.cpp src/plugins.cpp src/plugin.cpp)
+  src/api.cpp src/events.cpp src/console.cpp src/layout.cpp src/platform.cpp
+  src/plugins.cpp src/plugin.cpp src/widgetlayout.cpp src/option.cpp src/metrics.cpp)
 target_include_directories(overlay_widgets PUBLIC src PRIVATE ${LUA_INCLUDE_DIR})
 target_link_libraries(overlay_widgets PUBLIC keybindings Qt6::Sql Qt6::Widgets PRIVATE Qt6::Svg ${LUA_LIBRARIES})
 
-qt_add_resources(overlay_widgets hudfonts PREFIX "/" FILES fonts/FiraSansCondensed-HeavyItalic.ttf fonts/FiraSans-SemiBold.ttf)
-add_library(overlay_app OBJECT src/main.cpp src/feed.cpp src/preview.cpp)
+qt_add_resources(overlay_widgets hudassets PREFIX "/" FILES
+  fonts/FiraSansCondensed-HeavyItalic.ttf fonts/FiraSans-SemiBold.ttf assets/player-field.svg)
+add_library(overlay_app OBJECT src/main.cpp src/overlay.cpp src/commands.cpp
+  src/monitors.cpp src/settings.cpp src/widgetpreview.cpp src/shortcutrecorder.cpp
+  src/feed.cpp src/preview.cpp)
 target_link_libraries(overlay_app PUBLIC overlay_widgets Qt6::WebSockets)
 add_executable(rloverlay src/focus.cpp src/shortcuts.cpp)
 target_link_libraries(rloverlay PRIVATE overlay_app)
@@ -76,7 +80,7 @@ if(BUILD_TESTING)
     set_tests_properties(wayland_shortcuts wayland_compositor PROPERTIES TIMEOUT 10 ENVIRONMENT "QT_FORCE_STDERR_LOGGING=1")
   endif()
   find_package(Qt6 REQUIRED COMPONENTS Test)
-  foreach(name layout console plugin plugins focus api events bindings)
+  foreach(name layout console plugin plugins focus api events bindings sdk)
     add_executable(${name}_tests tests/${name}.cpp)
     target_link_libraries(${name}_tests PRIVATE overlay_widgets Qt6::Test)
     add_test(NAME ${name} COMMAND ${name}_tests)
@@ -94,16 +98,21 @@ if(BUILD_TESTING)
   target_link_libraries(session_tests PRIVATE overlay_app Qt6::Test)
   add_test(NAME session COMMAND session_tests --mode demo --console --profile balanced
     --layout-file ${CMAKE_CURRENT_BINARY_DIR}/test-session/layouts.json)
-  set_tests_properties(session PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+  add_test(NAME player_setup COMMAND session_tests --mode demo --settings
+    --layout-file ${CMAKE_CURRENT_BINARY_DIR}/test-setup/layouts.json)
+  add_test(NAME player_notice COMMAND session_tests --settings --duration 5000
+    --replay tests/player-setup.jsonl --layout-file ${CMAKE_CURRENT_BINARY_DIR}/test-notice/layouts.json)
+  set_tests_properties(session player_setup player_notice PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 10)
-  configure_file(tests/display-layouts.json test-session/display-layouts.json COPYONLY)
+  # Plugin preferences live beside the layout. Parallel tests must not share them.
   foreach(test follow_monitor pinned_monitor)
+    configure_file(tests/display-layouts.json test-${test}/layouts.json COPYONLY)
     set(pin)
     if(test STREQUAL "pinned_monitor")
       set(pin --monitor Main)
     endif()
     add_test(NAME ${test} COMMAND session_tests --mode demo --console --no-motion
-      --layout-file ${CMAKE_CURRENT_BINARY_DIR}/test-session/display-layouts.json ${pin})
+      --layout-file ${CMAKE_CURRENT_BINARY_DIR}/test-${test}/layouts.json ${pin})
     set_tests_properties(${test} PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
       ENVIRONMENT "QT_QPA_PLATFORM=offscreen:configfile=tests/displays.json;TEST_TWO_MONITORS=1" TIMEOUT 10)
   endforeach()

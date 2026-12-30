@@ -1,0 +1,22 @@
+#pragma once
+#include "plugins.h"
+
+// This child widget never joins the HUD or receives live match events.
+class WidgetPreview final : public QWidget {
+public:
+  WidgetPreview(Plugins &plugins, QString id, const QJsonObject &display,
+                QString profile);
+  void replay();
+  const Plugin &sample() const { return *widget; }
+
+private:
+  Plugins &manager;
+  const QString pluginId, rendering;
+  Api game;
+  Motion motion;
+  std::unique_ptr<Plugin> widget;
+  void center();
+  void paintEvent(QPaintEvent *) override;
+  void resizeEvent(QResizeEvent *) override { center(); }
+  void hideEvent(QHideEvent *) override { motion.setProfile(rendering); }
+};

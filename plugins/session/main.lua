@@ -1,6 +1,11 @@
 -- One result per match ID, scoped to the selected account.
 local account, results, seen, session
 
+rl.visibleWhen(function(m)
+    return m.mode == "match" and not m.isSpectating
+        and m.isOnTeam ~= false
+end)
+
 local function newSession()
     return {wins=0, losses=0, streak=0, best=0, recent=""}
 end
@@ -19,7 +24,8 @@ end
 
 local function load()
     account = rl.player_id()
-    results = account and rl.store.get(account) or ""
+    local saved = account and rl.store.get(account)
+    results = type(saved) == "string" and saved or ""
     seen, session = {}, newSession()
     for result, guid in results:gmatch("([WL])([^\n]+)\n") do
         seen[guid] = true
@@ -45,12 +51,15 @@ local function display(s, animate)
     local games = s.wins + s.losses
     local stage, impact = badge(s)
     local preview = s ~= session
+    local showGames = rl.setting("summary") == "Games played"
+    local recent = rl.setting("recentGames")
     local view = {
         heading={text=preview and "PREVIEW" or "SESSION", state=preview and "preview" or "normal"},
         best=s.best > 0 and "BEST   "..compact(s.best) or "BEST   —",
         wins={text=compact(s.wins), state=s.wins >= 100 and "wide" or "normal"},
         losses={text=compact(s.losses), state=s.losses >= 100 and "wide" or "normal"},
-        rate=games > 0 and string.format("%.0f%%", 100 * s.wins / games) or "—",
+        rateLabel=showGames and "GAMES" or "WIN RATE",
+        rate=showGames and compact(games) or games > 0 and string.format("%.0f%%", 100 * s.wins / games) or "—",
         glow={state=stage},
         shield={visible=s.streak < 3 or s.last == "L"},
         streak={text=s.last and compact(s.streak) or "—",
@@ -63,7 +72,7 @@ local function display(s, animate)
     -- The newest result always lands under the arrow.
     for i = 1, 8 do
         local pos = #s.recent + i - 8
-        local result = pos > 0 and s.recent:sub(pos, pos) or ""
+        local result = i > 8 - recent and pos > 0 and s.recent:sub(pos, pos) or ""
         view["r"..i] = {text=result, state=result == "" and "empty" or result}
     end
     return view
@@ -73,20 +82,42 @@ local function refresh()
     load()
     return display(session)
 end
-rl.on("StateUpdated", function()
-    if not session or account ~= rl.player_id() then return refresh() end
-end)
+rl.on("Loaded", refresh)
 rl.on("IdentityChanged", refresh)
-rl.on("MatchEnded", function(e)
+rl.on("SettingsChanged", function() return display(session) end)
+
+local function record(id, won)
+    if not id or id == "" or won == nil or rl.match().isSpectating then return end
     if not session or account ~= rl.player_id() then load() end
-    if not account or not e.matchId or e.won == nil or seen[e.matchId] then return end
-    local result = e.won and "W" or "L"
-    seen[e.matchId] = true
+    if not account or seen[id] then return end
+    local result = won and "W" or "L"
+    seen[id] = true
     count(session, result)
-    results = results .. result .. e.matchId .. "\n"
+    results = results .. result .. id .. "\n"
     rl.store.set(account, results)
     return display(session, true)
+end
+
+local function recordWinner(id, team)
+    if team ~= 0 and team ~= 1 then return end
+    local me = rl.me()
+    if me and (me.team == 0 or me.team == 1) then
+        return record(id, me.team == team)
+    end
+end
+
+-- Overtime ends on the goal. MatchEnded can arrive after the replay.
+rl.on("GoalScored", function(e)
+    if e.isOvertime and e.scorer and rl.match().mode == "match" then
+        return recordWinner(e.matchId, e.scorer.team)
+    end
 end)
+rl.on("MatchChanged", function(m)
+    if m.mode == "match" and m.winner then
+        return recordWinner(m.matchId, m.winner)
+    end
+end)
+rl.on("MatchEnded", function(e) return record(e.matchId, e.won) end)
 
 local function preview(args)
     if args == "off" then return "Showing your session", refresh() end
@@ -110,7 +141,8 @@ rl.registerCommand("preview", "Show sample results, e.g. session.preview WLWWW. 
 end)
 rl.registerCommand("reset", "Clear this account's session record", function(args)
     if args ~= "" then return "Use session.reset" end
-    if not rl.player_id() then return "Select your account first" end
-    rl.store.set(rl.player_id(), nil)
+    local id = rl.player_id()
+    if not id then return "Select your account first" end
+    rl.store.set(id, nil)
     return "Session reset", refresh()
 end)

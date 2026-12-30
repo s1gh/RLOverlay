@@ -6,6 +6,32 @@
 #include <QJsonObject>
 #include <QNetworkProxy>
 
+static constexpr int staleMs = 2500;
+
+void SnapshotRate::observe(qint64 now) {
+  if (last < 0 || now - last >= staleMs) {
+    start = last = now;
+    intervals = 0;
+    hz = 0;
+    return;
+  }
+  last = now;
+  ++intervals;
+  if (now - start >= 1000) {
+    hz = 1000. * intervals / (now - start);
+    intervals = 0;
+    start = now;
+  }
+}
+
+QString SnapshotRate::description(qint64 now) const {
+  if (last < 0)
+    return "Waiting for game data";
+  if (now - last >= staleMs)
+    return QString("No updates for %1 s").arg((now - last) / 1000);
+  return hz > 0 ? QString::number(hz, 'f', 1) + " Hz" : "Measuring update rate";
+}
+
 void Feed::live(int port) {
   socket.setProxy(QNetworkProxy::NoProxy);
   socket.setMaxAllowedIncomingMessageSize(1024 * 1024);
@@ -30,8 +56,7 @@ void Feed::live(int port) {
 }
 
 bool Feed::transmit(const QByteArray &bytes) {
-  return socket.state() == QAbstractSocket::ConnectedState &&
-         socket.sendTextMessage(QString::fromUtf8(bytes)) > 0;
+  return connected() && socket.sendTextMessage(QString::fromUtf8(bytes)) > 0;
 }
 
 bool Feed::replay(const QString &file, bool quitAtEnd) {
@@ -51,47 +76,66 @@ bool Feed::replay(const QString &file, bool quitAtEnd) {
   return true;
 }
 
+static int demoScore(int elapsed, int side) {
+  return (elapsed + 80) / (side ? 70 : 50);
+}
+
 QJsonObject Feed::sample(int tick) {
-  int elapsed = tick % 301;
+  int elapsed = tick % DemoTimeline::cycle;
   QJsonArray teams, players;
   for (int side : {0, 1}) {
-    teams.append(QJsonObject{{"TeamNum", side},
-                             {"Score", (elapsed + 80) / (side ? 70 : 50)}});
+    teams.append(
+        QJsonObject{{"TeamNum", side}, {"Score", demoScore(elapsed, side)}});
     players.append(
         QJsonObject{{"Name", side ? "River" : "Alex"},
                     {"PrimaryId", side ? "Epic|456|0" : "Steam|123|0"},
                     {"TeamNum", side},
                     {"Shots", (elapsed + 80) / (side ? 16 : 11)}});
   }
-  return {
-      {"Game", QJsonObject{{"TimeSeconds", 300 - elapsed}, {"Teams", teams}}},
-      {"MatchGuid", QString("demo-%1").arg(tick / 301)},
-      {"Players", players}};
+  return {{"Game",
+           QJsonObject{
+               {"TimeSeconds", DemoTimeline::matchSeconds - elapsed},
+               {"Teams", teams},
+               {"Ball", QJsonObject{{"Speed", 45 + (elapsed * 31) % 115}}}}},
+          {"MatchGuid", QString("demo-%1").arg(tick / DemoTimeline::cycle)},
+          {"Players", players}};
 }
 
-static QByteArray envelope(const QJsonObject &state) {
-  return QJsonDocument(QJsonObject{{"Event", "UpdateState"}, {"Data", state}})
+static QByteArray envelope(const QString &event, const QJsonObject &data) {
+  return QJsonDocument(QJsonObject{{"Event", event}, {"Data", data}})
       .toJson(QJsonDocument::Compact);
 }
 
 void Feed::demo(bool freeze) {
-  receive(envelope(sample(0)));
+  receive(envelope("UpdateState", sample(0)));
   if (freeze)
     return;
   connect(&timer, &QTimer::timeout, this, [this] {
     const bool hit = timeline.advance();
     const auto state = sample(timeline.tick);
-    receive(envelope(state));
+    receive(envelope("UpdateState", state));
+    const auto players = state["Players"].toArray();
+    const auto game = state["Game"].toObject();
+    const auto speed = game["Ball"].toObject()["Speed"].toDouble();
+    const int elapsed = timeline.tick % DemoTimeline::cycle;
+    if (elapsed % 4 == 1)
+      receive(envelope("BallHit",
+                       {{"MatchGuid", state["MatchGuid"]},
+                        {"Players", QJsonArray{players.at((elapsed / 4) % 2)}},
+                        {"Ball", QJsonObject{{"PostHitSpeed", speed}}}}));
+    // Match the score changes in sample().
+    for (int side : {0, 1})
+      if (demoScore(elapsed, side) > demoScore(elapsed - 1, side))
+        receive(envelope("GoalScored", {{"MatchGuid", state["MatchGuid"]},
+                                        {"Scorer", players.at(side)},
+                                        {"GoalSpeed", speed}}));
     if (!hit)
       return;
-    auto players = state["Players"].toArray();
     QJsonObject award{{"MatchGuid", state["MatchGuid"]},
                       {"EventName", "Demolish"},
                       {"MainTarget", players.first()},
                       {"SecondaryTarget", players.last()}};
-    receive(
-        QJsonDocument(QJsonObject{{"Event", "StatfeedEvent"}, {"Data", award}})
-            .toJson(QJsonDocument::Compact));
+    receive(envelope("StatfeedEvent", award));
   });
   timer.start(1000);
 }
@@ -114,7 +158,7 @@ void Feed::simulate(int hz) {
                       {"Saves", 1},
                       {"Touches", 12}});
     state["Players"] = players;
-    samples.append(envelope(state));
+    samples.append(envelope("UpdateState", state));
   }
   timer.setSingleShot(true);
   timer.setTimerType(Qt::PreciseTimer);

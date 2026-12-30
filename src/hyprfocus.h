@@ -21,17 +21,23 @@ inline QString outputName(const QJsonArray &monitors, int id) {
   return {};
 }
 
+struct Workspace {
+  QString name;
+  bool focused = false;
+};
+
 // Workspace names work on both numbered and named Hyprland workspaces.
-inline QString passiveWorkspace(const QJsonArray &monitors,
-                                const QString &target) {
+inline Workspace visibleWorkspace(const QJsonArray &monitors,
+                                  const QString &target) {
   for (auto entry : monitors) {
     auto monitor = entry.toObject();
     if (monitor["name"].toString() != target)
       continue;
-    if (monitor["focused"].toBool(true) || monitor["disabled"].toBool() ||
+    if (!monitor["focused"].isBool() || monitor["disabled"].toBool() ||
         !monitor["specialWorkspace"].toObject()["name"].toString().isEmpty())
       return {};
-    return monitor["activeWorkspace"].toObject()["name"].toString();
+    return {monitor["activeWorkspace"].toObject()["name"].toString(),
+            monitor["focused"].toBool()};
   }
   return {};
 }
@@ -54,5 +60,19 @@ inline bool gameOnWorkspace(const QJsonArray &clients,
     }
   }
   return game;
+}
+
+// A returning pointer can land on Settings before Qt receives keyboard focus.
+// Keep the panel mapped while the game is still frontmost underneath it.
+inline Window workspaceFocus(const Workspace &workspace,
+                             const QJsonArray &clients, bool panelVisible,
+                             bool panelFocused) {
+  if (!gameOnWorkspace(clients, workspace.name))
+    return Window::Other;
+  if (!workspace.focused)
+    return Window::Passive;
+  if (!panelVisible)
+    return Window::Other;
+  return panelFocused ? Window::Game : Window::Passive;
 }
 } // namespace Focus

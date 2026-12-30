@@ -1,4 +1,5 @@
 #include "layout.h"
+#include "animationprofiles.h"
 #include "jsonfile.h"
 #include "platform.h"
 #include <QButtonGroup>
@@ -10,9 +11,12 @@
 #include <QLabel>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QPainterPath>
 #include <QPushButton>
 #include <QSvgRenderer>
-#include <QVBoxLayout>
+#include <QTimer>
+#include <QWindow>
+#include <utility>
 
 Placement Placement::fromRect(QRect r, QSize screen, QSize base, bool hidden) {
   // Normalize within the available travel. Opposite edges stay pinned.
@@ -55,7 +59,8 @@ LayoutStore::LayoutStore(QString file, QString monitor, QString name)
   data = doc.object();
   valid = doc.isObject() && data["version"].toInt() == 1;
 }
-Placement LayoutStore::get(QString id, QRect original, QSize screen) const {
+Placement LayoutStore::get(QString id, QRect original, QSize screen,
+                           ResizeMode mode) const {
   auto widgets = data.value(group).toObject();
   if (!widgets.contains(id))
     renameBundledWidgets(widgets);
@@ -65,12 +70,25 @@ Placement LayoutStore::get(QString id, QRect original, QSize screen) const {
     return p;
   double scale = qBound(.5, saved["scale"].toDouble(1), 3.);
   return {saved["x"].toDouble(p.x), saved["y"].toDouble(p.y), scale,
-          qBound(.5, saved["scaleY"].toDouble(scale), 3.),
+          mode == ResizeMode::Proportional
+              ? scale
+              : qBound(.5, saved["scaleY"].toDouble(scale), 3.),
           saved["hidden"].toBool()};
 }
+QStringList LayoutStore::names(const QString &monitor) const {
+  QStringList result{"default"};
+  const auto prefix = monitor + "/";
+  for (auto it = data.begin(); it != data.end(); ++it) {
+    if (it.key().startsWith(prefix) && it.value().isObject())
+      result << it.key().mid(prefix.size());
+  }
+  result.removeDuplicates();
+  return result;
+}
+
 QString LayoutStore::profile() const {
   auto p = data["profile"].toString();
-  return p == "competitive" || p == "quality" ? p : "balanced";
+  return animationProfiles.contains(p) ? p : "balanced";
 }
 bool LayoutStore::resetAll() {
   if (!valid || !saveJson(path, {{"version", 1}}))
@@ -150,14 +168,14 @@ Editor::Editor(QSize screen, QList<Item> widgets, QString mode)
     return b;
   };
   auto *group = new QButtonGroup(bar);
-  for (QString title : {"Competitive", "Balanced", "Quality"}) {
-    auto *b = button(title, [this, title] {
-      profile = title.toLower();
+  for (const auto &name : animationProfiles) {
+    auto *b = button(profileTitle(name), [this, name] {
+      profile = name;
       update();
     });
     group->addButton(b);
     b->setCheckable(true);
-    b->setChecked(profile == title.toLower());
+    b->setChecked(profile == name);
   }
   row->addSpacing(12);
   button("Undo", [this] { revert(); });
@@ -174,35 +192,29 @@ Editor::Editor(QSize screen, QList<Item> widgets, QString mode)
 
   controls = new QWidget(this);
   controls->setObjectName("widgetTools");
-  controls->setAttribute(Qt::WA_StyledBackground);
-  controls->setFixedSize(qMin(350, width()), 58);
   controls->setStyleSheet(R"(
-    #widgetTools { background:#101928; border:1px solid #40566c; border-radius:10px; }
-    QLabel { color:#edf4ff; font-size:14px; font-weight:600; }
+    QLabel { color:#edf4ff; font-size:13px; font-weight:600; }
     #dimensions { color:#afc3db; font-size:12px; font-weight:400; }
-    QPushButton { background:transparent; border:0; border-radius:6px; }
+    QPushButton { background:transparent; border:0; border-radius:5px; }
     QPushButton:hover { background:#244044; }
     QPushButton:pressed { background:#345859; }
   )");
   auto *tools = new QHBoxLayout(controls);
-  tools->setContentsMargins(14, 6, 8, 6);
-  tools->setSpacing(3);
-  auto *info = new QVBoxLayout;
-  info->setSpacing(0);
+  tools->setContentsMargins(12, 4, 10, 4);
+  tools->setSpacing(2);
   title = new QLabel;
+  title->setTextFormat(Qt::PlainText);
+  title->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
   dimensions = new QLabel;
   dimensions->setObjectName("dimensions");
-  for (auto *label : {title, dimensions}) {
-    label->setTextFormat(Qt::PlainText);
-    label->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
-    info->addWidget(label);
-  }
-  tools->addLayout(info, 1);
+  tools->addWidget(title, 1);
+  tools->addWidget(dimensions);
+  tools->addSpacing(4);
   auto action = [&](QString name, QString tip, QIcon icon, auto fn) {
     auto *b = new QPushButton;
     b->setObjectName(name);
-    b->setFixedSize(36, 36);
-    b->setIconSize({20, 20});
+    b->setFixedSize(30, 28);
+    b->setIconSize({18, 18});
     b->setIcon(icon);
     b->setToolTip(tip);
     b->setAccessibleName(tip);
@@ -219,23 +231,22 @@ Editor::Editor(QSize screen, QList<Item> widgets, QString mode)
          toolIcon("M3 10l9-8 9 8v11h-6v-7H9v7H3Z"),
          [this] { resetSelected(true); });
   visibility = action("visibility", "", {}, [this] { toggleVisibility(); });
-  tools->activate();
   positionControls();
 }
 void Editor::positionControls() {
   const auto &item = items[selected];
   const auto r = box(selected);
   const auto name = item.title.isEmpty() ? item.id : item.title;
-  title->setText(
-      title->fontMetrics().elidedText(name, Qt::ElideRight, title->width()));
   title->setToolTip(name);
   const int sx = qRound(item.place.scale * 100),
             sy = qRound(item.place.scaleY * 100);
   const QString scale =
       sx == sy ? QString("%1%").arg(sx) : QString("%1% × %2%").arg(sx).arg(sy);
-  dimensions->setText(
-      QString("%1 × %2 px    %3").arg(r.width()).arg(r.height()).arg(scale));
-  dimensions->setToolTip(QString("X %1   Y %2").arg(r.x()).arg(r.y()));
+  const QString pixels = QString("%1 × %2").arg(r.width()).arg(r.height());
+  dimensions->setToolTip(QString("%1 px at %2    X %3   Y %4")
+                             .arg(pixels, scale)
+                             .arg(r.x())
+                             .arg(r.y()));
   static const QIcon eye = toolIcon(
       "M2 12Q12 -3 22 12Q12 27 2 12Z M15 12a3 3 0 1 1 -6 0a3 3 0 1 1 6 0");
   static const QIcon hidden =
@@ -245,35 +256,45 @@ void Editor::positionControls() {
                                            : "Hide widget (H)");
   visibility->setAccessibleName(visibility->toolTip());
 
-  // Prefer above or below, then try the sides for tightly stacked widgets.
-  const int w = controls->width(), h = controls->height();
+  // Share the selection frame. Prefer the bottom edge unless it is occupied.
+  constexpr int h = 36;
+  const int w = qMin(width(), qMax(124, r.width()));
   const int x = qBound(0, r.left(), width() - w);
-  const int y = qBound(0, r.top(), qMax(0, height() - h));
-  const QList<QPoint> choices{{x, r.top() - h - 18},
-                              {x, r.bottom() + 19},
-                              {r.right() + 19, y},
-                              {r.left() - w - 18, y}};
-  QPoint best((width() - w) / 2,
-              bar->y() == 20 ? bar->geometry().bottom() + 8 : 20);
-  int fewest = items.size() + 2;
-  for (auto point : choices) {
-    QRect area(point, controls->size());
+  QRect below(x, r.bottom() + 1, w, h), above(x, r.top() - h, w, h);
+  auto clear = [&](QRect area) {
     if (!rect().contains(area) || area.intersects(bar->geometry()))
-      continue;
-    int overlaps = area.intersects(
-        QRect(0, bar->y() == 20 ? height() - 54 : 20, width(), 32));
+      return false;
     for (int i = 0; i < items.size(); ++i)
-      overlaps += area.intersects(box(i));
-    if (!overlaps) {
-      best = point;
-      break;
-    }
-    if (overlaps < fewest) {
-      best = point;
-      fewest = overlaps;
-    }
+      if (i != selected && area.intersects(box(i)))
+        return false;
+    return true;
+  };
+  const int y = r.center().y() - h / 2;
+  const QRect right(r.right() + 1, y, 124, h), left(r.left() - 124, y, 124, h);
+  QRect strip = below;
+  if (!clear(below)) {
+    if (clear(above))
+      strip = above;
+    else if (clear(right))
+      strip = right;
+    else if (clear(left))
+      strip = left;
+    else if (!rect().contains(below) || bar->geometry().intersects(below))
+      strip = above;
   }
-  controls->move(best);
+  strip.moveTop(qBound(0, strip.top(), qMax(0, height() - h)));
+  controls->setGeometry(strip);
+  const int room = strip.width() - 126;
+  title->setVisible(room >= 48);
+  dimensions->setText(pixels + "    " + scale);
+  if (dimensions->sizeHint().width() + 110 > room)
+    dimensions->setText(pixels);
+  dimensions->setVisible(dimensions->sizeHint().width() + 88 <= room);
+  controls->setToolTip(name + "   " + dimensions->toolTip());
+  controls->layout()->activate();
+  title->setText(
+      title->fontMetrics().elidedText(name, Qt::ElideRight, title->width()));
+  controls->setVisible(!dragging);
 }
 
 void Editor::resetSelected(bool position) {
@@ -321,6 +342,7 @@ void Editor::suspend() {
   dragging = false;
   guideX = guideY = -1;
   hide();
+  positionControls();
 }
 void Editor::finish(bool commit) {
   if (commit && save && !save(items, profile)) {
@@ -336,14 +358,16 @@ void Editor::closeEvent(QCloseEvent *event) {
   event->accept();
   finish(false);
 }
-// Stretch the cached preview during a drag, then reflow text at the new size.
+// Reflow responsive widgets once per painted size, even during a drag.
+static void renderSize(Item &item, QRect bounds) {
+  if (item.render &&
+      item.image.deviceIndependentSize().toSize() != bounds.size())
+    item.image = item.render(bounds);
+}
+
 void Editor::refreshSizes() {
-  for (int i = 0; i < items.size(); ++i) {
-    auto &item = items[i];
-    if (item.render &&
-        item.image.deviceIndependentSize().toSize() != box(i).size())
-      item.image = item.render(box(i));
-  }
+  for (int i = 0; i < items.size(); ++i)
+    renderSize(items[i], box(i));
   positionControls();
   update();
 }
@@ -372,6 +396,10 @@ void Editor::reset() {
   refreshSizes();
 }
 void Editor::paintEvent(QPaintEvent *) {
+  // Let Qt flush the editor's backing store before hiding the live widgets.
+  if (firstFrame && isVisible() && windowHandle()->isExposed())
+    QTimer::singleShot(0, this, std::exchange(firstFrame, {}));
+
   QPainter p(this);
   p.setRenderHints(QPainter::Antialiasing | QPainter::SmoothPixmapTransform);
   p.fillRect(rect(), QColor(5, 11, 23, 132));
@@ -388,16 +416,30 @@ void Editor::paintEvent(QPaintEvent *) {
   for (int i = 0; i < items.size(); ++i) {
     auto r = box(i);
     p.setOpacity(items[i].place.hidden ? .36 : 1.);
+    if (dragging && i == selected &&
+        items[i].resizeMode == ResizeMode::Responsive)
+      renderSize(items[i], r);
     p.drawPixmap(r, items[i].image);
     p.setOpacity(1);
-    p.setPen(QPen(i == selected ? mint : QColor("#93a6c0"), 1, Qt::DashLine));
+    if (i == selected)
+      continue;
+    p.setPen(QPen(QColor("#93a6c0"), 1, Qt::DashLine));
     p.setBrush(Qt::NoBrush);
     p.drawRoundedRect(r.adjusted(-2, -2, 1, 1), 6, 6);
   }
   auto r = box(selected);
+  QPainterPath frame;
+  frame.addRoundedRect(r.adjusted(-2, -2, 2, 2), 5, 5);
+  if (controls->isVisible()) {
+    const auto strip = controls->geometry();
+    QPainterPath edge;
+    edge.addRoundedRect(strip.adjusted(-2, -2, 2, 2), 5, 5);
+    p.fillPath(edge, QColor("#101e2c"));
+    frame = frame.united(edge);
+  }
   p.setPen(QPen(mint, 2));
   p.setBrush(Qt::NoBrush);
-  p.drawRoundedRect(r.adjusted(-2, -2, 1, 1), 6, 6);
+  p.drawPath(frame);
   for (auto pt : corners(r))
     p.fillRect(QRect(pt - QPoint(4, 4), QSize(9, 9)), mint);
   auto caption = [&](QString text, int y, QColor color) {
@@ -419,26 +461,40 @@ void Editor::paintEvent(QPaintEvent *) {
     caption(warning, top ? height() - 54 : 20, QColor("#ff927a"));
     return;
   }
-  caption(width() < 900 ? "Drag to move    Drag a corner to resize    Shift to "
-                          "stretch    Esc to save"
-                        : "Drag to move    Drag a corner to resize    Shift to "
-                          "stretch    Tab to select    H to toggle visibility  "
-                          "  T to move tools    Esc to save",
-          top ? height() - 54 : 20, Qt::white);
+  QString tips = "Drag to move    Drag a corner to resize";
+  if (items[selected].resizeMode != ResizeMode::Proportional)
+    tips += "    Drag a side or Shift-drag a corner to resize freely";
+  if (width() >= 900)
+    tips += "    Tab to select    H to toggle visibility    T to move tools";
+  caption(tips + "    Esc to save", top ? height() - 54 : 20, Qt::white);
 }
-int Editor::handle(QPoint p) const {
-  auto pts = corners(box(selected));
+Qt::Edges Editor::handle(QPoint p) const {
+  const auto r = box(selected);
+  const auto pts = corners(r);
   for (int i = 0; i < 4; ++i)
     if ((pts[i] - p).manhattanLength() <= 16)
-      return i;
-  return -1;
+      return (i % 2 ? Qt::RightEdge : Qt::LeftEdge) |
+             (i >= 2 ? Qt::BottomEdge : Qt::TopEdge);
+
+  if (items[selected].resizeMode == ResizeMode::Proportional ||
+      !r.adjusted(-5, -5, 5, 5).contains(p))
+    return {};
+  if (qAbs(p.x() - r.left()) <= 5)
+    return Qt::LeftEdge;
+  if (qAbs(p.x() - r.right()) <= 5)
+    return Qt::RightEdge;
+  if (qAbs(p.y() - r.top()) <= 5)
+    return Qt::TopEdge;
+  if (qAbs(p.y() - r.bottom()) <= 5)
+    return Qt::BottomEdge;
+  return {};
 }
 void Editor::mousePressEvent(QMouseEvent *e) {
   if (e->button() != Qt::LeftButton)
     return;
   origin = e->position().toPoint();
-  corner = handle(origin);
-  if (corner < 0) {
+  edges = handle(origin);
+  if (!edges) {
     int i = items.size() - 1;
     while (i >= 0 && !box(i).contains(origin))
       --i;
@@ -448,7 +504,7 @@ void Editor::mousePressEvent(QMouseEvent *e) {
   }
   start = box(selected);
   dragging = true;
-  positionControls();
+  controls->hide();
   update();
 }
 void Editor::adjust(QRect r, bool snap) {
@@ -477,42 +533,74 @@ void Editor::adjust(QRect r, bool snap) {
   }
   item.place =
       Placement::fromRect(r, size(), item.original.size(), item.place.hidden);
+  if (item.resizeMode == ResizeMode::Proportional)
+    item.place.scaleY = item.place.scale;
   update();
 }
 void Editor::mouseMoveEvent(QMouseEvent *e) {
   auto pt = e->position().toPoint();
+  // A release can be lost when the window takes focus.
+  if (dragging && !(e->buttons() & Qt::LeftButton))
+    endDrag();
   if (!dragging) {
-    int h = handle(pt);
-    setCursor(
-        h >= 0 ? (h == 0 || h == 3 ? Qt::SizeFDiagCursor : Qt::SizeBDiagCursor)
-               : Qt::ArrowCursor);
+    const auto h = handle(pt);
+    if (h == Qt::LeftEdge || h == Qt::RightEdge)
+      setCursor(Qt::SizeHorCursor);
+    else if (h == Qt::TopEdge || h == Qt::BottomEdge)
+      setCursor(Qt::SizeVerCursor);
+    else if (h)
+      setCursor(h == (Qt::LeftEdge | Qt::TopEdge) ||
+                        h == (Qt::RightEdge | Qt::BottomEdge)
+                    ? Qt::SizeFDiagCursor
+                    : Qt::SizeBDiagCursor);
+    else
+      setCursor(Qt::ArrowCursor);
     return;
   }
   if (box(selected) == start)
     remember();
   auto d = pt - origin;
-  if (corner < 0)
+  if (!edges) {
     adjust(start.translated(d), !(e->modifiers() & Qt::AltModifier));
-  else {
-    auto anchor = corners(start)[3 - corner];
-    auto base = items[selected].original.size();
-    double w = start.width() + (corner % 2 ? d.x() : -d.x());
-    double h = start.height() + (corner >= 2 ? d.y() : -d.y());
-    auto placement = Placement::fromRect(start, size(), base);
-    if (e->modifiers() & Qt::ShiftModifier) {
-      placement.scale = w / base.width();
-      placement.scaleY = h / base.height();
-    } else {
-      double sw = start.width(), sh = start.height();
-      placement.multiplyScale((w * sw + h * sh) / (sw * sw + sh * sh));
-    }
-    auto r = placement.rect(size(), base);
-    r.translate(anchor - corners(r)[3 - corner]);
-    adjust(r, false);
+    return;
   }
-  positionControls();
+  const auto &item = items[selected];
+  const auto base = item.original.size();
+  const bool horizontal = edges & (Qt::LeftEdge | Qt::RightEdge);
+  const bool vertical = edges & (Qt::TopEdge | Qt::BottomEdge);
+  const double sw = start.width(), sh = start.height();
+  const double w =
+      sw + (horizontal ? (edges & Qt::LeftEdge ? -d.x() : d.x()) : 0);
+  const double h = sh + (vertical ? (edges & Qt::TopEdge ? -d.y() : d.y()) : 0);
+  auto placement = Placement::fromRect(start, size(), base);
+  // At minimum width and maximum height (or vice versa), no uniform scale can
+  // move.
+  const bool pinned =
+      (sw == qRound(base.width() * .5) && sh == base.height() * 3) ||
+      (sh == qRound(base.height() * .5) && sw == base.width() * 3);
+  if (item.resizeMode != ResizeMode::Proportional &&
+      (!horizontal || !vertical || pinned ||
+       e->modifiers() & Qt::ShiftModifier)) {
+    placement.scale = w / base.width();
+    placement.scaleY = h / base.height();
+  } else {
+    if (item.resizeMode == ResizeMode::Proportional)
+      placement.scaleY = placement.scale;
+    placement.multiplyScale((w * sw + h * sh) / (sw * sw + sh * sh));
+  }
+  auto r = placement.rect(size(), base);
+  r.moveTopLeft(start.topLeft());
+  if (edges & Qt::LeftEdge)
+    r.moveRight(start.right());
+  if (edges & Qt::TopEdge)
+    r.moveBottom(start.bottom());
+  adjust(r, false);
 }
-void Editor::mouseReleaseEvent(QMouseEvent *) {
+void Editor::mouseReleaseEvent(QMouseEvent *e) {
+  if (dragging && e->button() == Qt::LeftButton)
+    endDrag();
+}
+void Editor::endDrag() {
   dragging = false;
   guideX = guideY = -1;
   refreshSizes();

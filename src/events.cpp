@@ -1,4 +1,6 @@
 #include "events.h"
+#include <algorithm>
+#include <cmath>
 
 static const QStringList stats = {
     "Shot",           "Save",       "EpicSave",      "Assist",
@@ -8,31 +10,48 @@ static const QStringList stats = {
     "HoopsSwishGoal", "OwnGoal",    "MVP",           "Playmaker",
     "Savior",         "HighFive",   "LowFive"};
 
+// Lifecycle callbacks belong to a single plugin and never enter events.watch.
+const QStringList Events::localEvents = {"Loaded", "SettingsChanged",
+                                         "Preview"};
+
 const QStringList Events::playerEvents = {"PlayerStatsChanged",
                                           "PlayerRespawned", "BoostConsumed",
                                           "BoostDepleted", "BoostFull"};
 
-QStringList Events::names() {
-  return stats + playerEvents +
-         QStringList{"Connected",         "Disconnected",
-                     "IdentityChanged",   "StateUpdated",
-                     "ClockUpdated",      "MatchCreated",
-                     "MatchStarted",      "MatchEnded",
-                     "MatchDestroyed",    "MatchPaused",
-                     "MatchResumed",      "CountdownStarted",
-                     "RoundStarted",      "OvertimeStarted",
-                     "GoalReplayStarted", "GoalReplayWillEnd",
-                     "GoalReplayEnded",   "ReplayCreated",
-                     "PodiumStarted",     "PlayerJoined",
-                     "PlayerLeft",        "OpponentEncountered",
-                     "PlayerDemolished",  "BoostPickedUp",
-                     "BallHit",           "FirstTouch",
-                     "CrossbarHit",       "GoalScored",
-                     "TeamScoreChanged",  "LeadChanged",
-                     "ScoreEqualized",    "StatAwarded",
-                     "PossessionChanged", "FirstGoal",
-                     "MatchPhaseChanged", "MatchAbandoned",
-                     "HistoryReset"};
+const QStringList &Events::names() {
+  static const QStringList names =
+      stats + playerEvents +
+      QStringList{"Connected",         "Disconnected",
+                  "IdentityChanged",   "StateUpdated",
+                  "MatchChanged",      "TeamShotsChanged",
+                  "OpponentsChanged",  "RosterChanged",
+                  "ClockUpdated",      "MatchCreated",
+                  "MatchStarted",      "MatchEnded",
+                  "MatchDestroyed",    "MatchPaused",
+                  "MatchResumed",      "CountdownStarted",
+                  "RoundStarted",      "OvertimeStarted",
+                  "GoalReplayStarted", "GoalReplayWillEnd",
+                  "GoalReplayEnded",   "ReplayCreated",
+                  "PodiumStarted",     "PlayerJoined",
+                  "PlayerLeft",        "OpponentEncountered",
+                  "PlayerDemolished",  "BoostPickedUp",
+                  "BallHit",           "FirstTouch",
+                  "CrossbarHit",       "GoalScored",
+                  "TeamScoreChanged",  "LeadChanged",
+                  "ScoreEqualized",    "StatAwarded",
+                  "PossessionChanged", "FirstGoal",
+                  "MatchPhaseChanged", "MatchAbandoned",
+                  "HistoryReset"};
+  return names;
+}
+
+static QJsonValue botFlag(const QJsonObject &player) {
+  const auto flag = player.value("bBot");
+  // Named bots in private matches can share this placeholder without bBot.
+  if (!flag.isBool() && player.value("PrimaryId").toString() == "Unknown|0|0" &&
+      !player.value("Name").toString().isEmpty())
+    return true;
+  return flag;
 }
 
 static QJsonObject describe(const Api &api, const QJsonObject &p) {
@@ -43,9 +62,10 @@ static QJsonObject describe(const Api &api, const QJsonObject &p) {
                   {"saves", p["Saves"]},     {"assists", p["Assists"]},
                   {"touches", p["Touches"]}, {"demos", p["Demos"]},
                   {"score", p["Score"]},     {"boost", p["Boost"]},
-                  {"isBot", p["bBot"]}};
+                  {"isBot", botFlag(p)}};
   if (Profile::valid(id)) {
     out["id"] = id;
+    out["platform"] = id.section('|', 0, 0);
     out["previousMatches"] = api.opponents.value(id);
     if (!api.player.isEmpty()) {
       out["isMe"] = id == api.player;
@@ -92,19 +112,73 @@ QJsonArray Events::players(const Api &api) {
   return roster;
 }
 
+static QString snapshotMode(const QJsonObject &data, const QJsonObject &game,
+                            bool savedReplay, bool inMatch) {
+  if (savedReplay)
+    return "replay";
+  // Observed in UpdateState. Both practice modes can send normal kickoffs.
+  const int playlist = game["PlaylistId"].toInt(-1);
+  if (playlist == 9)
+    return "freeplay";
+  if (playlist == 21)
+    return "training";
+  // bReplay can arrive one packet before GoalReplayStart.
+  if (game["bReplay"].toBool())
+    return inMatch ? "match" : "replay";
+  if (playlist == 6 || !data["MatchGuid"].toString().isEmpty() ||
+      (game["TimeSeconds"].isDouble() && game["Teams"].toArray().size() >= 2))
+    return "match";
+  return "unknown";
+}
+
+static bool spectatorView(const Api &api) {
+  // Choose Team can drop spectator fields while the match keeps running.
+  if (api.spectating && !api.player.isEmpty())
+    return true;
+  const auto players = api.state.value("Players").toArray();
+  for (const auto &entry : players) {
+    const auto player = entry.toObject();
+    // From live play, the selected player leaves the field before choosing
+    // another team. An empty snapshot or an unknown account isn't enough.
+    const int side = player["TeamNum"].toInt(-1);
+    if (api.onTeam && (side == 0 || side == 1))
+      return true;
+    // These fields are spectator-only. A false value still counts.
+    if (player["bHasCar"].isBool() || player["bOnGround"].isBool())
+      return true;
+  }
+  return false;
+}
+
 QJsonObject Events::match(const Api &api) {
   const auto game = api.state["Game"].toObject();
   QJsonObject result{{"phase", api.phase},
+                     {"mode", api.mode},
+                     {"playlistId", game["PlaylistId"]},
                      {"isSavedReplay", api.historyReplay},
+                     {"isSpectating", api.spectating},
                      {"matchId", api.state.value("MatchGuid")},
                      {"seconds", game["TimeSeconds"]},
                      {"isOvertime", game["bOvertime"]},
                      {"isReplay", game["bReplay"]}};
+  if (!api.player.isEmpty())
+    result["isOnTeam"] = api.onTeam;
+  // Background highlights on the rematch screen are not gameplay replays.
+  if (api.phase == "ended" || api.phase == "podium")
+    result["isReplay"] = false;
+  // Winner is a team name in snapshots, but a team index in MatchEnded.
+  const auto winner = game["bHasWinner"].toBool() ? game["Winner"].toString()
+                                                  : QString{};
   QJsonObject points;
   for (auto entry : game["Teams"].toArray()) {
     const auto team = entry.toObject();
     int side = team["TeamNum"].toInt(-1);
-    if ((side == 0 || side == 1) && team["Score"].isDouble())
+    if (side != 0 && side != 1)
+      continue;
+    if (!winner.isEmpty() && winner == team["Name"].toString())
+      result["winner"] = result.contains("winner") ? QJsonValue::Undefined
+                                                    : QJsonValue(side);
+    if (team["Score"].isDouble())
       points[side == 0 ? "blue" : "orange"] = team["Score"];
   }
   if (points.size() == 2)
@@ -113,17 +187,32 @@ QJsonObject Events::match(const Api &api) {
 }
 
 QList<Event> Events::process(Api &api, const QString &name,
-                             const QJsonObject &d, bool trackPlayers) {
+                             const QJsonObject &d, bool trackPlayers,
+                             bool trackRoster) {
   QList<Event> out;
   auto id = d["MatchGuid"].toString();
   if (name == "HistoryReset")
     return {{name, {{"id", api.player}}}};
   if (name == "IdentityChanged") {
+    const int team = api.me.value("TeamNum").toInt(-1);
+    api.onTeam = team == 0 || team == 1;
+    api.spectating = !api.onTeam && api.mode == "match" && spectatorView(api);
     encountered.clear();
     return {{name, {{"id", d["PrimaryId"]}}}};
   }
   if (name == "Connected")
     return {{name, {}}};
+  // Pressing Play can leave a winning highlight running until teardown.
+  // Keep the final roster, player role and stats even if the clip has a new ID.
+  if (name == "UpdateState" && !api.historyReplay &&
+      (api.phase == "ended" || api.phase == "podium")) {
+    const auto game = d.value("Game").toObject();
+    if (game["bReplay"].toBool() && game["bHasWinner"].toBool()) {
+      ended = true;
+      if (!id.isEmpty())
+        guid = id;
+    }
+  }
   const bool acceptsNewId = name == "MatchCreated" || name == "ReplayCreated" ||
                             name == "UpdateState" ||
                             name == "MatchInitialized" || guid.isEmpty();
@@ -132,9 +221,18 @@ QList<Event> Events::process(Api &api, const QString &name,
   const bool changedId = !id.isEmpty() && id != guid;
   if (name == "ReplayCreated" || changedId ||
       (name == "MatchCreated" && id.isEmpty())) {
+    // The first snapshot can supply an ID that the start events omitted.
+    auto starts =
+        guid.isEmpty() && name != "ReplayCreated" && name != "MatchCreated"
+            ? observedStarts
+            : QStringList{};
     *this = {};
+    observedStarts = std::move(starts);
     guid = id;
   }
+  if (changedId || name == "MatchCreated" || name == "MatchDestroyed" ||
+      name == "Disconnected" || name == "ReplayCreated")
+    api.spectating = api.onTeam = false;
   auto add = [&](QString event, QJsonObject payload = {}) {
     if (!guid.isEmpty())
       payload["matchId"] = guid;
@@ -147,15 +245,20 @@ QList<Event> Events::process(Api &api, const QString &name,
     api.phase = next;
   };
   if (name == "Disconnected") {
+    api.mode = "unknown";
+    goalReplay = false;
+    observedStarts.clear();
     previous.clear();
     possession = -1;
     score = {};
+    lastMatch = {};
     kickoff = replay = canAbandon = firstGoal = false;
     phase("none");
     out.append({name, {}});
     return out;
   }
   if (name == "MatchDestroyed") {
+    api.mode = "menu";
     if (canAbandon && !ended)
       add("MatchAbandoned");
     phase("none");
@@ -165,7 +268,28 @@ QList<Event> Events::process(Api &api, const QString &name,
   }
   if (name == "UpdateState") {
     const auto game = d["Game"].toObject();
+    // Another packet may have supplied the ID before the first snapshot.
+    if (lastMatch.isEmpty() && !guid.isEmpty() && guid == api.finishedId &&
+        observedStarts.isEmpty() && !api.historyReplay) {
+      ended = true;
+      api.mode = "match";
+      api.spectating = api.finishedSpectating;
+      api.onTeam = !api.spectating && !api.me.isEmpty();
+      phase("ended");
+    }
+    if (!ended) {
+      const bool inMatch = goalReplay || (!changedId && api.mode == "match");
+      api.mode = snapshotMode(d, game, api.historyReplay, inMatch);
+    }
     replay = api.historyReplay || game["bReplay"].toBool(replay);
+    // Replay cameras and post-match highlights don't change our live role.
+    if (!ended && !replay && !goalReplay &&
+        !d.value("Players").toArray().isEmpty()) {
+      const int team = api.me.value("TeamNum").toInt(-1);
+      const bool joined = team == 0 || team == 1;
+      api.spectating = !joined && api.mode == "match" && spectatorView(api);
+      api.onTeam = joined;
+    }
     if (!api.historyReplay && game["bHasWinner"].toBool()) {
       canAbandon = false;
       if (changedId || api.phase != "podium")
@@ -176,29 +300,47 @@ QList<Event> Events::process(Api &api, const QString &name,
       else if (changedId || api.phase == "none" || api.phase == "replay")
         phase("unknown");
     }
-    out.append(snapshot(api, trackPlayers));
+    out.append(snapshot(api, trackPlayers, trackRoster));
     return out;
   }
+  // A highlight loop can send the same playback events as a live goal.
+  if (ended && name.startsWith("GoalReplay") &&
+      (!goalReplay || name == "GoalReplayStart"))
+    return out;
+  // Keep each observed start signal once, even across repeated kickoffs.
+  if (name == "MatchCreated" || name == "ReplayCreated")
+    observedStarts = {name};
+  else if (!api.historyReplay &&
+           (name == "MatchInitialized" || name == "CountdownBegin" ||
+            name == "RoundStarted") &&
+           !observedStarts.contains(name))
+    observedStarts.append(name);
   if (name == "ReplayCreated") {
+    api.mode = "replay";
     replay = true;
     phase("replay");
     add(name, {{"fileName", d["FileName"]}, {"date", d["Date"]}});
   } else if (api.historyReplay) {
     return out;
   } else if (name == "MatchCreated") {
+    api.mode = "unknown";
+    goalReplay = false;
+    lastMatch = {};
     phase("lobby");
     add(name);
   } else if (name == "MatchPaused") {
-    if (api.phase != "paused")
+    // A paused highlight is still post-match, so keep the final HUD.
+    if (!ended && api.phase != "paused") {
       beforePause = api.phase;
-    phase("paused");
+      phase("paused");
+    }
     add(name);
   } else if (name == "MatchUnpaused") {
     if (api.phase == "paused")
       phase(beforePause);
     add("MatchResumed");
   } else if (name == "CountdownBegin") {
-    replay = false;
+    goalReplay = replay = false;
     phase("countdown");
     add("CountdownStarted");
   } else if (name == "PodiumStart") {
@@ -209,13 +351,15 @@ QList<Event> Events::process(Api &api, const QString &name,
   } else if (name == "GoalReplayStart") {
     previous.clear();
     possession = -1;
-    replay = true;
+    goalReplay = replay = true;
+    if (api.mode == "replay")
+      api.mode = "match";
     phase("replay");
     add("GoalReplayStarted");
   } else if (name == "GoalReplayWillEnd") {
     add(name);
   } else if (name == "GoalReplayEnd") {
-    replay = false;
+    goalReplay = replay = false;
     if (api.phase == "replay")
       phase(ended ? "ended" : "unknown");
     add("GoalReplayEnded");
@@ -223,6 +367,9 @@ QList<Event> Events::process(Api &api, const QString &name,
     add("ClockUpdated",
         {{"seconds", d["TimeSeconds"]}, {"isOvertime", d["bOvertime"]}});
   else if (name == "MatchInitialized" || name == "RoundStarted") {
+    if (api.state.isEmpty())
+      api.mode = "unknown";
+    goalReplay = false;
     phase(name == "MatchInitialized" ? "countdown" : "live");
     // If a goal packet was missed, a later kickoff must not re-label the next
     // goal.
@@ -242,8 +389,8 @@ QList<Event> Events::process(Api &api, const QString &name,
       replay = false;
       add(name);
     }
-  } else if (name == "MatchEnded" && !ended && !replay &&
-             !d["bReplay"].toBool()) {
+  } else if (name == "MatchEnded" && !ended &&
+             (goalReplay || (!replay && !d["bReplay"].toBool()))) {
     ended = true;
     phase("ended");
     QJsonObject result{{"winner", d["WinnerTeamNum"]}};
@@ -251,7 +398,8 @@ QList<Event> Events::process(Api &api, const QString &name,
       result["score"] = score;
     const int winner = d["WinnerTeamNum"].toInt(-1);
     const int mine = api.me.value("TeamNum").toInt(-1);
-    if ((winner == 0 || winner == 1) && (mine == 0 || mine == 1))
+    if (!api.spectating && (winner == 0 || winner == 1) &&
+        (mine == 0 || mine == 1))
       result["won"] = mine == winner;
     add(name, result);
   } else if (name == "PlayerJoined" || name == "PlayerLeft") {
@@ -317,15 +465,85 @@ QList<Event> Events::process(Api &api, const QString &name,
   return out;
 }
 
-QList<Event> Events::snapshot(const Api &api, bool trackPlayers) {
-  QList<Event> out;
+// A fresh instance supplies the same initial values to a newly loaded plugin.
+QList<Event> Events::updates(const Api &api, bool trackRoster) {
+  auto state = match(api);
+  if (ended && replay && lastMatch.contains("matchId"))
+    state["matchId"] = lastMatch.value("matchId");
+  else if (!guid.isEmpty())
+    state["matchId"] = guid;
+  // Keep the full snapshot first. Only MatchChanged rounds the clock.
+  QList<Event> out{{"StateUpdated", state}};
+  const bool first = lastMatch.isEmpty();
+  const auto seconds = state.value("seconds");
+  if (seconds.isDouble() &&
+      seconds.toDouble() != std::floor(seconds.toDouble()))
+    state["seconds"] = std::floor(seconds.toDouble());
+  if (state != lastMatch) {
+    out.append({"MatchChanged", state});
+    lastMatch = state;
+  }
+
+  // Keep final shot totals and the roster while the clip plays.
+  if (ended && replay)
+    return out;
+
+  // Include bots and players without a persistent account ID.
+  qint64 blue = 0, orange = 0;
+  const auto players = api.state.value("Players").toArray();
+  QList<Member> roster;
+  for (const auto &entry : players) {
+    const auto player = entry.toObject();
+    const int team = player.value("TeamNum").toInt(-1);
+    if (trackRoster && (team == 0 || team == 1))
+      roster.append(Member{player["PrimaryId"].toString(),
+                           player["Name"].toString(), team,
+                           botFlag(player).toBool()});
+    if (team == 0)
+      blue += player.value("Shots").toInt();
+    else if (team == 1)
+      orange += player.value("Shots").toInt();
+  }
+  if (first || blue != blueShots || orange != orangeShots) {
+    blueShots = blue;
+    orangeShots = orange;
+    out.append({"TeamShotsChanged",
+                {{"blue", blue},
+                 {"orange", orange},
+                 {"matchId", state.value("matchId")}}});
+  }
+  // A widget loaded during replay needs the first live roster on return.
+  if (replay || api.historyReplay || state.value("isReplay").toBool()) {
+    lastOpponents.reset();
+    lastRoster.reset();
+  } else {
+    if (first || api.opponents != lastOpponents) {
+      lastOpponents = api.opponents;
+      out.append({"OpponentsChanged", {{"matchId", state.value("matchId")}}});
+    }
+    // Scoreboard order and changing stats do not change the lobby.
+    if (trackRoster) {
+      std::sort(roster.begin(), roster.end());
+      if (first || roster != lastRoster) {
+        lastRoster = std::move(roster);
+        out.append({"RosterChanged", {{"matchId", state.value("matchId")}}});
+      }
+    } else {
+      lastRoster.reset();
+    }
+  }
+  return out;
+}
+
+QList<Event> Events::snapshot(const Api &api, bool trackPlayers,
+                              bool trackRoster) {
+  auto out = updates(api, trackRoster);
   auto add = [&](QString name, QJsonObject payload) {
     if (!guid.isEmpty())
       payload["matchId"] = guid;
     out.append({name, payload});
   };
-  auto state = match(api);
-  add("StateUpdated", state);
+  const auto state = out.first().data;
   const auto game = api.state.value("Game").toObject();
 
   if (replay || ended) {

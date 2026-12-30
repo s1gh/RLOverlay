@@ -15,6 +15,11 @@ import subprocess
 import sys
 import time
 
+if __package__:
+    from .frametimes import frame_stats
+else:
+    from frametimes import frame_stats
+
 ROOT = Path(__file__).resolve().parents[1]
 WINDOWS = os.name == "nt"
 CASES = ("baseline", "listener", "static", "updates", "animated")
@@ -108,24 +113,8 @@ def frames(path, hz, windows=False):
     elif any(int(rows[-1].get(key, 0)) for key in ("missing_ust", "backwards_ust")):
         raise ValueError("Missing or backward Present timestamps")
     key = "MsBetweenPresents" if windows else "frametime"
-    values = sorted(float(r[key]) for r in rows)
-    if not values or not all(math.isfinite(v) and v > 0 for v in values):
-        raise ValueError("Invalid frame intervals")
-    n = len(values)
-
-    def tail(q):
-        return values[math.ceil(q * n) - 1]
-
     return dict(
-        frames=n,
-        seconds=sum(values) / 1000,
-        median=statistics.median(values),
-        p99=tail(0.99),
-        p999=tail(0.999),
-        worst=values[-1],
-        # A double-refresh gap can land slightly below 2x due to timestamp jitter.
-        over_1_5_pct=100 * sum(v > 1500 / hz for v in values) / n,
-        over_two_pct=100 * sum(v > 2000 / hz for v in values) / n,
+        **frame_stats((float(row[key]) for row in rows), hz),
         shared_ust=None if windows else int(rows[-1].get("shared_ust", 0)),
         skipped=None if windows else int(rows[-1]["skips"]),
         xid=None if windows else rows[-1]["xid"],
@@ -185,6 +174,8 @@ def validate(metrics, case, seconds):
         raise ValueError("Plugin error")
     if case != "static" and (metrics["ticks"] < 2 or metrics["tick_span_ms"] < seconds * 800):
         raise ValueError("Insufficient UpdateState coverage. Check PacketSendRate and WebPort.")
+    if case != "listener" and not metrics["plugins"]:
+        raise ValueError("No widgets enabled. Enable a widget before benchmarking.")
     if case in ("updates", "animated") and not any(
         p["updates"] for p in metrics["plugins"].values()
     ):
@@ -225,7 +216,8 @@ def trial(args, case, prefix):
             cmd += ["--simulate-hz", str(args.simulate_hz)]
         env = os.environ.copy()
         if args.offscreen:
-            cmd.append("--preview")
+            # Saved preview settings may hide or disable every widget.
+            cmd += ["--preview", "--layout-file", args.output / "layouts.json"]
             env["QT_QPA_PLATFORM"] = "offscreen"
         with prefix.with_suffix(".log").open("w") as log:
             proc = subprocess.Popen(cmd, cwd=ROOT, env=env, stdout=log, stderr=log)
@@ -432,6 +424,7 @@ def main():
         args.simulate_hz = args.simulate_hz or 120
     elif args.hz is not None and (not math.isfinite(args.hz) or args.hz <= 0):
         parser.error("Specify --hz for the game monitor")
+    args.output = args.output.resolve()
     args.build = args.build.resolve()
     args.binary = args.build / ("rloverlay.exe" if WINDOWS else "rloverlay")
     if not args.binary.is_file():

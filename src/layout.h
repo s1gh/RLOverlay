@@ -7,6 +7,8 @@
 class QLabel;
 class QPushButton;
 
+enum class ResizeMode { Proportional, Responsive, Stretch };
+
 struct Placement {
   double x = 0, y = 0, scale = 1, scaleY = 1;
   bool hidden = false;
@@ -24,6 +26,7 @@ struct Item {
   QPixmap image;
   QString title;
   std::function<QPixmap(QRect)> render;
+  ResizeMode resizeMode = ResizeMode::Proportional;
 };
 
 class LayoutStore {
@@ -33,8 +36,10 @@ class LayoutStore {
 
 public:
   LayoutStore(QString path, QString monitor, QString name);
-  Placement get(QString id, QRect original, QSize screen) const;
+  Placement get(QString id, QRect original, QSize screen,
+                ResizeMode mode = ResizeMode::Proportional) const;
   QString profile() const;
+  QStringList names(const QString &monitor) const;
   bool resetAll();
   bool save(const QList<Item> &items, QString profile);
 };
@@ -43,6 +48,7 @@ class Editor : public QWidget {
 public:
   Editor(QSize screen, QList<Item> items, QString profile);
   std::function<bool(const QList<Item> &, QString)> save;
+  std::function<void()> firstFrame;
   std::function<void()> done;
   void setProfile(QString name);
   void suspend();
@@ -60,7 +66,8 @@ protected:
 
 private:
   QList<Item> items;
-  int selected = 0, corner = -1;
+  int selected = 0;
+  Qt::Edges edges;
   QPoint origin;
   QRect start;
   bool dragging = false;
@@ -69,6 +76,7 @@ private:
   QWidget *bar, *controls;
   QLabel *title, *dimensions;
   QPushButton *visibility;
+  void endDrag();
   void positionControls();
   void resetSelected(bool position);
   void toggleVisibility();
@@ -79,5 +87,5 @@ private:
   void reset();
   void moveBar();
   void adjust(QRect rect, bool snap);
-  int handle(QPoint p) const;
+  Qt::Edges handle(QPoint p) const;
 };

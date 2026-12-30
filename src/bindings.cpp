@@ -6,9 +6,9 @@
 #include <algorithm>
 
 Bindings defaultBindings() {
-  return {{{"console", "Toggle RLOverlay console", "K"},
-           {"overlay", "Toggle RLOverlay visibility", "O"},
-           {"edit", "Customize RLOverlay widgets", "E"}}};
+  return {{{"console", "Toggle RLOverlay console", "F2"},
+           {"overlay", "Toggle RLOverlay visibility", "F3"},
+           {"edit", "Customize RLOverlay widgets", "F4"}}};
 }
 
 QStringList Binding::parts() const {
@@ -116,6 +116,29 @@ QString ShortcutSettings::list() const {
   return lines.join('\n');
 }
 
+QMap<QString, QString>
+ShortcutSettings::arguments(const QStringList &words) const {
+  QMap<QString, QString> values;
+  if (words.size() == 1) {
+    values["reset"] = "Restore default shortcuts";
+    for (const auto &binding : keys)
+      values[binding.name] = binding.description + " (" + binding.text() + ")";
+  } else if (words.size() == 2) {
+    for (const auto &binding : keys) {
+      if (words[1] != binding.name)
+        continue;
+      values["off"] = "Disable shortcut";
+      values["|"] = "Vertical bar (Pipe)";
+      values["Grave"] = "Backtick";
+      values[""] = "F1–F24 or a combination such as Alt+K";
+      if (!binding.key.isEmpty())
+        values[binding.text() == "Bar" ? "|" : binding.text()] =
+            "Current shortcut";
+    }
+  }
+  return values;
+}
+
 QString ShortcutSettings::change(const QString &args) {
   auto next = defaultBindings();
   if (args != "reset") {
@@ -126,7 +149,7 @@ QString ShortcutSettings::change(const QString &args) {
     if (it == next.end())
       return "Use bind console, bind overlay, bind edit or bind reset.";
     if (!it->parse(args.section(' ', 1)))
-      return "Use a combination like Ctrl+Shift+K, Alt+1, F2, Grave, | or off.";
+      return "Use a combination like Alt+K, Alt+1, F2, Grave, | or off.";
   }
   auto error = validate(next);
   if (!error.isEmpty())

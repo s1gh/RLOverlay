@@ -1,6 +1,7 @@
 #include "plugin.h"
 #include "events.h"
 #include "platform.h"
+#include "widgetlayout.h"
 #include <QDir>
 #include <QEvent>
 #include <QFontDatabase>
@@ -9,6 +10,7 @@
 #include <QRegularExpression>
 #include <QStyle>
 #include <QSvgRenderer>
+#include <algorithm>
 #include <cmath>
 #include <lua.hpp>
 
@@ -24,6 +26,9 @@ class HudLabel final : public QLabel {
   }
 
 public:
+  bool collapseWhenEmpty = false;
+  bool collapsed() const { return collapseWhenEmpty && fullText.isEmpty(); }
+
   HudLabel(QWidget *parent, bool shorten) : QLabel(parent), elide(shorten) {}
 
   bool setValue(QString value) {
@@ -91,25 +96,34 @@ static void push(lua_State *vm, const QJsonValue &value, int depth = 0) {
     lua_pushnil(vm);
 }
 
-Plugin::Plugin(const QString &path, Api &api, bool commands, Motion &motion,
-               const QJsonObject &config)
-    : motion(motion), api(api), commands(commands) {
+Plugin::Plugin(const QString &path, Api &game, bool allowCommands,
+               Motion &animator, const QJsonObject &config)
+    : motion(animator), api(game), commands(allowCommands) {
   QDir dir(path);
   id = dir.dirName();
-  auto read = [&](QString name) {
+  auto read = [&](const QString &name) {
+    if (!error.isEmpty())
+      return QByteArray{};
     QFile file(dir.filePath(name));
-    if (!file.open(QIODevice::ReadOnly))
-      error = file.errorString() + " " + name;
+    if (!file.open(QIODevice::ReadOnly)) {
+      error = name + ": " + file.errorString();
+      return QByteArray{};
+    }
     return file.readAll();
   };
-  QJsonParseError parse;
-  auto manifest = QJsonDocument::fromJson(read("plugin.json"), &parse);
+  const auto bytes = read("plugin.json");
   if (!error.isEmpty())
     return;
+  QJsonParseError parse;
+  const auto manifest = QJsonDocument::fromJson(bytes, &parse);
+  if (parse.error != QJsonParseError::NoError) {
+    // Qt reports a byte offset. Count lines in the original UTF-8 input.
+    const auto line = bytes.left(parse.offset).count('\n') + 1;
+    error = QString("plugin.json:%1: %2").arg(line).arg(parse.errorString());
+    return;
+  }
   if (!manifest.isObject()) {
-    error = "plugin.json: " + (parse.error == QJsonParseError::NoError
-                                   ? QString("Expected an object")
-                                   : parse.errorString());
+    error = "plugin.json: Expected a JSON object";
     return;
   }
   auto spec = manifest.object();
@@ -117,21 +131,26 @@ Plugin::Plugin(const QString &path, Api &api, bool commands, Motion &motion,
   if (!enabled)
     return;
   if (spec.contains("settings") && !spec.value("settings").isObject()) {
-    error = "Expected a settings object";
+    error = "plugin.json: Expected a settings object";
     return;
   }
-  defaults = spec.value("settings").toObject();
-  settings = defaults;
+  const auto declarations = spec.value("settings").toObject();
   const auto overrides = config["settings"].toObject();
-  for (auto it = defaults.begin(); it != defaults.end(); ++it) {
-    const auto value = it.value();
-    if (it.key().isEmpty() || it.key().contains(' ') ||
-        !(value.isDouble() || value.isString() || value.isBool())) {
-      error = "Invalid setting: " + it.key();
+  for (auto it = declarations.begin(); it != declarations.end(); ++it) {
+    const auto key = it.key();
+    auto &option = options[key];
+    QJsonValue initial;
+    if (key.isEmpty() || key.contains(' ') ||
+        !option.read(it.value(), initial)) {
+      error = "plugin.json: Invalid setting " + key;
       return;
     }
-    if (overrides[it.key()].type() == value.type())
-      settings[it.key()] = overrides[it.key()];
+    defaults[key] = initial;
+    const auto saved = overrides.value(key);
+    settings[key] =
+        saved.type() == initial.type() && option.validate(saved).isEmpty()
+            ? saved
+            : initial;
   }
   storage = config["storage"].toObject();
   style = QString::fromUtf8(read("style.qss"));
@@ -140,12 +159,33 @@ Plugin::Plugin(const QString &path, Api &api, bool commands, Motion &motion,
     return;
   title = spec["name"].toString(id);
   int width = spec["width"].toInt(), height = spec["height"].toInt();
-  if (spec["api"].toInt() != 1 || width < 1 || height < 1 || width > 2048 ||
-      height > 1024) {
-    error = "Invalid manifest or API version";
+  if (spec["api"].toInt() != 1) {
+    error = "plugin.json: Set api to 1";
     return;
   }
+  if (width < 1 || height < 1 || width > 2048 || height > 1024) {
+    error = "plugin.json: Expected width 1–2048 and height 1–1024";
+    return;
+  }
+  const auto mode = spec.value("resizeMode");
+  if (mode == "responsive")
+    resizeMode = ResizeMode::Responsive;
+  else if (mode == "stretch")
+    resizeMode = ResizeMode::Stretch;
+  else if (!mode.isUndefined() && mode != "proportional") {
+    error = "plugin.json: Expected proportional, responsive or stretch for "
+            "resizeMode";
+    return;
+  }
+  original = QRect(spec["x"].toInt(), spec["y"].toInt(), width, height);
   setFixedSize(width, height);
+  QJsonArray fields;
+  const auto problem = readLayouts(spec, fields);
+  if (!problem.isEmpty()) {
+    error = "plugin.json: " + problem;
+    return;
+  }
+  selectLayout();
   static const auto fonts = [] {
     QFontDatabase::addApplicationFont(
         ":/fonts/FiraSansCondensed-HeavyItalic.ttf");
@@ -158,14 +198,47 @@ Plugin::Plugin(const QString &path, Api &api, bool commands, Motion &motion,
   if (spec.contains("background")) {
     auto *art = new QLabel(panel);
     art->setObjectName("art");
-    artwork[art] = read(spec["background"].toString());
+    const auto name = spec["background"].toString();
+    artwork[art] = {name, read(name)};
   }
   int duration = qBound(0, spec["fadeMs"].toInt(), 1000);
-  for (auto item : spec["labels"].toArray()) {
+  // Expand repeated rows once. Lua receives ordinary labels such as name1.
+  if (spec.contains("rows")) {
+    const auto rows = spec["rows"].toObject();
+    const int count = rows["count"].toInt(), step = rows["height"].toInt();
+    const auto cells = rows["labels"].toArray();
+    if (count < 1 || count > 32 || step < 1 || step > height ||
+        cells.isEmpty()) {
+      error = "plugin.json: Expected 1–32 rows with a height and labels";
+      return;
+    }
+    for (int i = 0; i < count; ++i) {
+      for (const auto &cell : cells) {
+        auto copy = cell.toObject();
+        const auto key = copy.value("id").toString();
+        if (!key.isEmpty())
+          copy["id"] = key + QString::number(i + 1);
+        copy["y"] = copy.value("y").toDouble() + i * step;
+        if (rows.contains("y"))
+          copy["rowCenter"] = rows["y"].toDouble() + (i + .5) * step;
+        for (auto layout : {"portrait", "compact", "wide"}) {
+          auto box = copy.value(layout).toArray();
+          if (box.size() == 4 && box[1].isDouble()) {
+            box[1] = box[1].toDouble() + i * step;
+            copy[layout] = box;
+          }
+        }
+        fields.append(copy);
+      }
+    }
+  }
+  for (auto item : fields) {
     auto obj = item.toObject();
     auto key = obj["id"].toString();
     if (key.isEmpty() || labels.contains(key)) {
-      error = "Invalid label id";
+      error = key.isEmpty() ? QString("plugin.json: Label %1 needs an id")
+                                  .arg(labels.size() + 1)
+                            : "plugin.json: Duplicate label id " + key;
       return;
     }
     auto *label = new HudLabel(panel, obj["elide"].toBool());
@@ -173,7 +246,13 @@ Plugin::Plugin(const QString &path, Api &api, bool commands, Motion &motion,
     label->setProperty("fadeMs",
                        qBound(0, obj["fadeMs"].toInt(duration), 1000));
     label->setProperty("fill", 1.);
-    label->setProperty("vertical", obj["vertical"].toBool());
+    label->setProperty("stretch", obj["stretch"].toBool());
+    for (auto key : {"anchorX", "anchorY"})
+      if (obj.contains(key))
+        label->setProperty(key, qBound(0., obj[key].toDouble(), 1.));
+    if (obj.contains("rowCenter"))
+      label->setProperty("rowCenter", obj["rowCenter"].toDouble());
+    label->setProperty("vertical", obj["vertical"].toVariant());
     label->setTextFormat(Qt::PlainText);
     label->setGeometry(obj["x"].toInt(), obj["y"].toInt(), obj["w"].toInt(),
                        obj["h"].toInt());
@@ -181,21 +260,54 @@ Plugin::Plugin(const QString &path, Api &api, bool commands, Motion &motion,
         Qt::AlignVCenter |
         (obj["center"].toBool() ? Qt::AlignHCenter : Qt::AlignLeft));
     if (obj.contains("svg")) {
-      artwork[label] = read(obj["svg"].toString());
-      label->setVisible(obj["visible"].toBool(true));
+      const auto name = obj["svg"].toString();
+      artwork[label] = {name, read(name)};
+      if (obj["editorPlaceholder"].toBool())
+        editorPlaceholders.append(label);
     }
+    label->setVisible(obj["visible"].toBool(true));
     label->setValue(obj["text"].toString());
+    label->collapseWhenEmpty =
+        layoutBoxes.contains(key) && obj["collapseWhenEmpty"].toBool();
     bounds[label] = label->geometry();
+    for (auto *layout : {&portrait, &compact, &wide}) {
+      QString name = layout == &portrait ? "portrait"
+                     : layout == &wide   ? "wide"
+                                         : "compact";
+      const auto svg = obj.value(name + "Svg").toString();
+      if (!svg.isEmpty()) {
+        if (!layout->threshold || !artwork.contains(label)) {
+          error = "plugin.json: Invalid " + name + "Svg for " + key;
+          return;
+        }
+        layout->art[label] = {svg, read(svg)};
+      }
+      if (!obj.contains(name))
+        continue;
+      const auto box = obj[name].toArray();
+      if (!layout->threshold || box.size() != 4 || !box[0].isDouble() ||
+          !box[1].isDouble() || box[2].toInt() <= 0 || box[3].toInt() <= 0) {
+        error = "plugin.json: Invalid " + name + " bounds for " + key;
+        return;
+      }
+      layout->boxes[label] =
+          QRect(box[0].toInt(), box[1].toInt(), box[2].toInt(), box[3].toInt());
+    }
     labels.insert(key, label);
   }
+  if (!error.isEmpty())
+    return;
   if (labels.isEmpty()) {
-    error = "Missing labels";
+    error = "plugin.json: Expected at least one label";
     return;
   }
+  reflow();
+  for (auto *label : labels)
+    placeLabel(label);
   renderArt();
   if (!error.isEmpty())
     return;
-  panel->setStyleSheet(style);
+  applyStyle();
   panel->ensurePolished();
   vm = luaL_newstate();
   if (!vm || !lua_checkstack(vm, 128)) {
@@ -227,7 +339,7 @@ Plugin::Plugin(const QString &path, Api &api, bool commands, Motion &motion,
   lua_pop(vm, 1);
   if (!consoleCommands.isEmpty() &&
       (QStringList{"plugin", "player", "console", "overlay", "bind", "events",
-                   "factory"}
+                   "factory", "game"}
            .contains(id) ||
        id.contains(' ') || id.contains('.'))) {
     error =
@@ -235,12 +347,11 @@ Plugin::Plugin(const QString &path, Api &api, bool commands, Motion &motion,
     return;
   }
   if (handlers.isEmpty() && !visibilityRule) {
-    error = "Register an event or console command";
+    error = "main.lua: Register an event, visibility rule or console command";
     return;
   }
   if (visibilityRule)
     updateVisibility(Events::match(api));
-  original = QRect(spec["x"].toInt(), spec["y"].toInt(), width, height);
 }
 // Rasterize once per size, never on a match update.
 void Plugin::renderArt() {
@@ -248,9 +359,11 @@ void Plugin::renderArt() {
     auto *art = it.key();
     if (!bounds.contains(art))
       art->setGeometry(rect());
-    QSvgRenderer renderer(it.value());
+    const auto source =
+        variant ? variant->art.value(art, it.value()) : it.value();
+    QSvgRenderer renderer(source.bytes);
     if (!renderer.isValid() || renderer.animated()) {
-      error = "Expected a static SVG background";
+      error = source.file + ": Expected a valid, static SVG";
       return;
     }
     QPixmap image(art->size() * devicePixelRatioF());
@@ -263,46 +376,242 @@ void Plugin::renderArt() {
   }
 }
 
-void Plugin::placeLabel(QLabel *label) {
-  double sx = double(width()) / original.width();
-  double sy = double(height()) / original.height();
+QPixmap Plugin::editorImage() {
+  auto image = grab();
+  if (editorPlaceholders.isEmpty())
+    return image;
+
+  // A partially filled row can have empty slots beside live artwork.
+  const auto occupied = panel->childrenRegion();
+  QPainter painter(&image);
+  painter.setOpacity(.4);
+  for (auto *label : editorPlaceholders)
+    if (label->isHidden() && !occupied.intersects(label->geometry()))
+      painter.drawPixmap(label->pos(), label->pixmap());
+  return image;
+}
+
+// Only the base layout defines labels. Variants move the same labels, so
+// subscriptions and label values survive every change of aspect ratio.
+QString Plugin::readLayouts(const QJsonObject &spec, QJsonArray &fields) {
+  if (spec.contains("labels") && !spec["labels"].isArray())
+    return "Expected an array of labels";
+  fields = spec["labels"].toArray();
+  LayoutGroups groups;
+  if (spec.contains("layout")) {
+    layout = groups.expand(spec["layout"].toObject());
+    if (!groups.error.isEmpty())
+      return "layout: " + groups.error;
+    WidgetLayout base(layout, original.size());
+    if (!base.error.isEmpty())
+      return "layout: " + base.error;
+    for (const auto label : base.labels)
+      fields.append(label);
+    layoutBoxes = base.boxes;
+  }
+  if (resizeMode != ResizeMode::Responsive) {
+    if (spec.contains("portrait") || spec.contains("compact") ||
+        spec.contains("wide"))
+      return "Set resizeMode to responsive to use layout variants";
+    return {};
+  }
+
+  auto readVariant = [&](QString key, Variant &mode,
+                         double fallback) -> QString {
+    if (spec.contains(key) && !spec[key].isObject())
+      return "Expected an object";
+    const auto config = spec[key].toObject();
+    mode.size = {config.contains("width") ? config["width"].toInt()
+                                          : original.width(),
+                 config.contains("height") ? config["height"].toInt()
+                                           : original.height()};
+    const auto limit = key == "wide" ? "above" : "below";
+    mode.threshold =
+        config.contains(limit) ? config[limit].toDouble() : fallback;
+    if (mode.size.isEmpty() || mode.size.width() > 2048 ||
+        mode.size.height() > 1024)
+      return "Expected width 1–2048 and height 1–1024";
+    if (spec.contains(key) && mode.threshold <= 0)
+      return QString("Set a positive %1 breakpoint").arg(limit);
+
+    mode.layout = layout;
+    if (config.contains("layout")) {
+      if (layout.isEmpty() || !config["layout"].isObject())
+        return "Expected a layout object and a base layout";
+      const auto overrides = config["layout"].toObject();
+      // A named group supplies its own children instead of inheriting the root.
+      if (overrides.contains("use"))
+        mode.layout = {};
+      for (auto it = overrides.begin(); it != overrides.end(); ++it)
+        mode.layout[it.key()] = it.value();
+      mode.layout = groups.expand(mode.layout);
+      if (!groups.error.isEmpty())
+        return groups.error;
+    }
+    if (!mode.threshold || mode.layout.isEmpty())
+      return {};
+    WidgetLayout alternate(mode.layout, mode.size);
+    if (!alternate.error.isEmpty())
+      return alternate.error;
+    for (auto it = alternate.boxes.cbegin(); it != alternate.boxes.cend(); ++it)
+      if (!layoutBoxes.contains(it.key()))
+        return "Unknown label " + it.key();
+    for (auto it = layoutBoxes.cbegin(); it != layoutBoxes.cend(); ++it)
+      if (!alternate.boxes.contains(it.key()))
+        return "Missing label " + it.key();
+    return {};
+  };
+
+  // Absolute labels can also supply portrait rectangles without a root group.
+  const double portraitDefault =
+      spec.contains("compact") && !spec.contains("portrait") ? 0 : 1;
+  if (auto problem = readVariant("portrait", portrait, portraitDefault);
+      !problem.isEmpty())
+    return "portrait: " + problem;
+  if (auto problem = readVariant("compact", compact, 0); !problem.isEmpty())
+    return "compact: " + problem;
+  if (auto problem = readVariant("wide", wide, 0); !problem.isEmpty())
+    return "wide: " + problem;
+  if (compact.threshold && compact.threshold <= portrait.threshold)
+    return "compact.below must be greater than portrait.below";
+  if (wide.threshold &&
+      wide.threshold <= std::max(compact.threshold, portrait.threshold))
+    return "wide.above must be greater than the other breakpoints";
+  return {};
+}
+
+double Plugin::layoutScale() const {
+  const auto design = designSize();
+  return std::min(double(width()) / design.width(),
+                  double(height()) / design.height());
+}
+
+void Plugin::selectLayout() {
+  const double aspect = double(width()) / height();
+  variant = nullptr;
+  if (aspect < portrait.threshold)
+    variant = &portrait;
+  else if (aspect < compact.threshold)
+    variant = &compact;
+  else if (wide.threshold && aspect > wide.threshold)
+    variant = &wide;
+}
+
+void Plugin::reflow() {
+  if (layout.isEmpty())
+    return;
+  QSet<QString> collapsed;
+  for (auto *label : labels)
+    if (label->collapsed())
+      collapsed.insert(label->objectName());
+  const auto &root = variant ? variant->layout : layout;
+  layoutBoxes = WidgetLayout(root, size(), layoutScale(), collapsed).boxes;
+}
+
+QRect Plugin::labelBounds(QLabel *label) const {
+  if (!layoutBoxes.isEmpty()) {
+    const auto box = layoutBoxes.constFind(label->objectName());
+    if (box != layoutBoxes.cend())
+      return box.value();
+  }
+  double sx = double(width()) / designSize().width();
+  double sy = double(height()) / designSize().height();
   auto b = bounds.value(label);
+  if (variant)
+    b = variant->boxes.value(label, b);
   QRect r(qRound(b.x() * sx), qRound(b.y() * sy), qRound(b.width() * sx),
           qRound(b.height() * sy));
+  if (resizeMode == ResizeMode::Responsive &&
+      !label->property("stretch").toBool()) {
+    // Centers follow the canvas. Text and icons scale uniformly inside it.
+    const auto scale = std::min(sx, sy);
+    r.setSize(b.size() * scale);
+    // Shared anchors keep related labels together in the extra space.
+    const auto design = designSize();
+    const auto x = label->property("anchorX");
+    const auto y = label->property("anchorY");
+    const auto row = label->property("rowCenter");
+    const double ax =
+        x.isValid() ? x.toDouble() * design.width() : b.x() + b.width() * .5;
+    const double ay = row.isValid() ? row.toDouble()
+                      : y.isValid() ? y.toDouble() * design.height()
+                                    : b.y() + b.height() * .5;
+    r.moveTo(qRound(b.x() * scale + ax * (sx - scale)),
+             qRound(b.y() * scale + ay * (sy - scale)));
+  }
+  return r;
+}
+
+void Plugin::placeLabel(QLabel *label) {
+  auto r = labelBounds(label);
   auto fill = label->property("fill").toDouble();
-  if (label->property("vertical").toBool())
+  const auto vertical = label->property("vertical");
+  const bool automatic =
+      vertical.typeId() == QMetaType::QString && vertical.toString() == "auto";
+  if (automatic ? r.height() > r.width() : vertical.toBool())
     r.setTop(r.bottom() + 1 - qRound(r.height() * fill));
   else
     r.setWidth(qRound(r.width() * fill));
   label->setGeometry(r);
 }
 
+static QString scaledStyle(const QString &style, double factor) {
+  if (factor == 1)
+    return style;
+  static const QRegularExpression px(R"((\d+(?:\.\d+)?)px\b)");
+  QString result;
+  qsizetype start = 0;
+  auto matches = px.globalMatch(style);
+  while (matches.hasNext()) {
+    const auto match = matches.next();
+    const double value = match.capturedView(1).toDouble();
+    // Keep zero padding and borders at zero, even when scaling down.
+    if (value == 0)
+      continue;
+    result += QStringView(style).sliced(start, match.capturedStart() - start);
+    result += QString::number(qMax(1, qRound(value * factor)));
+    start = match.capturedEnd(1);
+  }
+  result += QStringView(style).sliced(start);
+  return result;
+}
+
+void Plugin::applyStyle() {
+  panel->setProperty("portrait", variant == &portrait);
+  panel->setProperty("compact", variant == &compact);
+  panel->setProperty("wide", variant == &wide);
+  auto sheet = style;
+  // Only validated RGB values can be substituted into QSS.
+  for (auto [key, option] : std::as_const(options).asKeyValueRange())
+    if (option.color)
+      sheet.replace("{{" + key + "}}", settings.value(key).toString());
+  panel->setStyleSheet(scaledStyle(sheet, layoutScale()));
+}
+
 void Plugin::place(QRect r) {
+  if (resizeMode == ResizeMode::Proportional &&
+      qAbs(r.height() -
+           r.width() * double(original.height()) / original.width()) > 1)
+    r.setSize(original.size()
+                  .scaled(r.size(), Qt::KeepAspectRatio)
+                  .expandedTo({1, 1}));
   placed = r;
   if (size() != r.size()) {
     setFixedSize(r.size());
+    selectLayout();
+    reflow();
     panel->setGeometry(rect());
-    auto factor = std::min(double(r.width()) / original.width(),
-                           double(r.height()) / original.height());
     for (auto *label : labels)
       placeLabel(label);
     renderArt();
-    QString scaled = style;
-    static const QRegularExpression px(R"((\d+(?:\.\d+)?)px\b)");
-    auto matches = px.globalMatch(style);
-    int offset = 0;
-    while (matches.hasNext()) {
-      auto m = matches.next();
-      QString number =
-          QString::number(qMax(1, qRound(m.captured(1).toDouble() * factor)));
-      scaled.replace(m.capturedStart(1) + offset, m.capturedLength(1), number);
-      offset += number.size() - m.capturedLength(1);
-    }
-    panel->setStyleSheet(scaled);
+    applyStyle();
   }
-  positionWindow(*this, r.topLeft(), false);
+  if (parentWidget())
+    move(r.topLeft());
+  else
+    positionWindow(*this, r.topLeft(), false);
 }
-void Plugin::setHudState(HudState state) {
+void Plugin::setHudState(HudState state, QWidget *openPanel) {
   // Some compositors animate every map/unmap. Once shown, leave the
   // click-through surface empty on these desktops while the game is away.
   if (state == HudState::Transparent && isVisible()) {
@@ -311,7 +620,10 @@ void Plugin::setHudState(HudState state) {
     return;
   }
   panel->show();
-  setVisible(state == HudState::Visible);
+  if (state == HudState::Visible)
+    showHudWindow(*this, openPanel);
+  else
+    hide();
 }
 
 Plugin::~Plugin() {
@@ -327,21 +639,31 @@ bool Plugin::updateVisibility(const QJsonObject &match) {
   if (!visibilityRule || !error.isEmpty() || match == lastMatch)
     return false;
   lastMatch = match;
-  return invoke(visibilityRule, match, false);
+  return invoke(visibilityRule, "rl.visibleWhen", match, false);
 }
 
-bool Plugin::deliver(const QString &event, const QJsonObject &data,
+bool Plugin::deliver(const QString &event, const QJsonObject &payload,
                      bool animate) {
   if (!error.isEmpty())
     return false;
+  if (event == "SettingsChanged" && style.contains("{{"))
+    applyStyle();
   auto refs = handlers.constFind(event);
   if (refs == handlers.cend())
     return false;
   bool changed = false;
   for (int ref : refs.value()) {
-    changed |= invoke(ref, data, animate);
+    ++callbacks;
+    changed |= invoke(ref, event, payload, animate);
     if (!error.isEmpty())
       break;
+  }
+  // These handlers can change visibility even when the match clock is still.
+  if (visibilityRule && error.isEmpty() &&
+      (event == "RosterChanged" || event == "SettingsChanged" ||
+       event == "IdentityChanged" || event == "HistoryReset")) {
+    lastMatch = {};
+    updateVisibility(Events::match(api));
   }
   if (changed)
     ++updates;
@@ -382,13 +704,14 @@ QString Plugin::runCommand(const QString &name, const QString &args) {
   if (!consoleCommands.contains(name))
     return "Unknown plugin command";
   QString reply;
-  if (invoke(handlers.value("cmd." + name).first(), args, true, &reply))
+  if (invoke(handlers.value("cmd." + name).first(), id + "." + name, args, true,
+             &reply))
     ++updates;
   return error.isEmpty() ? reply : error;
 }
 
-bool Plugin::invoke(int ref, const QJsonValue &argument, bool animate,
-                    QString *reply) {
+bool Plugin::invoke(int ref, const QString &handler, const QJsonValue &argument,
+                    bool animate, QString *reply) {
   if (!lua_checkstack(vm, 128)) {
     error = "Cannot grow Lua stack";
   } else {
@@ -399,7 +722,14 @@ bool Plugin::invoke(int ref, const QJsonValue &argument, bool animate,
       if (ref == visibilityRule) {
         if (!lua_isboolean(vm, -1)) {
           lua_pop(vm, 1);
-          error = "rl.visibleWhen must return a boolean";
+          // The rule returned normally, so Lua has no error location to report.
+          lua_Debug info{};
+          lua_rawgeti(vm, LUA_REGISTRYINDEX, ref);
+          lua_getinfo(vm, ">S", &info);
+          error =
+              QString("%1/main.lua:%2: rl.visibleWhen must return a boolean")
+                  .arg(id)
+                  .arg(info.linedefined);
           hide();
           return false;
         }
@@ -415,94 +745,137 @@ bool Plugin::invoke(int ref, const QJsonValue &argument, bool animate,
           *reply = QString::fromUtf8(lua_tostring(vm, -2));
         lua_remove(vm, lua_istable(vm, -2) ? -1 : -2);
       }
-      return apply(animate);
+      const bool changed = apply(animate);
+      if (error.isEmpty())
+        return changed;
+    } else {
+      error = QString::fromUtf8(lua_tostring(vm, -1));
+      if (error.isEmpty())
+        error = "Lua runtime error";
+      lua_pop(vm, 1);
     }
-    error = QString::fromUtf8(lua_tostring(vm, -1));
-    if (error.isEmpty())
-      error = "Lua runtime error";
-    lua_pop(vm, 1);
   }
-  qWarning() << id << error;
+  error = handler + " — " + error;
+  qWarning().noquote() << id << error;
   hide();
   return false;
 }
 
 bool Plugin::apply(bool animate) {
   bool changed = false;
+  bool resize = false;
   if (lua_istable(vm, -1)) {
-    for (auto *label : labels) {
-      lua_pushstring(vm, label->objectName().toUtf8());
-      lua_rawget(vm, -2);
-      int impact = 0;
-      bool structured = lua_istable(vm, -1);
-      if (structured) {
-        auto field = [&](const char *key) {
-          lua_pushstring(vm, key);
-          lua_rawget(vm, -2);
-        };
-        field("visible");
-        if (lua_isboolean(vm, -1) &&
-            label->isHidden() == bool(lua_toboolean(vm, -1))) {
-          label->setVisible(lua_toboolean(vm, -1));
-          changed = true;
-        }
-        lua_pop(vm, 1);
-        field("state");
-        if (lua_isstring(vm, -1)) {
-          auto state = QString::fromUtf8(lua_tostring(vm, -1));
-          if (label->property("state").toString() != state) {
-            label->setProperty("state", state);
-            label->style()->unpolish(label);
-            label->style()->polish(label);
-            label->update();
-            changed = true;
-          }
-        }
-        lua_pop(vm, 1);
-        field("fill");
-        bool hasFill =
-            lua_isnumber(vm, -1) && std::isfinite(lua_tonumber(vm, -1));
-        double fill = hasFill ? qBound(0., lua_tonumber(vm, -1), 1.) : 0.;
-        lua_pop(vm, 1);
-        field("drainMs");
-        if (hasFill || lua_isnumber(vm, -1)) {
-          auto paint = [this, label](double value) {
-            label->setProperty("fill", value);
-            placeLabel(label);
-          };
-          double current = label->property("fill").toDouble();
-          if (hasFill && fill != current) {
-            paint(fill);
-            changed = true;
-          }
-          int ms = std::clamp<lua_Integer>(lua_tointeger(vm, -1), 0, 3600000);
-          motion.drain(label, hasFill ? fill : current, animate ? ms : 0,
-                       paint);
-        }
-        lua_pop(vm, 1);
-        field("impact");
-        impact = std::clamp<lua_Integer>(0, lua_tointeger(vm, -1), 4);
-        lua_pop(vm, 1);
-        field("text");
+    // Visit only the returned updates. A typo should identify the callback
+    // and the missing label instead of silently leaving stale text on screen.
+    lua_pushnil(vm);
+    while (lua_next(vm, -2)) {
+      const auto key = lua_type(vm, -2) == LUA_TSTRING
+                           ? QString::fromUtf8(lua_tostring(vm, -2))
+                           : QString{};
+      auto *label = labels.value(key);
+      if (!label || !(lua_isstring(vm, -1) || lua_istable(vm, -1))) {
+        error = !label ? "Unknown label '" + key + "'"
+                       : "Expected text, a number or a table for label '" +
+                             key + "'";
+        lua_pop(vm, 2); // value and key
+        break;
       }
-      if (lua_isstring(vm, -1)) {
-        auto text = QString::fromUtf8(lua_tostring(vm, -1));
-        if (label->setValue(text)) {
-          changed = true;
-          int duration = label->property("fadeMs").toInt();
-          if (animate && panel->isVisible())
-            motion.play(label,
-                        impact == 4 ? 540
-                        : impact    ? 240
-                                    : duration,
-                        impact);
-        }
-      }
-      lua_pop(vm, structured ? 2 : 1);
+      const bool wasCollapsed = label->collapsed();
+      changed |= applyLabel(label, animate);
+      resize |= wasCollapsed != label->collapsed();
+      lua_pop(vm, 1);
     }
   }
   lua_pop(vm, 1);
+  if (resize) {
+    reflow();
+    bool resizedArt = false;
+    for (auto *label : labels) {
+      const auto before = label->size();
+      placeLabel(label);
+      resizedArt |= before != label->size() && artwork.contains(label);
+    }
+    if (resizedArt)
+      renderArt();
+  }
+  return changed;
+}
 
+// JSON counters arrive as Lua floats. Keep explicit strings (e.g. "01") intact.
+static QString labelText(lua_State *vm) {
+  if (lua_type(vm, -1) == LUA_TNUMBER) {
+    int whole;
+    const auto value = lua_tointegerx(vm, -1, &whole);
+    if (whole)
+      return QString::number(value);
+  }
+  return QString::fromUtf8(lua_tostring(vm, -1));
+}
+
+// A label accepts plain text or a table of fields. Leave its value on the
+// stack so the caller can pop it the same way in both cases.
+bool Plugin::applyLabel(HudLabel *label, bool animate) {
+  bool changed = false;
+  int impact = 0;
+  const bool structured = lua_istable(vm, -1);
+  if (structured) {
+    auto field = [&](const char *key) {
+      lua_pushstring(vm, key);
+      lua_rawget(vm, -2);
+    };
+    field("visible");
+    if (lua_isboolean(vm, -1) &&
+        label->isHidden() == bool(lua_toboolean(vm, -1))) {
+      label->setVisible(lua_toboolean(vm, -1));
+      changed = true;
+    }
+    lua_pop(vm, 1);
+    field("state");
+    if (lua_isstring(vm, -1)) {
+      auto state = QString::fromUtf8(lua_tostring(vm, -1));
+      if (label->property("state").toString() != state) {
+        label->setProperty("state", state);
+        label->style()->unpolish(label);
+        label->style()->polish(label);
+        label->update();
+        changed = true;
+      }
+    }
+    lua_pop(vm, 1);
+    field("fill");
+    bool hasFill = lua_isnumber(vm, -1) && std::isfinite(lua_tonumber(vm, -1));
+    double fill = hasFill ? qBound(0., lua_tonumber(vm, -1), 1.) : 0.;
+    lua_pop(vm, 1);
+    field("drainMs");
+    if (hasFill || lua_isnumber(vm, -1)) {
+      auto paint = [this, label](double value) {
+        label->setProperty("fill", value);
+        placeLabel(label);
+      };
+      double current = label->property("fill").toDouble();
+      if (hasFill && fill != current) {
+        paint(fill);
+        changed = true;
+      }
+      int ms = std::clamp<lua_Integer>(lua_tointeger(vm, -1), 0, 3600000);
+      motion.drain(label, hasFill ? fill : current, animate ? ms : 0, paint);
+    }
+    lua_pop(vm, 1);
+    field("impact");
+    impact = std::clamp<lua_Integer>(lua_tointeger(vm, -1), 0, 4);
+    lua_pop(vm, 1);
+    field("text");
+  }
+  if (lua_isstring(vm, -1) && label->setValue(labelText(vm))) {
+    changed = true;
+    if (animate && panel->isVisible()) {
+      const int fade = label->property("fadeMs").toInt();
+      const int duration = impact == 4 ? 540 : impact ? 240 : fade;
+      motion.play(label, duration, impact);
+    }
+  }
+  if (structured)
+    lua_pop(vm, 1);
   return changed;
 }
 
@@ -525,10 +898,9 @@ void Plugin::bindApi() {
     const char *event = luaL_checkstring(l, 1);
     luaL_checktype(l, 2, LUA_TFUNCTION);
     bool raw = lua_toboolean(l, lua_upvalueindex(2));
-    if ((raw || (QString::fromUtf8(event) != "SettingsChanged" &&
-                 QString::fromUtf8(event) != "Preview")) &&
-        !(raw ? Api::rawEvents : Events::names())
-             .contains(QString::fromUtf8(event)))
+    if (raw ? !Api::rawEvents.contains(event)
+            : !Events::localEvents.contains(event) &&
+                  !Events::names().contains(event))
       return luaL_error(l, "Unknown event %s", event);
     lua_pushvalue(l, 2);
     auto key = QString::fromUtf8(event);
@@ -605,9 +977,10 @@ void Plugin::bindApi() {
   });
   bind("clearPrefix", [](lua_State *l) {
     auto *p = pluginFor(l);
-    const auto prefix = QString::fromUtf8(luaL_checkstring(l, 1));
-    if (prefix.isEmpty())
+    const char *keyPrefix = luaL_checkstring(l, 1);
+    if (!*keyPrefix)
       return luaL_error(l, "Expected a nonempty storage prefix");
+    const auto prefix = QString::fromUtf8(keyPrefix);
     int removed = 0;
     for (const auto &key : p->storage.keys()) {
       if (key.startsWith(prefix)) {
@@ -637,28 +1010,28 @@ void Plugin::bindApi() {
     return 1;
   });
   bind("player_id", [](lua_State *l) {
-    const auto &id = pluginFor(l)->api.player;
-    if (id.isEmpty())
+    const auto &playerId = pluginFor(l)->api.player;
+    if (playerId.isEmpty())
       lua_pushnil(l);
     else
-      lua_pushstring(l, id.toUtf8());
+      lua_pushstring(l, playerId.toUtf8());
     return 1;
   });
   bind("me", [](lua_State *l) {
-    auto &api = pluginFor(l)->api;
-    if (api.me.isEmpty())
+    const auto &game = pluginFor(l)->api;
+    if (game.me.isEmpty())
       return 0;
-    push(l, Events::player(api, api.me));
+    push(l, Events::player(game, game.me));
     return 1;
   });
   bind("players", [](lua_State *l) {
-    auto &api = pluginFor(l)->api;
-    push(l, Events::players(api));
+    const auto &game = pluginFor(l)->api;
+    push(l, Events::players(game));
     return 1;
   });
   bind("match", [](lua_State *l) {
-    auto &api = pluginFor(l)->api;
-    push(l, Events::match(api));
+    const auto &game = pluginFor(l)->api;
+    push(l, Events::match(game));
     return 1;
   });
   bind("command", [](lua_State *l) {
@@ -691,11 +1064,11 @@ void Plugin::bindApi() {
       }
       lua_pop(l, 1);
     }
-    auto error = p->commands && !p->loading
-                     ? p->api.command(QString::fromUtf8(name), args)
-                     : QString("Commands disabled");
-    lua_pushboolean(l, error.isEmpty());
-    lua_pushstring(l, error.toUtf8());
+    const auto reason = p->commands && !p->loading
+                            ? p->api.command(QString::fromUtf8(name), args)
+                            : QString("Commands disabled");
+    lua_pushboolean(l, reason.isEmpty());
+    lua_pushstring(l, reason.toUtf8());
     return 2;
   });
   lua_setglobal(vm, "rl");

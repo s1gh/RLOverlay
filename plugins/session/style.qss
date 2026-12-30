@@ -3,7 +3,7 @@ QLabel { color: #bacce1; font: 600 11px "Fira Sans"; letter-spacing: 1px; }
 #heading[state="preview"] { color: #ffdc86; letter-spacing: 1px; }
 #best { color: #ffde92; font-size: 11px; letter-spacing: 0px; }
 #wins, #losses, #rate, #streak { font: italic 900 37px "Fira Sans Condensed"; letter-spacing: 0px; }
-#wins { color: #85efd5; }
+#wins { color: {{winColor}}; }
 #losses { color: #ff998c; }
 #rate { color: #f3f8ff; font-size: 29px; }
 #wins[state="wide"], #losses[state="wide"] { font-size: 22px; }
@@ -21,7 +21,14 @@ QLabel { color: #bacce1; font: 600 11px "Fira Sans"; letter-spacing: 1px; }
 #glow[state="flame"] { background: qradialgradient(cx:.5,cy:.4,radius:.5,fx:.5,fy:.4,stop:0 #ff7627,stop:1 rgba(255,42,8,0)); }
 #glow[state="crown"] { background: qradialgradient(cx:.5,cy:.4,radius:.5,fx:.5,fy:.4,stop:0 #fff78a,stop:.55 rgba(255,169,36,160),stop:1 rgba(255,120,0,0)); }
 QLabel[state="W"], QLabel[state="L"], QLabel[state="empty"] { font: italic 900 14px "Fira Sans Condensed"; color: #101927; border-radius: 3px; }
-QLabel[state="W"] { background: #80e7cd; }
+QLabel[state="W"] { background: {{winColor}}; }
 QLabel[state="L"] { background: #ff9588; }
 QLabel[state="empty"] { background: #2a3a50; }
 #streak[state="wide"] { color: #f3f8ff; font-size: 16px; }
+#line { background: #39516a; }
+#strip { background: rgba(10,17,32,165); }
+#panel[portrait="true"] #heading { font-size: 16px; }
+#panel[portrait="true"] #best { font-size: 12px; }
+#panel[portrait="true"] #streak { font-size: 36px; }
+#panel[portrait="true"] #streak[state="wide"] { font-size: 19px; }
+#panel[portrait="true"] #caption { font-size: 17px; }

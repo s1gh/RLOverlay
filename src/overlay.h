@@ -1,0 +1,94 @@
+#pragma once
+#include "console.h"
+#include "events.h"
+#include "feed.h"
+#include "focus.h"
+#include "layout.h"
+#include "metrics.h"
+#include "platform.h"
+#include "plugins.h"
+#include "preview.h"
+#include "settings.h"
+#include <QCommandLineParser>
+#include <QPointer>
+#include <map>
+
+// One session owns the HUD, its inputs and the application callbacks.
+class Overlay {
+public:
+  Overlay(const QCommandLineParser &options, Profile &player, QScreen *screen,
+          const QString &layoutPath, bool liveGame);
+  int run();
+  void action(int id);
+  static void listMonitors();
+  static QScreen *initialScreen(const QCommandLineParser &options);
+
+private:
+  const QCommandLineParser &cli;
+  Profile &profile;
+  QString mode;
+  const bool live, listener, dev, noMotion;
+  const QString file, configDir;
+  QPointer<QScreen> target;
+  QString layoutName;
+  LayoutStore store;
+  std::unique_ptr<QWidget> panelSurface;
+  Console console;
+  ShortcutSettings shortcuts;
+  Motion animator;
+  QString rendering;
+  bool motion = false;
+  HudState unfocused;
+  Plugins manager;
+  Events events;
+  Feed feed;
+  SnapshotRate rate;
+  Metrics metrics;
+  qint64 packets = 0, invalid = 0;
+  QString watched;
+  QStringList visibilityHistory;
+  bool gameReady = false;
+  bool trackPlayers = false, trackRoster = false, visible = true;
+  QPointer<Plugin> demoTracker;
+  std::optional<Preview> preview;
+  QString previewId;
+  bool reloadPending = false;
+  Editor *editor = nullptr;
+  std::map<QScreen *, std::unique_ptr<Editor>> drafts;
+  Focus::Gate focus;
+  ShortcutSwitch enableShortcuts;
+  std::unique_ptr<QObject> shortcutOwner;
+  QObject focusOwner;
+  friend class Settings;
+  std::unique_ptr<Settings> settings;
+  QString applyProfile(const QString &name);
+  QString applyShortcut(const QString &args);
+  void identityChanged(const QString &previous);
+  bool clearHistory();
+
+  void configureMotion(const QString &name);
+  void updateSubscriptions();
+  void updatePluginCommands();
+  void installShortcuts();
+  void suspendEditor();
+  void edit();
+  bool enabled(const Plugin &plugin) const;
+  QWidget *openPanel();
+  void showHud();
+  void arrange(bool display = true);
+  QList<Event> observe(const QString &event, const QJsonObject &data);
+  void send(const QString &event, const QJsonObject &data);
+  QString stats() const;
+  bool saveMetrics();
+  int capture();
+
+  void watchMonitors();
+  void watchScreen(QScreen *screen);
+  void selectScreen(QScreen *screen);
+  static QJsonObject screenInfo(const QScreen *screen);
+
+  QMap<QString, QString> arguments(const QStringList &words);
+  QString gameInfo() const;
+  QString confirmation(const QString &cmd);
+  void execute(const QString &cmd);
+};

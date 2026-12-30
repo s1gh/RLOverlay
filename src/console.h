@@ -1,4 +1,5 @@
 #pragma once
+#include "platform.h"
 #include <QElapsedTimer>
 #include <QLabel>
 #include <QLineEdit>
@@ -7,13 +8,12 @@
 #include <QPropertyAnimation>
 #include <QPushButton>
 #include <QSettings>
-#include <QTimer>
 #include <functional>
 
 class Console final : public QWidget {
 public:
   enum Level { Info, Warning, Error, Event, Command, Guide };
-  explicit Console(const QString &file);
+  explicit Console(const QString &file, QWidget *surface = nullptr);
   std::function<void(QString)> execute;
   std::function<QString(const QString &)> confirmation;
   bool resetPreferences();
@@ -30,7 +30,6 @@ public:
                          bool dev = false);
 
 protected:
-  void changeEvent(QEvent *) override;
   bool eventFilter(QObject *, QEvent *) override;
 
 private:
@@ -47,9 +46,7 @@ private:
   QListWidget *profileMenu, *suggestions;
   int profileRow = 0;
   QPropertyAnimation slide;
-  QTimer focusRequest;
-  void openPrompt();
-  void finishFocusRequest();
+  PanelInput panelInput{*this};
   QSettings prefs;
   QSize output;
   int widthPct, heightPct, pixels;

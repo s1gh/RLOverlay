@@ -1,4 +1,26 @@
-QLabel { color: #f2f6ff; font: 600 15px "Fira Sans"; }
-#title, #header { color: #c5d7ef; font-size: 12px; letter-spacing: 1px; }
-#count1, #count2, #count3 { color: #94ecda; font: italic 900 18px "Fira Sans Condensed"; }
-#note1, #note2, #note3 { color: #c0d0e6; font-size: 11px; }
+QLabel { color: #f1f4ff; font: 600 15px "Fira Sans"; }
+#title { color: #fff6ff; font: italic 900 18px "Fira Sans Condensed"; letter-spacing: 1px; }
+#header { color: #d4c8f4; font-size: 11px; letter-spacing: 1px; }
+#versus { color: #b9abc9; font-size: 10px; }
+#blue, #orange { font: italic 900 18px "Fira Sans Condensed"; }
+#blue { color: #71ccff; }
+#orange { color: #ffb175; }
+QLabel[state="blue"] { background: #50baff; }
+QLabel[state="orange"] { background: #ff9550; }
+QLabel[objectName^="platform"] { color: #d5d7f1; font-size: 11px; }
+QLabel[state="noted"] { qproperty-alignment: AlignTop; }
+QLabel[state="plain"] { qproperty-alignment: AlignVCenter; }
+QLabel[objectName^="note"] { color: #bec5e0; font-size: 11px; }
+#empty { color: #c8c7df; font-size: 14px; }
+QLabel[objectName^="count"] { qproperty-alignment: AlignCenter; color: #d3b8ff; font: italic 900 22px "Fira Sans Condensed"; }
+QLabel[state="new"], QLabel[state="tag"], QLabel[state="self"] { color: #d8daf3; font-size: 15px; }
+QLabel[state="tag"] { color: #a9abcb; }
+QLabel[state="self"] { color: #7cf3dd; }
+QLabel[state="gold"], QLabel[state="goldWide"] { color: #412210; }
+QLabel[state="wide"], QLabel[state="goldWide"] { font-size: 17px; }
+#panel[portrait="true"] QLabel[objectName^="name"] { font-size: 18px; }
+#panel[portrait="true"] QLabel[objectName^="note"] { font-size: 12px; }
+#panel[compact="true"] QLabel[objectName^="name"] { font-size: 18px; }
+#panel[compact="true"] QLabel[objectName^="note"] { font-size: 12px; }
+#panel[portrait="true"] QLabel[objectName^="count"] { qproperty-alignment: AlignLeft; }
+#panel[portrait="true"] QLabel[state="gold"], #panel[portrait="true"] QLabel[state="goldWide"] { color: #ffda84; }

@@ -14,7 +14,7 @@
 namespace WaylandKeys {
 int actionId(const QString &name) {
   static const auto keys = defaultBindings();
-  for (int i = 0; i < 3; ++i)
+  for (int i = 0; i < int(keys.size()); ++i)
     if (name == keys[i].name)
       return i + 1;
   return 0;
@@ -150,7 +150,8 @@ struct Hypr : QObject {
   Bindings keys;
   wl_display *display = nullptr;
   hyprland_global_shortcuts_manager_v1 *manager = nullptr;
-  std::array<hyprland_global_shortcut_v1 *, 3> handles{};
+  std::array<hyprland_global_shortcut_v1 *, std::tuple_size_v<Bindings>>
+      handles{};
   std::function<void(int)> action;
   bool installed = false;
   ~Hypr() override {
@@ -192,13 +193,16 @@ struct Hypr : QObject {
         [](void *ctx, hyprland_global_shortcut_v1 *trigger, uint32_t, uint32_t,
            uint32_t) {
           auto *self = static_cast<Hypr *>(ctx);
-          for (int i = 0; i < 3; ++i)
-            if (self->handles[i] == trigger)
+          for (int i = 0; i < int(self->handles.size()); ++i) {
+            if (self->handles[i] == trigger) {
               self->action(i + 1);
+              return;
+            }
+          }
         },
         [](void *, hyprland_global_shortcut_v1 *, uint32_t, uint32_t,
            uint32_t) {}};
-    for (int i = 0; i < 3; ++i) {
+    for (int i = 0; i < int(keys.size()); ++i) {
       auto &key = keys[i];
       if (key.key.isEmpty())
         continue;
@@ -277,78 +281,86 @@ struct Portal : QObject {
       return;
     }
     status("Waiting for Wayland shortcut portal");
-    xdp_portal_create_global_shortcuts_session(
-        portal, cancel,
-        [](GObject *source, GAsyncResult *result, gpointer data) {
-          std::unique_ptr<QPointer<Portal>> guard(
-              static_cast<QPointer<Portal> *>(data));
-          auto *self = guard->data();
-          GError *error = nullptr;
-          auto *session = xdp_portal_create_global_shortcuts_session_finish(
-              XDP_PORTAL(source), result, &error);
-          if (!self) {
-            if (session) {
-              xdp_global_shortcuts_session_close(session);
-              g_object_unref(session);
-            }
-            g_clear_error(&error);
-            return;
-          }
-          if (!session) {
-            failure(error);
-            return;
-          }
-          self->session = session;
-          g_signal_connect(
-              session, "activated",
-              G_CALLBACK(+[](XdpGlobalShortcutsSession *, const char *id,
-                             guint64, GVariant *, gpointer context) {
-                auto *self = static_cast<Portal *>(context);
-                int action = actionId(id);
-                if (action && !self->keys[action - 1].key.isEmpty())
-                  self->action(action);
-              }),
-              self);
-          g_signal_connect(
-              session, "shortcuts-changed",
-              G_CALLBACK(+[](XdpGlobalShortcutsSession *, GPtrArray *list,
-                             gpointer) { report(list); }),
-              self);
-          auto *requests = g_ptr_array_new_with_free_func([](gpointer p) {
-            xdp_global_shortcut_free(static_cast<XdpGlobalShortcut *>(p));
-          });
-          for (const auto &key : self->keys)
-            if (!key.key.isEmpty())
-              g_ptr_array_add(requests,
-                              xdp_global_shortcut_new(key.name.toUtf8(),
-                                                      key.description.toUtf8(),
-                                                      key.trigger().toUtf8()));
-          xdp_global_shortcuts_session_bind_shortcuts(
-              session, requests, nullptr, self->cancel,
-              [](GObject *source, GAsyncResult *res, gpointer data) {
-                std::unique_ptr<QPointer<Portal>> guard(
-                    static_cast<QPointer<Portal> *>(data));
-                GError *error = nullptr;
-                auto *assigned =
-                    xdp_global_shortcuts_session_bind_shortcuts_finish(
-                        XDP_GLOBAL_SHORTCUTS_SESSION(source), res, &error);
-                if (!guard->data()) {
-                  if (assigned)
-                    g_ptr_array_unref(assigned);
-                  g_clear_error(&error);
-                  return;
-                }
-                if (!assigned) {
-                  failure(error);
-                  return;
-                }
-                report(assigned);
-                g_ptr_array_unref(assigned);
-              },
-              new QPointer<Portal>(self));
-          g_ptr_array_unref(requests);
-        },
-        new QPointer<Portal>(this));
+    xdp_portal_create_global_shortcuts_session(portal, cancel, sessionReady,
+                                               new QPointer<Portal>(this));
+  }
+
+  // Rebinding can destroy the owner before the portal replies. Always finish
+  // the GLib request, but only publish results for a live owner.
+  static QPointer<Portal> takeOwner(gpointer data) {
+    std::unique_ptr<QPointer<Portal>> owner(
+        static_cast<QPointer<Portal> *>(data));
+    return *owner;
+  }
+
+  static void sessionReady(GObject *source, GAsyncResult *result,
+                           gpointer data) {
+    auto owner = takeOwner(data);
+    GError *error = nullptr;
+    auto *created = xdp_portal_create_global_shortcuts_session_finish(
+        XDP_PORTAL(source), result, &error);
+    if (!owner) {
+      if (created) {
+        xdp_global_shortcuts_session_close(created);
+        g_object_unref(created);
+      }
+      g_clear_error(&error);
+      return;
+    }
+    if (!created) {
+      failure(error);
+      return;
+    }
+    owner->session = created;
+    owner->bindShortcuts();
+  }
+
+  void bindShortcuts() {
+    g_signal_connect(session, "activated",
+                     G_CALLBACK(+[](XdpGlobalShortcutsSession *, const char *id,
+                                    guint64, GVariant *, gpointer context) {
+                       auto *self = static_cast<Portal *>(context);
+                       int index = actionId(id);
+                       if (index && !self->keys[index - 1].key.isEmpty())
+                         self->action(index);
+                     }),
+                     this);
+    g_signal_connect(
+        session, "shortcuts-changed",
+        G_CALLBACK(+[](XdpGlobalShortcutsSession *, GPtrArray *list, gpointer) {
+          report(list);
+        }),
+        this);
+
+    auto *requests = g_ptr_array_new_with_free_func([](gpointer p) {
+      xdp_global_shortcut_free(static_cast<XdpGlobalShortcut *>(p));
+    });
+    for (const auto &key : keys)
+      if (!key.key.isEmpty())
+        g_ptr_array_add(requests,
+                        xdp_global_shortcut_new(key.name.toUtf8(),
+                                                key.description.toUtf8(),
+                                                key.trigger().toUtf8()));
+    xdp_global_shortcuts_session_bind_shortcuts(session, requests, nullptr,
+                                                cancel, shortcutsReady,
+                                                new QPointer<Portal>(this));
+    g_ptr_array_unref(requests);
+  }
+
+  static void shortcutsReady(GObject *source, GAsyncResult *result,
+                             gpointer data) {
+    auto owner = takeOwner(data);
+    GError *error = nullptr;
+    auto *assigned = xdp_global_shortcuts_session_bind_shortcuts_finish(
+        XDP_GLOBAL_SHORTCUTS_SESSION(source), result, &error);
+    if (!owner)
+      g_clear_error(&error);
+    else if (!assigned)
+      failure(error);
+    else
+      report(assigned);
+    if (assigned)
+      g_ptr_array_unref(assigned);
   }
 };
 

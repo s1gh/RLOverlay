@@ -1,0 +1,13 @@
+QLabel { color: #b5c7db; font: 600 11px "Fira Sans"; letter-spacing: 1px; }
+#heading { color: #d0ff65; font-size: 12px; letter-spacing: 2px; }
+#speed, #peak, #goal { color: #f5fbff; font: italic 900 53px "Fira Sans Condensed"; letter-spacing: 0px; }
+#speed[state="fast"], #peak { color: #daff74; }
+#unit { color: #d7e2ef; font: italic 900 15px "Fira Sans Condensed"; letter-spacing: 0px; }
+#peak, #goal { font-size: 26px; }
+#goal { color: #88efff; }
+#meter { background: qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 #74edf4,stop:.66 #b6fc67,stop:1 #eaff8c); }
+#track, #rule { background: #354756; }
+#panel[wide="true"] #speed { font-size: 36px; }
+#panel[wide="true"] #unit { font-size: 13px; }
+#panel[wide="true"] #peakTitle, #panel[wide="true"] #goalTitle { font-size: 13px; }
+#panel[wide="true"] #rule { background: transparent; border-left: 1px solid #405166; border-right: 1px solid #405166; }

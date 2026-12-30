@@ -72,7 +72,7 @@ class Desktop : public QObject {
       clear();
   }
   static Desktop *self(void *data) { return static_cast<Desktop *>(data); }
-  static void added(void *data, Manager *, Handle *h) {
+  static void added(void *data, Manager *, Handle *handle) {
     static const zwlr_foreign_toplevel_handle_v1_listener listener = {
         [](void *, Handle *, const char *) {},
         [](void *d, Handle *h, const char *id) {
@@ -102,8 +102,8 @@ class Desktop : public QObject {
           desktop->apps.remove(h);
           zwlr_foreign_toplevel_handle_v1_destroy(h);
         }};
-    self(data)->apps.insert(h, App{});
-    zwlr_foreign_toplevel_handle_v1_add_listener(h, &listener, data);
+    self(data)->apps.insert(handle, App{});
+    zwlr_foreign_toplevel_handle_v1_add_listener(handle, &listener, data);
   }
   void release() {
     for (auto *h : apps.keys())
@@ -160,8 +160,8 @@ class Desktop : public QObject {
   }
 #endif
 public:
-  Desktop(QObject &owner, Gate &gate, wl_display *display)
-      : QObject(&owner), gate(gate) {
+  Desktop(QObject &owner, Gate &focus, wl_display *display)
+      : QObject(&owner), gate(focus) {
     empty.setSingleShot(true);
     connect(&empty, &QTimer::timeout, this, [this] {
       if (!QGuiApplication::focusWindow())

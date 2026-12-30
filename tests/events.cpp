@@ -1,11 +1,6 @@
 #include "events.h"
+#include "check.h"
 #include <QCoreApplication>
-
-#define CHECK(x)                                                               \
-  do {                                                                         \
-    if (!(x))                                                                  \
-      qFatal("Failed at line %d: %s", __LINE__, #x);                           \
-  } while (false)
 
 int main(int argc, char **argv) {
   QCoreApplication app(argc, argv);
@@ -49,6 +44,27 @@ int main(int argc, char **argv) {
     return send("UpdateState",
                 {{"Game", game}, {"Players", QJsonArray{me, other}}});
   };
+  CHECK(Events::match(api)["mode"] == "unknown");
+  guid.clear();
+  game = {{"PlaylistId", 9}, {"TimeSeconds", 0}};
+  tick(0, 0);
+  CHECK(api.mode == "freeplay" && Events::match(api)["playlistId"] == 9);
+  game["PlaylistId"] = 21;
+  game["bReplay"] = true;
+  CHECK(tick(0, 0).contains("MatchChanged"));
+  CHECK(api.mode == "training");
+  send("MatchDestroyed");
+  CHECK(api.mode == "menu");
+  game = {{"PlaylistId", 6}, {"TimeSeconds", 2}, {"bReplay", true}};
+  guid = "playback";
+  tick(1, 0);
+  CHECK(api.mode == "replay" && !api.historyReplay);
+  send("GoalReplayStart");
+  tick(1, 0);
+  CHECK(api.mode == "match" && api.phase == "replay");
+  send("MatchDestroyed");
+  game = {};
+  guid = "a";
   CHECK(send("Connected") == "Connected");
   CHECK(send("HistoryReset") == "HistoryReset");
   CHECK(send("IdentityChanged") == "IdentityChanged");
@@ -61,22 +77,25 @@ int main(int argc, char **argv) {
   CHECK(phase == "live");
   CHECK(send("MatchPaused") == "MatchPaused" && phase == "paused");
   CHECK(send("MatchUnpaused") == "MatchResumed" && phase == "live");
-  CHECK(tick(0, 0) == "StateUpdated,OpponentEncountered");
+  CHECK(tick(0, 0) == "StateUpdated,MatchChanged,TeamShotsChanged,"
+                      "OpponentsChanged,RosterChanged,OpponentEncountered");
   CHECK(tick(0, 0) == "StateUpdated");
   CHECK(!Events::player(api, {{"Name", "Twin"}}).contains("id"));
   CHECK(
       Events::player(api, {{"Name", "Twin"}, {"TeamNum", 0}})["isMe"].toBool());
   CHECK(Events::player(api, other)["isOpponent"].toBool());
+  CHECK(Events::player(api, other)["platform"] == "Epic");
   CHECK(Events::player(api, other)["previousMatches"].toInt(-1) == 0);
   me["Shots"] = 1;
   me["Boost"] = 20;
   game["Ball"] = QJsonObject{{"TeamNum", 0}};
-  CHECK(tick(0, 0) == "StateUpdated");
+  CHECK(tick(0, 0) == "StateUpdated,TeamShotsChanged");
   me["Shots"] = 2;
   me["Boost"] = 0;
   game["Ball"] = QJsonObject{{"TeamNum", 1}};
-  CHECK(tick(0, 0) == "StateUpdated,PossessionChanged,PlayerStatsChanged,"
-                      "BoostConsumed,BoostDepleted");
+  CHECK(tick(0, 0) ==
+        "StateUpdated,TeamShotsChanged,PossessionChanged,PlayerStatsChanged,"
+        "BoostConsumed,BoostDepleted");
   me["Boost"] = 100;
   CHECK(tick(0, 0) == "StateUpdated,BoostFull");
   me["bDemolished"] = true;
@@ -119,22 +138,46 @@ int main(int argc, char **argv) {
   CHECK(send("StatfeedEvent", demo) == "PlayerDemolished");
   CHECK(send("StatfeedEvent", demo) == "PlayerDemolished");
   CHECK(send("BallHit", {{"Players", QJsonArray{other}}}) == "BallHit");
-  CHECK(tick(1, 0) == "StateUpdated,TeamScoreChanged,LeadChanged");
+  CHECK(tick(1, 0) == "StateUpdated,MatchChanged,TeamScoreChanged,LeadChanged");
   game["bReplay"] = true;
-  CHECK(tick(0, 0) == "StateUpdated");
+  CHECK(tick(0, 0) == "StateUpdated,MatchChanged");
   CHECK(send("GoalScored").isEmpty());
   CHECK(send("StatfeedEvent", {{"EventName", "AerialGoal"}}).isEmpty());
   CHECK(send("MatchEnded", {{"WinnerTeamNum", 0}}).isEmpty());
   game["bReplay"] = false;
-  CHECK(tick(1, 0) == "StateUpdated");
-  CHECK(tick(1, 1) == "StateUpdated,TeamScoreChanged,ScoreEqualized");
+  CHECK(tick(1, 0) ==
+        "StateUpdated,MatchChanged,OpponentsChanged,RosterChanged");
+  CHECK(tick(1, 1) ==
+        "StateUpdated,MatchChanged,TeamScoreChanged,ScoreEqualized");
   game["bOvertime"] = true;
-  CHECK(tick(1, 1) == "StateUpdated,OvertimeStarted");
+  CHECK(tick(1, 1) == "StateUpdated,MatchChanged,OvertimeStarted");
+  CHECK(!events.startEvents().isEmpty());
   CHECK(send("Disconnected") == "Disconnected" && phase == "none");
-  CHECK(tick(1, 1) == "StateUpdated");
+  CHECK(events.startEvents().isEmpty());
+  CHECK(api.mode == "unknown");
+  CHECK(tick(1, 1) == "StateUpdated,MatchChanged,TeamShotsChanged,"
+                      "OpponentsChanged,RosterChanged");
   CHECK(send("MatchEnded", {{"WinnerTeamNum", 0}}) == "MatchEnded");
   CHECK(result["won"].toBool() && phase == "ended");
+  game["bReplay"] = true;
+  game["bHasWinner"] = true;
+  tick(1, 1);
+  CHECK(api.mode == "match" && phase == "ended" && api.onTeam);
+  game["bHasWinner"] = false;
   CHECK(send("PodiumStart") == "PodiumStarted" && phase == "podium");
+  CHECK(send("GoalReplayStart").isEmpty());
+  game["bReplay"] = true;
+  const auto liveShots = me.value("Shots");
+  me["Shots"] = 9;
+  CHECK(!tick(0, 0).contains("TeamShotsChanged"));
+  CHECK(phase == "podium" && api.mode == "match");
+  CHECK(!Events::match(api)["isReplay"].toBool());
+  CHECK(api.state["Game"].toObject()["bReplay"].toBool());
+  CHECK(send("GoalReplayEnd").isEmpty());
+  game["bReplay"] = false;
+  me["Shots"] = liveShots;
+  CHECK(!tick(1, 1).contains("RosterChanged"));
+  CHECK(phase == "podium");
   CHECK(send("StatfeedEvent", {{"EventName", "MVP"}}) == "MVP");
   CHECK(send("MatchEnded").isEmpty());
   CHECK(send("MatchDestroyed") == "MatchDestroyed");
@@ -165,7 +208,10 @@ int main(int argc, char **argv) {
   CHECK(send("MatchDestroyed") == "MatchDestroyed");
   game = {};
   CHECK(send("ReplayCreated") == "ReplayCreated" && phase == "replay");
-  CHECK(tick(0, 0) == "StateUpdated" && api.opponents.isEmpty());
+  CHECK(events.startEvents() == QStringList{"ReplayCreated"});
+  CHECK(api.mode == "replay" && api.historyReplay);
+  CHECK(tick(0, 0) == "StateUpdated,MatchChanged,TeamShotsChanged" &&
+        api.opponents.isEmpty());
   CHECK(send("GoalScored").isEmpty());
   CHECK(send("MatchDestroyed") == "MatchDestroyed");
   tick(2, 1);
@@ -187,4 +233,75 @@ int main(int argc, char **argv) {
   CHECK(send("GoalScored") == "GoalScored,FirstGoal");
   CHECK(send("MatchDestroyed") == "MatchAbandoned,MatchDestroyed");
   CHECK(seen.size() == Events::names().size());
+
+  // An account never seen on the field may simply be the wrong account.
+  // Spectator fields count even when their values are false.
+  guid = "spectator";
+  game = {{"PlaylistId", 6}};
+  QJsonObject watching{{"Game", game}, {"Players", QJsonArray{other}}};
+  send("UpdateState", watching);
+  CHECK(!api.spectating);
+  other["bHasCar"] = false;
+  watching["Players"] = QJsonArray{other};
+  CHECK(send("UpdateState", watching).contains("MatchChanged"));
+  CHECK(Events::match(api)["isSpectating"].toBool());
+  QJsonObject choosing{{"Game", game}, {"Players", QJsonArray{}}};
+  send("UpdateState", choosing);
+  CHECK(api.spectating);
+  send("GoalReplayStart");
+  game["bReplay"] = true;
+  tick(1, 0);
+  CHECK(api.spectating);
+  send("GoalReplayEnd");
+  game["bReplay"] = false;
+  tick(1, 0);
+  CHECK(!api.spectating);
+  send("UpdateState", choosing);
+  CHECK(!api.spectating);
+  other.remove("bHasCar");
+  choosing["Players"] = QJsonArray{other};
+  send("UpdateState", choosing);
+  CHECK(api.spectating);
+  send("MatchEnded", {{"WinnerTeamNum", 0}});
+  CHECK(!result.contains("won"));
+  send("MatchDestroyed");
+  CHECK(!api.spectating);
+
+  // A restart can land on either side of a post-match highlight loop.
+  api.finishedId = guid;
+  api.finishedSpectating = true;
+  send("ClockUpdatedSeconds");
+  game["bReplay"] = true;
+  tick(2, 0);
+  CHECK(phase == "ended" && api.spectating && !api.onTeam);
+  game["bReplay"] = false;
+  tick(2, 0);
+  CHECK(phase == "ended" && api.spectating && !api.onTeam);
+  send("ReplayCreated");
+  tick(2, 0);
+  CHECK(api.historyReplay && !api.spectating && api.mode == "replay");
+  send("MatchDestroyed");
+
+  // A fractional clock must not wake widgets on every packet.
+  guid = "clock";
+  game = {{"TimeSeconds", 51.9}};
+  tick(0, 0);
+  game["TimeSeconds"] = 51.1;
+  CHECK(tick(0, 0) == "StateUpdated");
+  game["TimeSeconds"] = 48.9;
+  CHECK(tick(0, 0) == "StateUpdated,MatchChanged");
+  // The snapshot catches a missed leave, even if a bot replaces the player.
+  QJsonObject bot{{"TeamNum", 1}, {"Shots", 3}, {"bBot", true}};
+  QJsonObject update{{"Game", game}, {"Players", QJsonArray{me, bot}}};
+  CHECK(send("UpdateState", update) ==
+        "StateUpdated,TeamShotsChanged,OpponentsChanged,RosterChanged");
+  CHECK(send("UpdateState", update) == "StateUpdated");
+  Events loaded;
+  auto initial = loaded.updates(api);
+  CHECK(initial.size() == 5 && initial[0].data["seconds"] == 48.9);
+  CHECK(initial[1].data["seconds"] == 48);
+  CHECK(initial[2].data["blue"] == 2 && initial[2].data["orange"] == 3);
+  CHECK(initial[2].data["matchId"] == guid);
+  CHECK(tick(0, 0) ==
+        "StateUpdated,TeamShotsChanged,OpponentsChanged,RosterChanged");
 }

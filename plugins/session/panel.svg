@@ -6,10 +6,4 @@
  <path fill="#86ecdb" d="M0 12 12 0h74l-4 3H13L3 14v30H0ZM287 120l4-3h17l16-16v5l-14 14Z"/>
  <path fill="#6dbbb7" d="M89 0h10l-4 3H85zm14 0h5l-4 3h-5Z"/>
  <path fill="#91ede1" opacity=".06" d="M228 2h20l-53 81h-20Zm27 0h6l-53 81h-6ZM321 24v25l-23 34h-16Z"/>
- <path stroke="#39516a" d="M14 28h174M63 38l-5 21m64-21-5 21M207 7l-15 74"/>
- <path fill="#8df2df" d="M14 10h2v14h-2zm3 0h13l-3 4 3 4H17Z"/>
- <path fill="#183642" d="M17 10h4v4h-4zm4 4h4v4h-4zm4-4h4l-2 4h-2Z"/>
- <path fill="none" stroke="#ffda84" stroke-width="1.5" d="M116 11h11v3q0 6-5.5 6t-5.5-6Zm0 1h-3q0 5 4 5m10-5h3q0 5-4 5m-4.5 3v3m-4 0h8"/>
- <path fill="#0a1120" opacity=".65" d="M2 85h320v18l-14 15H2Z"/>
- <path fill="#bfdbfc" d="M313 95l5 4-5 4Z"/>
 </svg>

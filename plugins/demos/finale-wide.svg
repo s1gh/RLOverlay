@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 540 60">
+ <defs>
+  <radialGradient id="blast" cx=".52" cy=".48" r=".65">
+   <stop stop-color="#fffddf"/><stop offset=".48" stop-color="#ffdb44"/><stop offset="1" stop-color="#ff4b0b"/>
+  </radialGradient>
+ </defs>
+ <path fill="url(#blast)" d="M282 0H390L375 60H277L289 39L279 44L288 23L279 26L286 12L276 15Z"/>
+ <path fill="#ff4216" d="M284 0L310 19L302 6L318 15L312 0ZM354 0L346 18L370 0ZM388 8L358 25L384 18ZM283 52L311 38L300 51L316 46L307 60H279ZM375 60L351 40L378 49Z"/>
+ <path fill="#fffcd7" d="M284 19L305 26L290 25L302 30L285 28ZM360 36L379 29L376 36ZM335 1L332 12L326 3ZM327 57L337 45L335 59Z"/>
+ <path fill="#24101e" d="M388 2H538V50L512 59H373L382 38L375 41L387 17L380 19Z"/>
+ <path fill="#ff5424" d="M386 6H523L506 9H394L384 24ZM382 51H502L487 55H379Z"/>
+ <path fill="#fff7a2" d="M0 7L20 0H540V50L512 60H0V57H511L538 48V3H21L2 9V29H0Z"/>
+</svg>

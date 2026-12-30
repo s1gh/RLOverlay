@@ -1,4 +1,5 @@
 #include "console.h"
+#include "animationprofiles.h"
 #include "platform.h"
 #include <QBoxLayout>
 #include <QFontDatabase>
@@ -16,6 +17,8 @@
 const QList<Console::CommandSpec> Console::builtins = {
     {"help", "[command]", "Show commands or details for one command"},
     {"status", "", "Show connection, shortcuts and widget diagnostics"},
+    {"game.info", "", "Inspect the latest game snapshot and start events"},
+    {"settings", "", "Open overlay settings"},
     {"profile", "[competitive|balanced|quality]",
      "Show or change widget animations"},
     {"console.motion", "true|false",
@@ -38,7 +41,7 @@ const QList<Console::CommandSpec> Console::builtins = {
     {"plugin.data", "id", "Show saved key count, size and storage file"},
     {"plugin.data.reset", "id", "Clear one plugin's data for all accounts"},
     {"plugin.reset", "id", "Restore default settings for one plugin"},
-    {"player.list", "", "List accounts in the current match"},
+    {"player.list", "", "List detected player accounts"},
     {"player.select", "N", "Select a row from player.list"},
     {"player.status", "", "Show the selected player"},
     {"player.opponents", "", "Show previous meetings with opponents"},
@@ -121,7 +124,10 @@ public:
 };
 } // namespace
 
-Console::Console(const QString &file) : prefs(file, QSettings::IniFormat) {
+Console::Console(const QString &file, QWidget *surface)
+    : QWidget(surface), prefs(file, QSettings::IniFormat) {
+  // Opening Settings first must not show the console with its parent.
+  hide();
   widthPct = qBound(30, prefs.value("width", 65).toInt(), 100);
   heightPct = qBound(20, prefs.value("height", 45).toInt(), 95);
   pixels = qBound(11, prefs.value("font_size", 16).toInt(), 28);
@@ -188,12 +194,12 @@ Console::Console(const QString &file) : prefs(file, QSettings::IniFormat) {
   profileMenu->setFixedSize(208, 112);
   profileMenu->setCursor(Qt::PointingHandCursor);
   profileMenu->installEventFilter(this);
-  for (QString title : {"Competitive", "Balanced", "Quality"}) {
-    auto detail = title == "Competitive" ? "Off"
-                  : title == "Balanced"  ? "30 FPS"
-                                         : "60 FPS";
-    auto *item = new QListWidgetItem(title + "     " + detail, profileMenu);
-    item->setData(Qt::UserRole, title.toLower());
+  for (const auto &name : animationProfiles) {
+    const int fps = profileFps(name);
+    const auto detail = fps ? QString::number(fps) + " FPS" : QString("Off");
+    auto *item =
+        new QListWidgetItem(profileTitle(name) + "     " + detail, profileMenu);
+    item->setData(Qt::UserRole, name);
   }
   auto choose = [this](QListWidgetItem *item) {
     if (!profileMenu->isVisible())
@@ -206,6 +212,10 @@ Console::Console(const QString &file) : prefs(file, QSettings::IniFormat) {
   connect(profileMenu, &QListWidget::itemClicked, this, choose);
   connect(profileMenu, &QListWidget::itemActivated, this, choose);
   setProfile("balanced");
+  button("Settings", "Open overlay settings", [this] {
+    if (execute)
+      execute("settings");
+  })->setObjectName("openSettings");
   button("Find", "Search log (Ctrl+F)", openSearch);
   expand = button("", "Toggle full width (F11)", [this] {
     configure("console.fullwidth", full ? "false" : "true");
@@ -259,7 +269,6 @@ Console::Console(const QString &file) : prefs(file, QSettings::IniFormat) {
   line->addWidget(label("❯", "mark"));
   input = new Prompt;
   input->setObjectName("command");
-  connect(&focusRequest, &QTimer::timeout, this, &Console::finishFocusRequest);
   input->setPlaceholderText("Enter a command");
   input->setMaxLength(1024);
   line->addWidget(input, 1);
@@ -384,12 +393,12 @@ void Console::fit(QSize screen) {
   setFixedSize(w, h);
   panel->setGeometry(rect());
   expand->setText(full ? "Center" : "Full width");
-  panel->findChild<QLabel *>("subtitle")->setVisible(w >= 850);
-  plugins->setVisible(w >= 755);
-  state->setVisible(w >= 665);
-  positionWindow(*this, {(screen.width() - w) / 2, 0}, true);
+  panel->findChild<QLabel *>("subtitle")->setVisible(w >= 945);
+  plugins->setVisible(w >= 855);
+  state->setVisible(w >= 755);
+  panelInput.place(screen, {(screen.width() - w) / 2, 0});
   if (shown && !isVisible())
-    openPrompt();
+    panelInput.open(input);
 }
 void Console::setConnection(QString text, bool warning) {
   state->setText("●  " + text);
@@ -398,12 +407,13 @@ void Console::setConnection(QString text, bool warning) {
 void Console::setPluginCommands(const QMap<QString, QString> &entries,
                                 bool dev) {
   argumentPrefix.clear();
+  findChild<QPushButton *>("openSettings")->setVisible(!dev);
   commands = builtins;
   if (dev) {
     commands.removeIf([](const CommandSpec &c) {
-      return c.name == "plugin.enable" || c.name == "plugin.disable" ||
-             c.name == "plugin.reload" || c.name == "plugin.data.reset" ||
-             c.name == "factory.reset";
+      return c.name == "settings" || c.name == "plugin.enable" ||
+             c.name == "plugin.disable" || c.name == "plugin.reload" ||
+             c.name == "plugin.data.reset" || c.name == "factory.reset";
     });
     commands.append(
         {"plugin.preview", "id|stop", "Preview one widget and reload on save"});
@@ -418,8 +428,7 @@ void Console::setProfile(QString name, bool locked) {
   for (int row = 0; row < profileMenu->count(); ++row)
     if (profileMenu->item(row)->data(Qt::UserRole) == name)
       profileRow = row;
-  name[0] = name[0].toUpper();
-  profileButton->setText(name + (locked ? "" : "  ▾"));
+  profileButton->setText(profileTitle(name) + (locked ? "" : "  ▾"));
   profileButton->setEnabled(!locked);
   profileButton->setToolTip(locked ? "Widget animations disabled at launch"
                                    : "Widget animation profile");
@@ -432,34 +441,9 @@ void Console::toggle(bool motion) {
   motionAllowed = motion;
   slideTo(!isVisible() || closing);
 }
-void Console::openPrompt() {
-  // Select the recipient before the compositor delivers the first key.
-  input->setFocus(Qt::ShortcutFocusReason);
-  if (!isActiveWindow() && setLayerKeyboardExclusive(*this, true))
-    focusRequest.start(250);
-  show();
-  raise();
-  activateWindow();
-  input->setFocus(Qt::ShortcutFocusReason);
-}
-
-void Console::changeEvent(QEvent *event) {
-  QWidget::changeEvent(event);
-  if (event->type() == QEvent::ActivationChange && isActiveWindow())
-    finishFocusRequest();
-}
-
-void Console::finishFocusRequest() {
-  if (!focusRequest.isActive())
-    return;
-  focusRequest.stop();
-  setLayerKeyboardExclusive(*this, false);
-}
-
 void Console::dismiss() {
   pendingCommand.clear();
   profileMenu->hide();
-  finishFocusRequest();
   resizing = false;
   slide.stop();
   closing = false;
@@ -472,12 +456,10 @@ void Console::slideTo(bool open) {
     pendingCommand.clear();
   slide.stop();
   closing = !open;
-  if (!open)
-    finishFocusRequest();
   if (open) {
     if (!isVisible())
       panel->move(0, -height());
-    openPrompt();
+    panelInput.open(input);
     for (const auto &entry : std::as_const(pending))
       append(entry);
     pending.clear();
@@ -699,8 +681,8 @@ void Console::suggest() {
     if (!value.startsWith(partial,
                           start ? Qt::CaseInsensitive : Qt::CaseSensitive))
       return;
-    const QString full = prefix + value;
-    options.append(full);
+    const QString candidate = prefix + value;
+    options.append(candidate);
     if (text.isEmpty())
       return;
     delegate->column = qMax(delegate->column, metrics.horizontalAdvance(value));
@@ -708,8 +690,8 @@ void Console::suggest() {
         qMax(detailWidth, detailMetrics.horizontalAdvance(description));
     auto *item = new QListWidgetItem(description, suggestions);
     item->setData(Qt::AccessibleTextRole, value + "  " + description);
-    item->setData(Qt::UserRole, full);
-    item->setToolTip(full + "\n" + description);
+    item->setData(Qt::UserRole, candidate);
+    item->setToolTip(candidate + "\n" + description);
   };
   if (!start) {
     argumentPrefix.clear();

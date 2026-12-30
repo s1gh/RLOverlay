@@ -1,0 +1,2 @@
+{"Event":"UpdateState","Data":{"Players":[{"Name":"Bot","PrimaryId":"Steam|456|0","bBot":true}]}}
+{"Event":"UpdateState","Data":{"Players":[{"Name":"Alex","PrimaryId":"Steam|123|0"},{"Name":"Bot","PrimaryId":"Steam|456|0","bBot":true}]}}

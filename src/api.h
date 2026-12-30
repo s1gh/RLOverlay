@@ -10,8 +10,11 @@ struct Event {
 
 struct Api {
   QJsonObject state, me, opponents, display;
-  QString player, phase = "none";
+  QString player, phase = "none", mode = "unknown";
   bool historyReplay = false;
+  bool spectating = false, onTeam = false;
+  QString finishedId;
+  bool finishedSpectating = false;
   std::function<bool(const QByteArray &)> transmit;
   QString command(const QString &name, const QJsonObject &data) const;
   static const QStringList rawEvents;
@@ -23,13 +26,20 @@ public:
   explicit Profile(QString path);
   Api api;
   void observe(const QString &event, const QJsonObject &data);
+  void rememberFinish();
   bool resetHistory();
   bool resetAll();
   QString console(const QString &cmd);
+  QString playerStatus(bool changesOnly = false);
+  bool inReplay() const;
+  QList<QPair<QString, QString>> accounts() const;
+  QString selectAccount(const QString &id);
   QMap<QString, QString> playerChoices() const;
   static bool valid(const QString &id);
 
 private:
+  enum class Detection { Waiting, Detected, Missing };
+  Detection reported = Detection::Waiting;
   QSqlDatabase db;
   QStringList choices;
   QString guid;

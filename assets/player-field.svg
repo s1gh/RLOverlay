@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="360" height="230" viewBox="0 0 360 230">
+  <defs>
+    <linearGradient id="turf">
+      <stop stop-color="#173c60"/><stop offset=".48" stop-color="#16293f"/>
+      <stop offset="1" stop-color="#423137"/>
+    </linearGradient>
+    <linearGradient id="rim">
+      <stop stop-color="#5cbaff"/><stop offset=".5" stop-color="#6591b4"/>
+      <stop offset="1" stop-color="#ffa869"/>
+    </linearGradient>
+    <radialGradient id="pulse">
+      <stop stop-color="#52ffcf" stop-opacity=".46"/><stop offset="1" stop-color="#52ffcf" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <g transform="translate(180 119) rotate(-9) skewX(-9) scale(1 .81)">
+    <rect x="-153" y="-99" width="306" height="214" rx="48" fill="#0a1323" stroke="#253950"/>
+    <rect x="-150" y="-103" width="300" height="206" rx="45" fill="url(#turf)" stroke="url(#rim)" stroke-width="2"/>
+    <g fill="none" stroke="#9db9d7" stroke-opacity=".4" stroke-width="1.3">
+      <rect x="-140" y="-93" width="280" height="186" rx="36"/>
+      <path d="M0 -103V103 M-140 -47H-106Q-93 -47 -93 -34V34Q-93 47 -106 47H-140 M140 -47H106Q93 -47 93 -34V34Q93 47 106 47H140"/>
+      <circle r="34"/><circle r="42" stroke-dasharray="3 6"/>
+      <path d="M-103 -93V93M-69 -93V93M-35 -93V93M35 -93V93M69 -93V93M103 -93V93" stroke-opacity=".12"/>
+    </g>
+    <path d="M-142 -28H-159V28H-142" fill="#1b517d" stroke="#67c5ff" stroke-width="3"/>
+    <path d="M142 -28H159V28H142" fill="#744533" stroke="#ffae72" stroke-width="3"/>
+    <g fill="#5fbfff" stroke="#a3dbff" stroke-width="1.5">
+      <circle cx="-113" cy="9" r="5"/><circle cx="-53" cy="-55" r="5"/>
+    </g>
+    <g fill="#ff914f" stroke="#ffd6a8" stroke-width="1.5">
+      <circle cx="112" cy="-8" r="5"/><circle cx="55" cy="-51" r="5"/><circle cx="68" cy="51" r="5"/>
+    </g>
+    <g transform="translate(-62 43)">
+      <circle r="50" fill="url(#pulse)"/>
+      <circle r="24" fill="none" stroke="#83fadd" stroke-opacity=".44" stroke-width="1.5"/>
+      <circle r="13" fill="#7ceacf" stroke="#d8fff5" stroke-width="2"/>
+      <path d="M-4 -3L6 -6L3 5L1 0Z" fill="#0a4047"/>
+    </g>
+    <path d="M-46 19Q-32 0 -14 0" stroke="#8cf9dc" stroke-width="2" stroke-dasharray="4 5" fill="none"/>
+    <circle r="8" fill="#edf6ff" stroke="#101b2d" stroke-width="2"/>
+    <path d="M-4 -1L0 -4L4 -1L2 4H-2Z" fill="#476184"/>
+    <path d="M-112 -106H-72M-68 -106H-61M-110 106H-55" stroke="#64caff" stroke-width="3"/>
+    <path d="M112 -106H55M110 106H85M81 106H74" stroke="#ffad6c" stroke-width="3"/>
+  </g>
+  <path d="M102 123L110 131L118 123" fill="none" stroke="#94ffe2" stroke-width="3"/>
+</svg>

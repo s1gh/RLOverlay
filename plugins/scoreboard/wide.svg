@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="310" height="50" viewBox="0 0 310 50">
+ <defs>
+  <linearGradient id="blue" x2="1" y2=".4"><stop stop-color="#138dfa"/><stop offset="1" stop-color="#1542a8"/></linearGradient>
+  <linearGradient id="orange" x1="1" x2="0" y2=".4"><stop stop-color="#ff8e23"/><stop offset="1" stop-color="#c43b18"/></linearGradient>
+  <linearGradient id="core" x2="0" y2="1"><stop stop-color="#232e48"/><stop offset="1" stop-color="#0b101d"/></linearGradient>
+ </defs>
+ <path fill="url(#core)" stroke="#495777" d="M1 8 9 1H301L309 8V42L301 49H9L1 42Z"/>
+ <path fill="url(#blue)" d="M0 8 8 0H109L95 50H8L0 42Z"/>
+ <path fill="url(#orange)" d="M310 8 302 0H201L215 50H302L310 42Z"/>
+ <path fill="#fff" opacity=".13" d="M0 8 8 0H25L0 33ZM0 39 30 0H35L0 45ZM310 8 302 0H285L310 33ZM310 39 280 0H275L310 45Z"/>
+ <path fill="#8ae1ff" d="M0 8 8 0H109L108 2H9L0 11ZM111 0H113L99 50H97Z"/>
+ <path fill="#ffd682" d="M310 8 302 0H201L202 2H301L310 11ZM199 0H197L211 50H213Z"/>
+ <path fill="#101a35" opacity=".3" d="M0 42 8 50H95L97 44H9L0 37ZM310 42 302 50H215L213 44H301L310 37Z"/>
+</svg>

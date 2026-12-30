@@ -1,4 +1,5 @@
 #pragma once
+#include "animationprofiles.h"
 #include <QElapsedTimer>
 #include <QGraphicsEffect>
 #include <QLabel>
@@ -79,6 +80,11 @@ class Motion {
   QElapsedTimer clock;
   int fps = 30;
 
+  void startTimer() {
+    if (!timer.isActive())
+      timer.start((1000 + fps - 1) / fps);
+  }
+
 public:
   Motion() {
     clock.start();
@@ -112,7 +118,7 @@ public:
     active.clear();
     drains.clear();
     timer.stop();
-    fps = name == "competitive" ? 0 : name == "quality" ? 60 : 30;
+    fps = profileFps(name);
   }
   void drain(QLabel *label, double fill, int duration,
              std::function<void(double)> paint) {
@@ -120,8 +126,7 @@ public:
     if (!fps || duration <= 0 || fill <= 0 || !label->isVisible())
       return;
     drains.append({label, clock.elapsed(), fill, duration, std::move(paint)});
-    if (!timer.isActive())
-      timer.start((1000 + fps - 1) / fps);
+    startTimer();
   }
   void play(QLabel *label, int ms, int impact) {
     if (!fps || !ms)
@@ -136,7 +141,6 @@ public:
     effect->impact = impact;
     effect->step(1);
     active.append({effect, clock.elapsed(), ms});
-    if (!timer.isActive())
-      timer.start((1000 + fps - 1) / fps);
+    startTimer();
   }
 };

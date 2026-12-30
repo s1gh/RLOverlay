@@ -2,7 +2,7 @@
 
 A standalone C++23 HUD for Rocket League's [Stats API](https://www.rocketleague.com/developer/stats-api). The process reads local WebSocket messages and creates small transparent Qt 6 windows. It does not inject code or inspect game memory. Outbound commands require explicit per-plugin opt-in.
 
-![Offscreen rendering of all five widgets with sample data](preview.png)
+![Offscreen rendering of all six widgets with sample data](preview.png)
 
 This build uses Qt Widgets, Qt stylesheets and Lua 5.4. It measures the feasibility of separate native windows. It does not implement RmlUi, browser CSS, custom keyframes, DirectComposition or a production sandbox.
 
@@ -23,13 +23,13 @@ On Windows run build/rloverlay.exe. For native Wayland use `QT_QPA_PLATFORM=wayl
 
 ### Game focus
 
-By default, the HUD stays hidden until Rocket League has focus, including in demo mode. Developer mode runs standalone. The console and editor can take keyboard focus while you use them. Switching away on the game monitor hides the HUD and dismisses interactive windows. Returning restores your HUD visibility preference. Press Ctrl+Shift+E to resume an interrupted layout draft. Reloading plugins, changing display geometry or exiting clears the suspended draft. Stats and plugin state keep updating in the background.
+By default, the HUD stays hidden until Rocket League has focus, including in demo mode. Developer mode runs standalone. The console, settings and editor can take keyboard focus while you use them. Switching away on the game monitor hides the HUD and Settings, closes the console and suspends the editor. Returning automatically resumes an interrupted edit with your unsaved changes intact. Otherwise, it restores your HUD visibility preference. Reloading plugins, changing display geometry or exiting clears the suspended draft. Stats and plugin state keep updating in the background.
 
-On Hyprland with multiple monitors, moving the pointer or keyboard focus to a different monitor keeps the widgets visible while Rocket League is still the last focused window on the game monitor’s visible workspace. The console and editor release focus, and overlay shortcut actions stay inactive until you return. Other desktops continue to use foreground window focus.
+On Hyprland with multiple monitors, the HUD, Settings and layout editor stay visible when you move to another monitor, provided Rocket League is still the last focused window on its visible workspace. Settings releases the keyboard, the console closes and the editor keeps showing your unsaved changes. Overlay shortcuts stay inactive until you return. Other desktops continue to use foreground window focus.
 
 On Lua-based Hyprland, RLOverlay installs a session-only layer rule with `no_anim = true` for the exact `rloverlay` namespace. The HUD appears and disappears without compositor fades. The overlay controls widget effects and the console slide independently. The rule is reused between launches, including benchmark runs, and does not edit your configuration files.
 
-The launch flags `--console` and `--edit` wait for the first game focus. Shortcut actions are ignored outside the game. On Wayland the desktop may still reserve those key combinations. When the console opens on Wayland, it briefly requests exclusive keyboard focus, then switches back to on-demand input on activation, dismissal or a 250 ms timeout. The layout editor uses on-demand focus throughout. For standalone development use `./build/rloverlay --mode demo --preview --console`. This explicitly keeps the overlay available outside the game.
+The launch flags `--console`, `--settings` and `--edit` wait for the first game focus. Shortcut actions are ignored outside the game. On Wayland the desktop may still reserve those key combinations. On Wayland, the console and Settings share a transparent input surface on the game display. Moving outside the panel or opening Settings from the console keeps the cursor available. Clicks in the transparent area stay in the overlay. Close the panel to resume game input. The surface requests keyboard focus briefly on opening and returns to on-demand input on pointer entry and activation, focus loss or after 250 ms. Standalone previews and developer mode use panel-sized windows so the surrounding desktop remains accessible. The layout editor uses on-demand focus throughout. For standalone development use `./build/rloverlay --mode demo --preview --console`. This explicitly keeps the overlay available outside the game.
 
 | Desktop | Focus source | HUD when the game loses focus |
 | --- | --- | --- |
@@ -39,7 +39,7 @@ The launch flags `--console` and `--edit` wait for the first game focus. Shortcu
 | KDE Plasma Wayland | KWayland Plasma window management, when available | Clear the contents of the click-through surface |
 | Other layer-shell Wayland desktops | [wlr foreign toplevel management](https://wayland.app/protocols/wlr-foreign-toplevel-management-unstable-v1), when available | Clear the contents of the click-through surface |
 
-Without focus information the UI stays hidden. On desktops that clear the HUD, already visible widget windows stay mapped with transparent contents to avoid compositor animations when switching away and back. Interactive windows always close or suspend and release input. The desktop may still animate their removal.
+Without focus information the UI stays hidden. On desktops that clear the HUD, already visible widget windows stay mapped with transparent contents to avoid compositor animations when switching away and back. Interactive windows release input when the game loses focus. If Settings was open, it returns to the same page when the game regains focus. Pending confirmations are canceled. The console stays closed and layout edits can be resumed with F4. The desktop may still animate their removal.
 
 To verify focus behavior, open the console during training, then switch to a second monitor and an empty workspace. Check that typing goes to the other application, switching workspaces on the game monitor hides the widgets, and returning to the game leaves the console closed.
 
@@ -57,11 +57,11 @@ Use `./build/rloverlay --list-monitors` to list outputs and `./build/rloverlay -
 
 | Action | Default shortcut | Linux signal fallback |
 | --- | --- | --- |
-| Toggle console | Ctrl+Shift+K | `pkill -USR1 -x rloverlay` |
-| Toggle HUD | Ctrl+Shift+O | `pkill -USR2 -x rloverlay` |
-| Customize or save | Ctrl+Shift+E | `pkill -RTMIN -x rloverlay` |
+| Toggle console | F2 | `pkill -USR1 -x rloverlay` |
+| Toggle HUD | F3 | `pkill -USR2 -x rloverlay` |
+| Customize or save | F4 | `pkill -RTMIN -x rloverlay` |
 
-Run `bind` in the console to list the configured shortcuts. Changes take effect immediately and persist in `shortcuts.json` beside `layouts.json`. For example, use any of these commands individually.
+The defaults use function keys because Rocket League uses Shift and Ctrl for replay controls. Existing saved bindings take precedence. Run `bind` in the console to list the configured shortcuts. Changes take effect immediately and persist in `shortcuts.json` beside `layouts.json`. For example, use any of these commands individually.
 
 ```text
 bind console F2
@@ -80,9 +80,25 @@ Other Wayland sessions request the shortcuts through the desktop GlobalShortcuts
 
 The console requests focus while open. Escape closes it. Up and Down recall commands. Try `status`, `plugin.list`, `plugin.reload`, `overlay.toggle`, `clear`, `help` and `quit`. Start with `--console` if a shortcut is unavailable. For a first test use training and check focus before playing online.
 
+### Settings
+
+Open the console with F2 and click **Settings** or enter `settings`. Press Ctrl+Tab or Ctrl+Shift+Tab to switch pages. Escape closes an open picker, cancels a confirmation or closes the panel. Switching away from the game also cancels pending confirmations. To try it without Rocket League, run the following command.
+
+```sh
+./build/rloverlay --mode demo --preview --settings
+```
+
+- **Plugins** shows the selected widget with sample data, even when disabled. Click **Replay animation** with Balanced or Quality selected. Enable Session Tracker to try the recent results slider, summary dropdown and wins color picker. Restoring defaults keeps your results.
+- **HUD layout** lets you create and switch layouts, customize the HUD and set the animation profile. Widget positions are saved per monitor and layout. The selection lasts for this run. Use `--layout NAME` to start with a saved layout.
+- **Shortcuts** accepts the same keys as `bind`. Click **Record** and press a combination, or type it directly. Escape cancels recording and Delete enters `off`. Press Enter or click **Apply** to save. A key reserved by the desktop may need to be typed manually.
+- **Player** shows the Stats API connection and updates the roster automatically. The first time you open Settings in live mode without a selected account, this page opens first. See [Select your player](#select-your-player).
+- **Saved data** separates the selected player’s records from plugin storage across all accounts. Enabled plugins can offer individual resets, such as clearing your best demolition combo.
+
+Demo mode uses test plugin preferences and storage and a temporary player profile. **Layouts, animation profiles and shortcuts are shared with live play.** Use `--layout-file` in a separate directory to isolate those files too. Developer mode has its own single-widget console workflow.
+
 ### Developer console
 
-Open with Ctrl+Shift+K or launch `./build/rloverlay --mode demo --console`. The panel is centered at the top of the selected display. Its default width is 65% (620–1800 logical pixels, limited to the display) and its default height is 45%. Drag the bottom grip to resize. Full width bypasses the centered width cap. The console slides down in 180 ms and closes in 130 ms, even with Competitive selected. Losing game focus hides it immediately. Run `console.motion false` to turn off just the slide. Static mode and `--no-motion` disable all motion.
+Open with F2 or launch `./build/rloverlay --mode demo --console`. The panel is centered at the top of the selected display. Its default width is 65% (620–1800 logical pixels, limited to the display) and its default height is 45%. Drag the bottom grip to resize. Full width bypasses the centered width cap. The console slides down in 180 ms and closes in 130 ms, even with Competitive selected. Losing game focus hides it immediately. Run `console.motion false` to turn off just the slide. Static mode and `--no-motion` disable all motion.
 
 Select **Competitive**, **Balanced** or **Quality** in the console header to change widget motion immediately. You can also type `profile` to check the active profile or `profile quality`, `profile balanced` or `profile competitive` to change it. The selection persists across restarts and applies to all monitors and layouts.
 
@@ -104,6 +120,12 @@ console.motion true
 ```
 
 Width accepts 30–100 and exits full-width mode. Height accepts 20–95 with a minimum to keep controls accessible. Opacity accepts 0.4–1 and applies to the background. Text size accepts 11–28 pixels. The console uses JetBrains Mono when installed and falls back to a system monospace font.
+
+### Compare game modes
+
+Run `game.info` in the overlay console for a one-time summary of the latest `UpdateState`. It shows the playlist, arena, roster and bot counts, team scores, clock and replay flags. It reports whether `MatchGuid` is present and omits its value, player names and account IDs. Missing fields stay distinct from zero, false and empty values.
+
+**Overlay phase** is RLOverlay’s interpretation. **Start events** lists each observed start signal once, even after several kickoffs. Start RLOverlay before entering Free Play, training or a match to catch those events. “None observed” can also mean the overlay connected late. The command leaves any active `events.watch` subscription unchanged.
 
 ### Inspect and reset local data
 
@@ -132,9 +154,9 @@ For a reset, read the warning and type `confirm` as the next command within 30 s
 
 Run `./build/rloverlay --mode demo --preview --edit` to arrange widgets without launching the game. Demo and live mode share layout preferences. You can also run `overlay.edit` from the console or use the shortcut above.
 
-The selected widget’s toolbar appears only in the editor. Both individual resets preserve visibility and can be undone with Ctrl+Z.
+In the editor, the controls attach to the selected widget’s edge. They tuck to the side in tight stacks and disappear while you drag or resize. Both individual resets preserve visibility and can be undone with Ctrl+Z.
 
-During editing the overlay takes focus and shows live previews. Drag a widget to move it or drag a corner to scale it proportionally from 50% to 300%, subject to screen bounds. **Shift-drag a corner** to change width and height independently. Normal corner drags preserve the new proportions. Release the mouse to see text reflow at the new size. The mint guides snap to screen and widget edges and centers. Hold Alt while dragging to bypass snapping.
+During editing the overlay takes focus and shows live previews. Drag a widget to move it or drag a corner to scale it proportionally from 50% to 300%, subject to screen bounds. All bundled widgets support free resizing. To change their shape, drag a side to change one dimension or **Shift-drag a corner** to adjust both independently. A regular corner drag keeps the current proportions unless one dimension is at its minimum and the other at its maximum. The mint guides snap to screen and widget edges and centers. Hold Alt while dragging to bypass snapping.
 
 | Control | Action |
 | --- | --- |
@@ -154,7 +176,58 @@ Changes are saved atomically in Qt AppConfigLocation/layouts.json (typically ~/.
 
 **Rendering profiles** apply to fades and impacts. Competitive disables both, Balanced (default) targets up to 30 FPS, and Quality targets up to 60 FPS. The shared timer sleeps between effects. The profile selected with Done is global. `--profile competitive|balanced|quality` sets the initial profile for a run and `--no-motion` takes priority. Static test mode always disables motion. Use `--animation-profile quality` with the benchmark runner to measure the higher rate. Updates due to new data are independent of the fade rate.
 
-Plugin authors can call `rl.display()` to get a fresh table containing name, logical width and height, desktop origin (x, y), scale, physicalWidth, physicalHeight and hz. Set an optional `name` in plugin.json for the editor. Label bounds and SVGs scale independently on each axis. QSS pixel values, including font sizes, use the smaller scale to keep text proportional. Extreme aspect ratios can stretch artwork.
+Plugin authors can call `rl.display()` to get a fresh table containing name, logical width and height, desktop origin (x, y), scale, physicalWidth, physicalHeight and hz. Set an optional `name` in plugin.json for the editor. Set `resizeMode` in `plugin.json` to control how the widget fits its frame.
+
+| Mode | Behavior |
+| --- | --- |
+| `proportional` (default) | Keeps the original aspect ratio. Older stretched layouts use the saved width to restore the correct height. |
+| `responsive` | Rows and columns reflow as you drag. Fonts and fixed dimensions scale uniformly. |
+| `stretch` | Scales label bounds and artwork independently on both axes. Use this for elements like simple bars. |
+
+For a simple widget, omit `resizeMode`. To allow free resizing, set `"resizeMode": "responsive"`. No Lua resize handler is needed. Use `size` for square icons. Let tracks and backplates fill their groups by leaving their dimensions unset.
+
+### Arrange labels without coordinates
+
+Start with the [starter plugin](examples/starter/plugin.json). A row is the default. The title gets two shares of the available width. Each counter gets one. In portrait the same three labels share the height instead.
+
+```json
+{
+  "api": 1, "width": 240, "height": 56,
+  "resizeMode": "responsive",
+  "layout": {
+    "children": [
+      {"id": "blue", "center": true},
+      {"id": "title", "text": "SHOTS", "grow": 2, "center": true},
+      {"id": "orange", "center": true}
+    ]
+  },
+  "portrait": {
+    "below": 1, "width": 120, "height": 144,
+    "layout": {"direction": "column"}
+  }
+}
+```
+
+- Groups accept `direction` (`row`, `column`, or `stack`), uniform `padding`, and a `gap` between siblings. Nest groups inside `children`. A stack overlays its children in declaration order.
+- Give a child a fixed `w`, `h`, or square `size`. Unspecified sizes share the remaining space along a row or column. Use `grow` for a relative weight, such as 2 for twice a sibling’s share. Fixed children stay centered when none grow. Use `{"spacer":true,"grow":4}` to reserve space without creating a label.
+- Across a row or column, children fill the available space by default. Use `align` (`start`, `center`, or `end`) to position children with a fixed cross-axis size. A label’s `center` controls text inside its box.
+- A string child like `"rail"` is shorthand for `{"id":"rail"}`. Lua updates the same IDs in every layout. Hidden labels keep their space. Set `"collapseWhenEmpty":true` on a text label to release its space while the text is empty. Demolition Derby uses this for the victim name. Changing one nonempty value to another or updating a meter does not trigger layout work.
+
+The portrait layout inherits the base group and changes its direction when the widget becomes taller than it is wide. If the order changes, supply a replacement `children` array using the same leaf IDs. Define text, SVGs and styling once in the base layout. See [Shot Tracker](plugins/shots/plugin.json) for nested rows and a shared progress bar.
+
+**Reusing groups and repeating rows**
+
+- Give a group a name with `"group":"reading"`. In a later layout, `{"use":"reading","h":70}` reuses its children and sets the group height. [Velocity](plugins/velocity/plugin.json) moves the speed and unit together this way.
+- Put `"repeat":8` on a child to create eight copies. [Déjà Vu](plugins/rivals/plugin.json) repeats one player row, so Lua can update `name1` through `name8`. Use 1–32 copies. Keep named groups outside repeated rows and avoid nested repeats.
+- Add `"columns":2` to a column group to arrange its children in pairs, left to right. The child count must fill complete rows. Déjà Vu uses `{"use":"players","columns":2,"gap":2,"h":146}` in its wide layout to display the same eight slots in four rows.
+
+**Choosing a layout**
+
+Breakpoints use the frame’s width divided by its height. Velocity uses portrait below 0.96, compact from 0.96 up to 2.3, the base layout from 2.3 through 6.5 and a single row above 6.5. [Session Tracker](plugins/session/plugin.json) adds a wide layout above 5.5. Each variant’s width and height describe its design in logical pixels. Fonts and fixed dimensions scale with the smaller axis.
+
+Use `#panel[compact="true"]`, `#panel[portrait="true"]` or `#panel[wide="true"]` in QSS for layout-specific styles. [Scoreboard](plugins/scoreboard/plugin.json) swaps its artwork using `compactSvg` and `portraitSvg`. A wide layout can use `wideSvg`.
+
+For precise artwork placement, combine a layout with absolute `labels` as in [Demolition Derby](plugins/demos/plugin.json). These rectangles use `x`, `y`, `w` and `h` from the top left. Override a rectangle with `"portrait":[x,y,w,h]`, `compact` or `wide`. Use `stretch:true` for full-frame artwork or `anchorX` and `anchorY` from 0 to 1 to keep related labels together as the frame expands.
 
 ### Live data
 
@@ -162,13 +235,48 @@ Before launching Rocket League, edit the active game's TAGame/Config/TAStatsAPI.
 
 ```ini
 [TAGame.MatchStatsExporter_TA]
-PacketSendRate=10
+PacketSendRate=60
 WebPort=49124
 ```
 
-The [official configuration reference](https://www.rocketleague.com/developer/stats-api) caps PacketSendRate at 120. Zero disables the API. The value above is an example. Restart the game and run `./build/rloverlay`. The app connects to loopback, retries after disconnect and accepts JSON in text or binary frames. Pass `--port N` for a different WebPort. The TCP port must be distinct. Steam and Epic installations use the same client code and must expose the port to the host. Neither launcher has been tested here. A waiting HUD means no usable match state has arrived yet. Check stderr and `status` for packet counts.
+The [official configuration reference](https://www.rocketleague.com/developer/stats-api) caps PacketSendRate at 120. Zero disables the API. Start at 60 Hz for a live ball speed display. A scoreboard can use 10 Hz. Hit and goal events arrive independently of the snapshot rate. Restart the game and run `./build/rloverlay`. The app connects to loopback, retries after disconnect and accepts JSON in text or binary frames. Pass `--port N` for a different WebPort. The TCP port must be distinct. Steam and Epic installations use the same client code and must expose the port to the host. Neither launcher has been tested here. A waiting HUD means no usable match state has arrived yet. Open **Settings → Player** or run `status` to see the observed rate of valid `UpdateState` snapshots. The rate takes about a second to appear. After 2.5 seconds without an update the readout shows the age of the last snapshot. A connected socket can be idle between matches.
 
 ### Develop a plugin
+
+The [starter widget](examples/starter) shows both teams’ shot totals. It has three files and runs separately from the bundled plugins. From the repository root, launch the example directory.
+
+```sh
+./build/rloverlay --mode dev --plugins examples
+```
+
+Enter these commands in the overlay console. The sample starts at 7–5. The next packet changes the totals to 9–6. The replay commands hide and restore the widget.
+
+```text
+plugin.preview starter
+events.emit UpdateState {"Game":{"PlaylistId":6},"Players":[{"TeamNum":0,"Shots":9},{"TeamNum":1,"Shots":6}]}
+events.emit GoalReplayStart
+events.emit GoalReplayEnd
+```
+
+Press F4 and drag a side until the frame is taller than it is wide. The totals should stack around the title. The same Lua handler updates either arrangement.
+
+| To change | Edit | Try this |
+| --- | --- | --- |
+| Content and placement | [plugin.json](examples/starter/plugin.json) | Change the static title or the extra space it gets with `grow`. |
+| Appearance | [style.qss](examples/starter/style.qss) | Change the color of `#blue`. |
+| Live values | [main.lua](examples/starter/main.lua) | Subscribe to `TeamShotsChanged` and return only the labels that changed. |
+
+```lua
+rl.on("TeamShotsChanged", function(shots)
+    return {blue = shots.blue, orange = shots.orange}
+end)
+```
+
+Each key matches a label ID. Numbers such as `7.0` display as `7`. Pass a string such as `"07"` to preserve formatting. The host sends the current totals on load, so the starter needs no polling loop or custom preview data.
+
+To start your own plugin, copy `examples/starter` to `plugins/mywidget`, change its name in `plugin.json`, and launch `./build/rloverlay --mode dev`. Enter `plugin.preview mywidget` and edit the three files. A file save reloads the active preview. If a change fails, check the console. JSON syntax errors include the line number. A message such as `wide: Unknown label scroe` points to a variant that uses the wrong ID. A message such as `TeamShotsChanged — Unknown label 'scroe'` points to the Lua callback. Correct the ID in the indicated file and save again.
+
+#### Preview the bundled widgets
 
 From the project root, run `./build/rloverlay --mode dev`. The console opens without Rocket League. Press Tab after `plugin.preview` to see installed plugins. Try these commands one at a time.
 
@@ -188,7 +296,9 @@ The demolition advances Alex’s combo from ×8 to ×9. The replay commands hide
 
 Save a Lua, QSS, SVG or JSON file in the selected plugin directory to reload the widget. Reloading keeps the match snapshot and starts the Lua script with fresh storage. If the script fails to load, the console shows the error and the previous widget stays on screen. Save the correction to retry.
 
-The host sends `StateUpdated` when a snapshot exists, then calls an optional developer-only handler. Use it for widget-specific sample data.
+Settings renders your widget directly. No preview image is required. It creates a temporary instance with your saved settings, empty storage and game commands disabled. After initial sample events, the host sends `Preview` to that instance. Only the selected plugin has a preview. **Replay animation** creates a fresh instance and runs the same events with the selected animation profile. The preview has no game connection or continuous update loop. Closing Settings or switching pages stops its effects. Competitive and `--no-motion` keep previews static.
+
+Use the optional handler below to show a state that needs more than a single match snapshot. Developer mode calls the same handler and keeps the widget running so you can test animations and events.
 
 ```lua
 rl.on("Preview", function(match)
@@ -198,9 +308,9 @@ end)
 
 Developer mode uses an in-memory player profile and temporary settings and layouts. It never connects to the game. The separate `--preview` flag only bypasses focus checks.
 
-### Try all five widgets
+### Try all six widgets
 
-Scoreboard (`scoreboard`) and Shot Tracker (`shots`) start enabled. The shots bar divides the total between blue and orange. To preview the optional widgets with simulated data, run the following from the project directory.
+Scoreboard (`scoreboard`) and Shot Tracker (`shots`) start enabled. Scoreboard appears when the match clock and both scores arrive. It stays visible during pauses and goal replays, then hides at match end. Scoreboard, Shot Tracker, Demolition Derby and Déjà Vu stay hidden in Free Play, Custom Training, menus and saved replays. Scoreboard, Demolition Derby and Déjà Vu stay visible during recognized goal replays. Déjà Vu keeps the last live roster until play resumes. The shots bar divides the total between blue and orange. To preview the optional widgets with simulated data, run the following from the project directory.
 
 ```sh
 ./build/rloverlay --mode demo --preview --console --player-id 'Steam|123|0'
@@ -212,27 +322,49 @@ Enter these commands in the overlay console, then press Escape.
 plugin.enable demos
 plugin.enable rivals
 plugin.enable session
+plugin.enable velocity
 ```
 
-**Demolition Derby** counts your own demolitions. Each one restores a 20-second combo window. The meter follows changes in the reported game clock during live play or when the phase is unknown, including the count up in overtime. Pauses, countdowns and replays suspend it. Balanced and Quality smooth the meter between clock updates. Competitive shows the reported steps. The last tier stays on screen for one playable second after expiry. A hit during the hold starts a new streak.
+**Velocity** shows current ball speed, the highest live speed observed (PEAK) and the fastest goal by either team (GOAL). PEAK includes pinches and bounces, even when the ball speeds up after contact. It runs without a selected player. Use `plugin.set velocity units mph` for miles per hour or `plugin.set velocity units km/h` to switch back. The meter fills at 216 km/h. The live number stays steady between rounded changes, and new records animate in Balanced and Quality. Velocity stays visible whenever the HUD is shown, including in Free Play and replays. During goal replays, the speed follows playback while PEAK and GOAL keep their live records. After the match ends, the speed shows a dash and background highlights leave the final records unchanged. When Rocket League supplies a `MatchGuid`, Velocity restores PEAK and GOAL after a reconnect, plugin reload or overlay restart in the same match. A new match or saved replay starts fresh.
+
+Velocity reads `Game.Ball.Speed` from `UpdateState` for both the live reading and PEAK, and the speed at the goal line from `GoalScored`. The [Stats API reference](https://www.rocketleague.com/developer/stats-api) labels these fields as Unreal units per second. Based on live gameplay, Velocity reads them as km/h and converts only when you select mph. The host passes the packet values through unchanged. A missing reading appears as a dash. To test without a game, launch `./build/rloverlay --mode dev` and run these commands one at a time.
+
+```text
+plugin.preview velocity
+events.emit UpdateState {"MatchGuid":"speed-test","Game":{"Ball":{"Speed":112}}}
+events.emit UpdateState {"MatchGuid":"speed-test","Game":{"Ball":{"Speed":90}}}
+events.emit GoalScored {"GoalSpeed":90}
+```
+
+With km/h selected, the final values should be 90, 112 and 90. Switch to mph and expect 56, 70 and 56.
+
+**Demolition Derby** counts your own demolitions. Each one restores a 20-second combo window. The meter follows changes in the reported game clock during live play or when the phase is unknown, including the count up in overtime. Pauses, countdowns and goal replays freeze the meter at its displayed level. It resumes when the game clock advances. Balanced and Quality smooth the meter between clock updates. Competitive shows the reported steps. The last sliver stays visible until the clock reaches 20 seconds of play. The meter then empties and the tier returns to READY on the same tick.
 
 Every demolition from ×1 to ×20 has a distinct title. Lightning appears at ×14, hazard stripes at ×16 and a gold blast marks ×20 WAR CRIME. Higher counts keep the final design. Competitive keeps all the artwork and skips the shockwave. Long names and notes end in an ellipsis when space runs out. Use `rivals.list` or `demos.stats` for full names of identified current opponents.
 
-In demo mode, enabling or reloading Demolition Derby starts a fresh sequence of 20 hits, three seconds apart. With Alex selected (`Steam|123|0`), ×20 appears after 58 seconds. Run `plugin.reload demos` to try again. The sequence repeats every 100 seconds when the full streak and expiry fit in the match. If you start a sequence with fewer than 79 seconds left, the simulator starts a new match.
+In demo mode, enabling or reloading Demolition Derby starts a fresh sequence of 20 hits, three seconds apart. With Alex selected (`Steam|123|0`), ×20 appears after 58 seconds. Run `plugin.reload demos` to try again. The sequence repeats every 100 seconds when the full streak and expiry fit in the match. If you start a sequence with fewer than 78 seconds left, the simulator starts a new match.
 
-The HUD shows the match count since loading, last victim, best combo and current tier. Use `demos.stats` for lifetime totals and counts against identified rivals in the current lobby. Lifetime records are stored per selected account.
+The HUD shows the match count, last victim, best combo and current tier. When the selected account and `MatchGuid` match the saved records, Demolition Derby restores the count and victim. Only the time left on the game clock for the combo carries over. Neither plugin can recover events missed while RLOverlay was closed. Use `demos.stats` for lifetime totals and counts against identified rivals in the current lobby. Lifetime records are stored per selected account.
 
-**Session Tracker** shows wins, losses, win rate and the current streak. The trophy marks your longest winning streak this session. Read the last eight results from left to right, with the newest on the right. The shield gains wings at three consecutive wins, lightning at five, flames at seven and a crown at ten. Competitive mode keeps the artwork and disables motion.
+**Session Tracker** shows wins, losses, win rate and the current streak. It appears in matches and keeps your session results between games. The trophy marks your longest winning streak this session. Read the last eight results from left to right, with the newest on the right. The shield gains wings at three consecutive wins, lightning at five, flames at seven and a crown at ten. Competitive mode keeps the artwork and disables motion.
 
 Run `session.preview WLWWWWW` to see a five-win streak or `session.preview WWWWWWWWWW` for the crown. The preview accepts up to 64 wins (W) and losses (L) in play order. It leaves your saved results untouched. Use `session.preview off` to return to your record. The next recorded match also ends the preview.
 
-Only completed matches with a known result and match ID count. Each account keeps its session across restarts until you run `session.reset`.
+Only completed matches with a known result and match ID count. By default, each account starts fresh when RLOverlay launches. Results survive match changes, reconnects and plugin reloads. Enable **Keep results after restart** in Settings → Plugins → Session Tracker or run `plugin.set session keepResults true` to continue the current session across launches. Turning it off keeps the current results until you close RLOverlay. Use `session.reset` to start fresh immediately for the selected account.
 
 Demo and live enablement are separate. In live play select your account with `player.list` and `player.select N` if needed, then enable the widgets you want.
 
 ### Déjà Vu
 
-The optional [Déjà Vu widget](plugins/rivals) shows up to three identified opponents. **NEW** means no earlier meetings were recorded for your selected account. Numbers count previous matches, excluding the current one. In a live match, use `player.list` and `player.select N` to select yourself if needed. To try it without the game, run `./build/rloverlay --mode demo --preview --console --player-id 'Steam|123|0'`.
+The optional [Déjà Vu widget](plugins/rivals) groups up to eight players by team. Platform icons from RLToolkit identify Steam, Epic, PlayStation, Xbox and Switch accounts. **YOU** and **ALLY** mark your own slot and teammates. Each bot gets its own row with a robot icon and **BOT** in the platform column. Bots have no past-game count. A dash means the information is unavailable.
+
+For identified opponents, **NEW** means your selected account has no recorded meetings with them. **×3** means three previous matches. The current match counts only once, even if someone leaves and rejoins. Gold highlights the single most frequent opponent when you have met at least twice.
+
+Your row appears first, followed by your teammates and then the opposing team. Turn on **Hide myself** in Settings → Plugins → Déjà Vu or run `plugin.set rivals hideSelf true` to omit your selected account. The header still counts both full teams.
+
+Joins, departures and substitutions appear on the next live roster snapshot. Empty rows disappear. The layout editor shows faint placeholders for unused slots so you can position the full eight-player roster. To opt in, set `"editorPlaceholder":true` on the repeated SVG background. The editor draws placeholders only in empty slots, including the last slot of a partially filled row. Try a full 4v4 in Settings → Plugins → Déjà Vu or run `plugin.preview rivals` in developer mode.
+
+In a live match, use `player.list` and `player.select N` to select yourself if needed. To try notes without the game, run `./build/rloverlay --mode demo --preview --console --player-id 'Steam|123|0'`.
 
 Run these commands in the overlay console, one at a time. Use the number from the opponent list to add a note.
 
@@ -248,7 +380,7 @@ Notes follow the opponent's ID and your selected account. Use `rivals.note 1 -` 
 |---|---|
 | `plugin.list` | Show installed plugins and their status |
 | `plugin.settings rivals` | Show current settings |
-| `plugin.set rivals returningOnly true` | Show only previously encountered opponents on the HUD |
+| `plugin.set rivals returningOnly true` | Show only previously encountered opponents. Hide Déjà Vu when none are present. |
 | `plugin.set rivals showNotes false` | Hide notes on the HUD |
 | `plugin.reset rivals` | Restore default settings and keep notes |
 | `plugin.reload rivals` | Reload only this plugin |
@@ -258,21 +390,25 @@ The editor's visibility toggle keeps a plugin running. Enablement persists acros
 
 ### Write a plugin
 
-Only load **trusted local files**. Each directory under `--plugins PATH` contains three required files and optional artwork. Copy plugins/shots to get started, change its y coordinate and run `plugin.reload`. A failed initial load aborts startup. A failed reload preserves the previous set. Successful reloads reset Lua state and deliver the latest StateUpdated snapshot.
+Open this repository in Neovim or another LuaLS editor. [The project configuration](.luarc.json) selects Lua 5.4 and loads [the editor definitions](sdk/rloverlay.lua). Type `rl.` to explore the API or `rl.on("` for event names. Raw snapshots have field hints for `Game` and `Players`. The six `rl.command` overloads describe their individual arguments. With `rl.on("PlayerDemolished", function(event) ... end)`, completing `event.attacker.` lists player fields. Restart the language server if the project was already open. The overlay supplies `rl` at runtime, so plugins should never import the definitions.
 
-* plugin.json defines API version 1, x/y offsets from the primary screen, width/height in logical pixels, fadeMs (0–1000) and labels with unique ids, text, x/y/w/h and optional center.
+Only load **trusted local files**. Each directory under `--plugins PATH` contains three required files and optional artwork. Use [the starter](examples/starter) as a template. A failed initial load aborts startup. A failed reload preserves the previous set. Successful reloads reset Lua state and deliver current values to subscribed handlers.
+
+* plugin.json defines API version 1, x/y offsets from the selected screen, width/height in logical pixels, fadeMs (0–1000) and a layout. Give each label a unique ID. Use `layout` to arrange children automatically or `labels` for absolute x/y/w/h rectangles.
 * style.qss styles #panel and each #labelId using Qt stylesheet syntax. Each widget has its own stylesheet.
-* main.lua registers subscriptions with rl.on or rl.raw.on (see below). Arrays use one-based indices. Return a table mapping label ids to plain text or numbers, or nil for no change. Disconnected is a local event. Missing and null fields are nil. Only changed strings trigger updates.
+* main.lua registers subscriptions with rl.on or rl.raw.on (see below). Arrays use one-based indices. Return a table mapping label ids to plain text or numbers, or nil for no change. Disconnected is a local event. Missing and null fields are nil. Omit unchanged labels. An unknown label ID or unsupported label value stops that plugin and reports the callback.
 
-Each plugin has a separate Lua state with limited base, math and string functions. A 100,000-instruction hook interrupts runaway Lua loops. Native library calls, memory use and stylesheets are not isolated. Plugins run on the UI thread. Do not install unreviewed plugins. Widgets support proportional resizing and label fades. Use `plugin.reload <id>` after editing a plugin, or `plugin.reload` to reload the whole directory.
+Each plugin has a separate Lua state with limited base, math and string functions. A 100,000-instruction hook interrupts runaway Lua loops. Native library calls, memory use and stylesheets are not isolated. Plugins run on the UI thread. Do not install unreviewed plugins. Widgets support proportional and responsive resizing and label fades. Use `plugin.reload <id>` after editing a plugin, or `plugin.reload` to reload the whole directory.
 
 #### Artwork, meters and impact animation
 
+For a repeating list in an absolute layout, define `rows` with a `count` from 1 to 32, a vertical step in pixels called `height`, and a `labels` array for the first row. Set `rows.y` to the top of the first row to keep related icons and text together around each row’s center during resizing. At load time, the host adds a one-based suffix to each label ID and offsets its y position for each row. For automatic layouts, use `repeat` instead.
+
 Add `"background": "panel.svg"` to the manifest for static SVG artwork behind the labels. The host rasterizes the artwork at widget size. The bundled [Fira Sans and Fira Sans Condensed fonts](fonts/OFL.txt) provide consistent captions and bold italic numerals. See [Demolition Derby](plugins/demos) for a complete example.
 
-Set `"elide": true` on a text label for a single line that ends in an ellipsis when needed. The renderer measures the current font and available width after resizing. For artwork layers, use `"svg": "bolts.svg", "visible": false` on a label and return `{bolts={visible=true}}` to show it. SVGs are rasterized at load and resize.
+Set `"elide": true` on a text label for a single line that ends in an ellipsis when needed. The renderer measures the current font and available width after resizing. Set `"visible": false` to start any text or artwork label hidden. For example, give an artwork label `"id": "bolts", "svg": "bolts.svg", "visible": false` and return `{bolts={visible=true}}` to show it. SVGs are rasterized at load and resize.
 
-A label update can be a string, a number or a table. Omitted fields retain their previous values. Set `state` to select a QSS rule such as `#combo[state="fire"] { color: #ff8852; }`. Use `fill` from 0 to 1 on a label with a background color to make a horizontal meter, or set `"vertical": true` in the label manifest for bottom-up fill. Optional `drainMs` specifies the time for a full meter to drain. Refresh it with each clock tick. The renderer interpolates for up to one second per update and stops if updates stop. Send `{drainMs=0}` without a fill value to freeze the current level. Impact levels 1–3 briefly scale and shake changing text. Level 4 adds a 540 ms shockwave. Competitive mode and `--no-motion` disable these effects.
+A label update can be a string, a number or a table. Omitted fields retain their previous values. Set `state` to select a QSS rule such as `#combo[state="fire"] { color: #ff8852; }`. Use `fill` from 0 to 1 on a label with a background color to make a horizontal meter, or set `"vertical": true` in the label manifest for bottom-up fill. Set `"vertical":"auto"` to fill along the longer side of the track, as in Demolition Derby. Optional `drainMs` specifies the time for a full meter to drain. Refresh it with each clock tick. The renderer interpolates for up to one second per update and stops if updates stop. Send `{drainMs=0}` without a fill value to freeze the current level. Impact levels 1–3 briefly scale and shake changing text. Level 4 adds a 540 ms shockwave. Competitive mode and `--no-motion` disable these effects.
 
 ```lua
 return {
@@ -283,7 +419,28 @@ return {
 
 #### Settings, storage and console commands
 
+For plugins that need a selected account, set `"requiresPlayer": true` in `plugin.json`. Settings offers a shortcut to player selection and the console explains how to complete setup on enable. The flag is advisory. Your plugin still receives events, so handle a missing `rl.player_id()` and subscribe to `IdentityChanged`.
+
 The directory name is the plugin ID. Set a short `description` in `plugin.json` to explain what the widget shows in `plugin.enable` suggestions. The console shows the display name alongside the description and reads the manifest without running the disabled plugin. Add optional top-level fields to `plugin.json` such as `"enabled": false` for opt-in loading and `"settings": {"showNotes": true}` for typed defaults. Settings accept strings, booleans and finite numbers. Read them with `rl.setting(key)`. Only the affected plugin receives `SettingsChanged`, with the complete settings table.
+
+For more control, replace an individual default with an object. The value returned by `rl.setting(key)` stays a scalar. The [Session Tracker manifest](plugins/session/plugin.json) uses the following controls.
+
+```json
+{
+  "settings": {
+    "recentGames": {"default": 8, "label": "Recent results", "min": 1, "max": 8},
+    "summary": {"default": "Win rate", "label": "Summary stat", "choices": ["Win rate", "Games played"]},
+    "winColor": {"default": "#85efd5", "type": "color", "label": "Wins color", "description": "Tint the win counter and recent victories."}
+  }
+}
+```
+
+- Add `label` and `description` to any option, including booleans. A boolean produces an On/Off button.
+- Specify both `min` and `max` for an integer slider. The range includes both ends. Dragging updates the readout and releasing saves the value.
+- Use `choices` for a dropdown of distinct strings. Include the default in the list.
+- A color accepts `#RRGGBB`. Choose a swatch or enter a hex code. Use `{{winColor}}` in `style.qss`, for example `#wins { color: {{winColor}}; }`. Only validated color settings are substituted.
+
+Settings and `plugin.set` share validation. If a saved override no longer fits the manifest, the plugin uses its default.
 
 For a plugin named `memo` with a label named `title` and the setting above, this adds a `memo.write` command.
 
@@ -294,7 +451,7 @@ local function render()
 end
 
 rl.on("SettingsChanged", render)
-rl.on("StateUpdated", render)
+rl.on("Loaded", render)
 rl.registerCommand("write", "Save a note", function(args)
     rl.store.set("note", args)
     return "Saved", render()
@@ -315,9 +472,26 @@ end, function(previous)
 end)
 ```
 
+To make persistence optional, set `"persistStorageWhen": "keepResults"` in the plugin manifest and define `keepResults` as a boolean setting that defaults to false. With the setting off, the host keeps the plugin’s storage in memory across reloads and omits it from disk. Plugin settings are always saved.
+
 Storage supports the same scalar types as settings. A missing key returns `nil`. Use `rl.store.set(key, nil)` to delete it. Use `rl.store.clearPrefix(prefix)` to delete keys starting with a nonempty prefix and return the number removed. For account-specific keys, include the separator after the full player ID. The host batches writes for up to 750 ms and flushes pending changes on reload and normal shutdown. Preferences and storage are scoped to the absolute plugin directory and plugin ID. They are saved as **unencrypted JSON** in `plugins.json` for live play and `plugins-preview.json` for test sources, beside the layout file. Avoid storing secrets.
 
+### Where to start in the host code
+
+[main.cpp](src/main.cpp) validates startup options and starts an [Overlay session](src/overlay.cpp). [commands.cpp](src/commands.cpp) handles console actions, suggestions and confirmations. [settings.cpp](src/settings.cpp) builds the native controls when opened. [monitors.cpp](src/monitors.cpp) handles monitor selection, resizing and hotplug.
+
+To follow a packet from the game to a widget, start with `feed.receive` and `Overlay::send` in [overlay.cpp](src/overlay.cpp).
+
+1. [Feed](src/feed.cpp) supplies live, recorded or simulated packets. [Api](src/api.cpp) decodes each packet once. In the same file, `Profile` tracks the selected account and encounters.
+2. [Events](src/events.cpp) turns a packet into a batch of events. To add an event, update its name, payload, [Lua editor definition](sdk/rloverlay.lua) and [event tests](tests/events.cpp) together.
+3. [Plugins](src/plugins.cpp) manages loading, settings and storage. Each [Plugin](src/plugin.cpp) owns one Lua state. `deliver` calls subscribed handlers and `applyLabel` applies their changes to the widget.
+4. [Layout](src/layout.cpp) handles placement and editing. [Focus](src/focus.h) controls when the HUD appears. Hidden widgets still receive their events.
+
+[Metrics](src/metrics.cpp) records optional timings. When a plugin reloads, its counters and delivery timings start over. Packet and dispatch timings cover the whole measurement period.
+
 ### Repeatable tests
+
+[GitHub Actions](.github/workflows/ci.yml) builds and runs CTest on Linux and Windows. Use `ctest --test-dir build -R "sdk|api|preview" --output-on-failure` for a focused plugin check after building. The SDK test compares Lua function names, event names and raw subscriptions with the host, then loads the starter. The API tests check command declarations. Run the `events` test for event payloads and `plugin` for layout validation.
 
 ```sh
 QT_QPA_PLATFORM=offscreen ./build/rloverlay --preview --mode static --duration 500 --snapshot preview.png
@@ -353,13 +527,13 @@ To reprint a completed benchmark with the current report format, use `python too
 
 The overlay table shows medians of per-trial measurements. Peak dispatch is the slowest measured event across all rounds. Paints per second count repaints across all widgets. The display comparison lists each field that changed, so a change in the reported reasons for blocking direct scanout can be distinguished from a change in the actual scanout target.
 
-For an offline overlay-only check with no desktop or game, run
+The offscreen check uses the default widgets and keeps its settings in the benchmark output directory. You can run it without a desktop or game.
 
 ```sh
 python tools/benchmark.py --offscreen --rounds 1 --seconds 5 --warmup 1
 ```
 
-For a single instrumented run, add `--warmup 2000 --duration 62000 --diagnostics build/stress.json` to the overlay command. `--simulate-hz 120` works with live and listener modes. Times in these three flags are milliseconds. Screen-aware layout and the customize mode are tracked in [ROADMAP.md](ROADMAP.md).
+For a single instrumented run, add `--warmup 2000 --duration 62000 --diagnostics build/stress.json` to the overlay command. `--simulate-hz 120` works with live and listener modes. Times in these three flags are milliseconds. Per-plugin `callbacks` counts Lua event handler calls, including handlers that return nothing. Visibility rules are separate. Compare with `updates` (widget changes) and `paints` (rendering). Screen-aware layout and the customize mode are tracked in [ROADMAP.md](ROADMAP.md).
 
 ## Manual frame-time experiment
 
@@ -385,13 +559,23 @@ The report shows nearest-rank tail percentiles, p99 change and the fraction exce
 
 ## Select your player
 
-Launch `./build/rloverlay --console`, enter a private match with bots and run `player.list`. Check the displayed name and account, then type `player.select 1` if the first row is yours. The number refers to that listing even if roster order changes. Selection requires the ID to still be present. Run `player.status` to check the match, `player.opponents` for previous meetings, or `player.clear` to unselect. You can also select yourself from a normal roster.
+1. Launch `./build/rloverlay --settings` and focus Rocket League. You can also press F2 and open **Settings → Player**. Settings only opens when requested.
+2. Once connected, **Set up your player** shows three steps and the console shortcut. The footer shows the connection and port. If the connection fails, the page shows the [Stats API settings](#live-data) for your configured WebPort. Restart Rocket League after editing its configuration.
+3. Choose **Back to game** and enter **Free Play**. You can also start a private match with bots or join a regular match. When RLOverlay detects a player, a notification appears in the top right for 10 seconds. You can keep driving. If there’s one account, you’ll see its name and platform. With several accounts, you’ll see the player count.
+4. While the notification is visible, press your console shortcut (F2 by default) to go straight to **Player**. If you missed it or closed Settings with Escape, use the same shortcut to open the console and choose **Settings → Player**. Check your name and full account ID, then choose **This is me**. The overlay never selects a player automatically.
+5. Select **Choose plugins** to enable personal stats. Return to **Player** to switch accounts or clear the selection. Clearing keeps your saved records.
+
+The roster updates while the page is open. Selection pauses during goal replays and saved replays. Bot placeholders, players marked as bots and IDs shared by multiple rows are excluded. To try the picker without Rocket League, run `./build/rloverlay --mode demo --preview --settings` and open **Player**.
+
+With a saved account, the console starts with **Player profile loaded** while it waits for game data. **Player detected** shows your display name and platform. **Player not found** means the current roster has identifiable accounts but the overlay couldn’t match yours. These messages and `player.status` omit the full account ID. The account picker and `player.list` still show it so you can distinguish players with the same name.
+
+For console setup, run `player.list` in Free Play or during a match. Check the displayed name and account, then type `player.select 1` if the first row is yours. The number refers to that listing even if roster order changes. Selection requires the ID to still be present. Run `player.status` to see whether your account is detected, `player.opponents` for previous meetings, or `player.clear` to unselect. You can also select yourself from a normal roster.
 
 Live mode stores the full Platform|Uid|Splitscreen ID and encounter keys in profile.sqlite in Qt's AppDataLocation (normally ~/.local/share/rloverlay on Linux). Clearing selection retains encounter history. History is scoped to the selected account and counts unique MatchGuids with each opposing account, excluding the current match. It counts observed participation, including private matches, even if the match was never finished. Replay ticks, teammates, missing IDs and known bot placeholders such as Unknown|0|0 are excluded. No saved RLToolkit data is imported. Demo and replay use a separate in-memory database. Try `./build/rloverlay --mode demo --player-id 'Steam|123|0' --console`.
 
 ## Lua subscriptions
 
-Use `rl.on(name, callback)` at plugin startup. Event names are case sensitive. Return a table of label changes or nothing. Callbacks run in registration order. Reload sends the current `StateUpdated` snapshot once, with no historical goals or encounters. Use `fadeMs: 0` for a steady clock.
+Use `rl.on(name, callback)` at plugin startup. Event names are case sensitive. Return a table of label changes or nothing. Callbacks run in registration order. The plugin receives `Loaded` once on load or reload, even outside a match. If a snapshot exists, the host then sends the current values for subscribed `StateUpdated`, `MatchChanged`, `TeamShotsChanged` and the live roster handlers `RosterChanged` and `OpponentsChanged`. Historical goals and encounters are never replayed. Use `fadeMs: 0` for a steady clock.
 
 Try `events.list`, `events.watch GoalScored` and `events.stop` in the console. Watching prints one event type with its JSON fields while the console is visible. Watch `StateUpdated` in demo mode for a quick test.
 
@@ -412,11 +596,28 @@ end)
 
 ### Reading match and player data
 
-- `rl.match()` always returns a table with `phase`. Before a snapshot arrives, other fields can be nil. Snapshot fields include `matchId`, `seconds`, `isOvertime`, `isReplay` and `score.blue` / `score.orange`.
+- `rl.match()` always returns a table with `mode` and `phase`. The optional `winner` is the team index when `Game.bHasWinner` is true and `Game.Winner` matches a unique team name. The optional `playlistId` is the raw `Game.PlaylistId`. Before a snapshot arrives, other fields can be nil. Snapshot fields include `matchId`, `seconds`, `isOvertime`, `isReplay` and `score.blue` / `score.orange`.
 - `rl.players()`, `rl.teammates()` and `rl.opponents()` return one-based lists. Team filters require a selected player in the roster. `rl.me()` returns that player or nil. `rl.player_id()` returns the selected account ID even outside a match.
-- Player fields include `id`, `name`, `team` (0 blue, 1 orange), `isMe`, `isTeammate`, `isOpponent`, `isBot`, `previousMatches`, `score`, `goals`, `shots`, `assists`, `saves`, `touches`, `demos` and `boost`. Unknown fields are nil. Identity uses the full account ID or a unique roster match using the available name, team and shortcut. Ambiguous names stay unresolved. Previous meetings are available for identified opponents only. The optional `isBot` field passes through `bBot` when present. The current official player field list does not guarantee it.
+- Player fields include `id`, `platform` (the account ID prefix, such as `Steam`), `name`, `team` (0 blue, 1 orange), `isMe`, `isTeammate`, `isOpponent`, `isBot`, `previousMatches`, `score`, `goals`, `shots`, `assists`, `saves`, `touches`, `demos` and `boost`. Unknown fields are nil. Identity uses the full account ID or a unique roster match using the available name, team and shortcut. Ambiguous names stay unresolved. Previous meetings are available for identified opponents only. The optional `isBot` field uses `bBot` when present. When the flag is missing, a named player with the shared `Unknown|0|0` ID is treated as a bot. This fallback comes from observed behavior and does not create a persistent account.
 
 ### Match phases
+
+Use `rl.match().mode` to tell what the player is doing. Run `game.info` to compare the mode with the raw fields. Its HUD lines show the last ten game-driven visibility changes with milliseconds since launch, the incoming event, mode, phase and any active replay or winner flags. These decisions are independent of desktop focus and manual hiding. With `--diagnostics`, the run file saves the same entries under `hud_history` on exit. The playlist numbers below come from observed sessions.
+
+| Mode | Evidence |
+| --- | --- |
+| `freeplay` | Playlist 9 |
+| `training` | Custom Training, playlist 21, including paused training with the replay flag set |
+| `match` | Private playlist 6, a match ID, or a clock and two teams outside the recognized practice and playback modes |
+| `replay` | A saved replay or replay footage without a known live match |
+| `menu` | MatchDestroyed was received |
+| `unknown` | Startup, disconnection or insufficient information |
+
+An established match stays in `match` mode when the phase changes to `replay`, even if `bReplay` arrives before `GoalReplayStart`. If the overlay connects during replay footage, the snapshot alone cannot tell whether it is a goal replay or a saved recording. Check `isSavedReplay` for explicit confirmation from `ReplayCreated`.
+
+`rl.match().isOnTeam` is true once the selected player joins blue or orange. It is false while waiting for a team and absent without a selected account. Personal widgets wait for this confirmation so they stay hidden when you start as a spectator. RLOverlay saves the last finished match ID and spectator status in the local profile to recognize post-match highlights after restarting. A new match ID or an explicit saved replay starts separately.
+
+`rl.match().isSpectating` is true when the overlay detects a spectator view in a match. It checks for spectator-only player fields (`bHasCar` or `bOnGround`) while the selected account is off both teams. If the selected player was on a team and leaves the field while other players remain, the overlay also treats team selection as spectating. An empty roster or an account never seen on the field is inconclusive on its own. Goal replays preserve the last live role. Once spectating is detected, opening team selection keeps personal widgets hidden until the selected account joins blue or orange. Check `game.info` to see the detected value. Déjà Vu, Demolition Derby and Session Tracker hide while spectating, and spectator finishes do not count toward your session.
 
 Use `rl.match().phase` for the current phase or subscribe to transitions.
 
@@ -444,6 +645,8 @@ A snapshot alone cannot reliably distinguish a live round from a countdown. `unk
 
 ### Widget visibility
 
+RLOverlay hides all HUD widgets at startup, on disconnect and when a match or replay resets. Widgets need an `UpdateState` with a nonempty `Game` object. If RLOverlay saw `MatchCreated`, it also waits for `MatchInitialized`, `CountdownBegin` or `RoundStarted` so team selection stays clear. Free Play, training and replay playback skip this wait. When RLOverlay connects without seeing any start events, it waits for a player on blue or orange, or a kickoff signal. This keeps the HUD hidden in empty and spectator-only lobbies while allowing mid-match restarts. This keeps the HUD off the main menu and hides it between sessions. The Stats API has no loading screen signal, so the timing can differ from the loading screen itself. The console, Settings and HUD editor remain available.
+
 Register one optional `rl.visibleWhen` rule at startup. It receives the same fields as `rl.match()` and must return a boolean. For a replay-only widget use
 
 ```lua
@@ -457,10 +660,12 @@ For other widgets, replace the return expression with one of these conditions.
 | Show the widget | Condition |
 | --- | --- |
 | During live overtime | `match.phase == "live" and match.isOvertime == true` |
-| During a tracked match, including pauses, excluding lobby and replays | `match.phase ~= "none" and match.phase ~= "lobby" and match.phase ~= "replay"` |
+| In a match, including pauses and recognized goal replays | `match.mode == "match"` |
+| In a match outside replays | `match.mode == "match" and match.phase ~= "replay" and not match.isReplay` |
+| Only in Free Play and Custom Training | `match.mode == "freeplay" or match.mode == "training"` |
 | During recognized saved replay playback | `match.isSavedReplay` |
 
-The host checks the rule on load and when the match fields change. Keep it a pure function of those fields. Use `phase` for replay transitions. The snapshot flag `isReplay` can lag those transitions. `isSavedReplay` tracks playback identified by `ReplayCreated`. A false value alone cannot confirm a goal replay if the overlay missed the start of playback.
+The host checks the rule on load, when match fields change and after subscribed `RosterChanged`, `SettingsChanged`, `IdentityChanged` and `HistoryReset` handlers run. Keep the rule free of side effects. Use `phase` for replay transitions. The snapshot flag `isReplay` can lag those transitions. After match end, looping highlights leave the match in the ended or podium phase with `isReplay` false. The raw `Game.bReplay` flag remains available. `isSavedReplay` tracks playback identified by `ReplayCreated`. A false value alone cannot confirm a goal replay if the overlay missed the start of playback.
 
 Hidden widgets still receive events. The player's HUD and widget toggles and game focus take precedence. Customization mode previews all enabled widgets, including those hidden by their rule. Without a rule, widgets follow the usual player and focus settings. See [Shot Tracker](plugins/shots/main.lua) for an example.
 
@@ -470,7 +675,7 @@ Events carry `matchId` when known. Choose one event for each job.
 
 - Use `GoalScored` to announce the scorer.
 - Use `TeamScoreChanged` to display the updated score. The game sends goals and scores separately in either order, so adding a point yourself can double-count a goal.
-- Use `StateUpdated` to display the score and clock together.
+- Use `MatchChanged` to display the score and clock together. Use `StateUpdated` when you need every packet, for example to read changing boost levels from `rl.players()`.
 - Use `Save` for saves and `EpicSave` for epic saves. Each award produces one plugin event. Use `rl.raw.on("StatfeedEvent", ...)` to see every original award.
 
 | Event | Fields and timing |
@@ -479,6 +684,10 @@ Events carry `matchId` when known. Choose one event for each job.
 | IdentityChanged | `id` is empty when cleared |
 | HistoryReset | `id` identifies the account whose encounter history was cleared. Opponent counts are already refreshed. |
 | StateUpdated, ClockUpdated | Match snapshot on every update, or just `seconds` and `isOvertime` on clock packets |
+| MatchChanged | First match snapshot and subsequent snapshots where the clock, score, match ID, phase, overtime or replay flags changed. `seconds` is rounded down to a whole second |
+| TeamShotsChanged | Initial `blue` and `orange` shot totals and subsequent changes. Includes bots and players without account IDs |
+| RosterChanged | First live roster, first live snapshot after replay and changes to player IDs, names, teams or bot flags. Read `rl.players()` for both teams. Stat updates and list reordering alone do not trigger it |
+| OpponentsChanged | First live roster and subsequent changes to opponent IDs or encounter counts. Read `rl.opponents()` for the current list. Replay snapshots are ignored. The first live roster after replay is sent again |
 | MatchCreated, MatchDestroyed, MatchPaused, MatchResumed, PodiumStarted | Game lifecycle notifications |
 | MatchStarted | First initialization or round start for a match |
 | MatchPhaseChanged | `previousPhase` and `phase` from the transition above |
@@ -526,7 +735,7 @@ end)
 
 ### Example plugin
 
-The [session widget](plugins/session/main.lua) uses `MatchEnded` to record each known match result once per selected account. See [the widget guide](#try-all-five-widgets) for activation and reset commands.
+The [session widget](plugins/session/main.lua) counts each match ID once per selected account. It can record a sudden-death overtime goal from `GoalScored` before the goal replay ends. It also accepts an explicit winner from `MatchChanged` or `MatchEnded`. A regulation lead alone never counts as a win. See [the widget guide](#try-all-six-widgets) for activation and reset commands.
 
 ```lua
 rl.on("MatchEnded", function(event)
