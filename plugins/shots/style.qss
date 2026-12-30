@@ -1,0 +1,6 @@
+QLabel { font: italic 900 24px "Fira Sans Condensed"; }
+#left { color: #62caff; }
+#right { color: #ff9758; }
+#title { color: #c5d7ef; font: 600 12px "Fira Sans"; letter-spacing: 1px; }
+#track { background: #fc8740; }
+#share { background: #45bcff; }

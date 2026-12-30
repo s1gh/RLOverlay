@@ -1,0 +1,11 @@
+{
+  "api": 1, "background": "panel.svg", "name": "Shot Tracker", "x": 28, "y": 230, "width": 264, "height": 44, "fadeMs": 300,
+  "description": "Shot totals and shot share by team",
+  "labels": [
+    {"id":"left","x":12,"y":1,"w":54,"h":30,"center":true,"text":"0"},
+    {"id":"title","x":81,"y":1,"w":132,"h":30,"center":true,"text":"TEAM SHOTS"},
+    {"id":"track","x":12,"y":33,"w":240,"h":4},
+    {"id":"share","x":12,"y":33,"w":240,"h":4},
+    {"id":"right","x":198,"y":1,"w":54,"h":30,"center":true,"text":"0"}
+  ]
+}

@@ -1,0 +1,4 @@
+QLabel { color: #f9fbff; font: italic 900 36px "Fira Sans Condensed"; }
+#blue, #orange { font-size: 47px; }
+#phase { color: #bdd1ef; font: 600 11px "Fira Sans"; letter-spacing: 1px; }
+#phase[state="overtime"] { color: #ffdc76; }

@@ -1,0 +1,27 @@
+QLabel { color: #bacce1; font: 600 11px "Fira Sans"; letter-spacing: 1px; }
+#heading { color: #a5f4e2; font-size: 12px; letter-spacing: 2px; }
+#heading[state="preview"] { color: #ffdc86; letter-spacing: 1px; }
+#best { color: #ffde92; font-size: 11px; letter-spacing: 0px; }
+#wins, #losses, #rate, #streak { font: italic 900 37px "Fira Sans Condensed"; letter-spacing: 0px; }
+#wins { color: #85efd5; }
+#losses { color: #ff998c; }
+#rate { color: #f3f8ff; font-size: 29px; }
+#wins[state="wide"], #losses[state="wide"] { font-size: 22px; }
+#streak { font-size: 30px; }
+#caption { font: italic 900 15px "Fira Sans Condensed"; }
+#streak[state="loss"], #caption[state="loss"] { color: #ff9a91; }
+#streak[state="win"], #caption[state="win"] { color: #96f9d6; }
+#streak[state="wings"], #caption[state="wings"] { color: #a3ecff; }
+#streak[state="storm"], #caption[state="storm"] { color: #ecd9ff; }
+#streak[state="flame"], #caption[state="flame"] { color: #ffcd6b; }
+#streak[state="crown"], #caption[state="crown"] { color: #ffed98; }
+#glow[state="win"] { background: qradialgradient(cx:.5,cy:.4,radius:.4,fx:.5,fy:.4,stop:0 rgba(52,237,178,130),stop:1 rgba(52,237,178,0)); }
+#glow[state="wings"] { background: qradialgradient(cx:.5,cy:.4,radius:.5,fx:.5,fy:.4,stop:0 #208fd4,stop:1 rgba(26,147,255,0)); }
+#glow[state="storm"] { background: qradialgradient(cx:.5,cy:.4,radius:.5,fx:.5,fy:.4,stop:0 #ab5cff,stop:1 rgba(164,50,255,0)); }
+#glow[state="flame"] { background: qradialgradient(cx:.5,cy:.4,radius:.5,fx:.5,fy:.4,stop:0 #ff7627,stop:1 rgba(255,42,8,0)); }
+#glow[state="crown"] { background: qradialgradient(cx:.5,cy:.4,radius:.5,fx:.5,fy:.4,stop:0 #fff78a,stop:.55 rgba(255,169,36,160),stop:1 rgba(255,120,0,0)); }
+QLabel[state="W"], QLabel[state="L"], QLabel[state="empty"] { font: italic 900 14px "Fira Sans Condensed"; color: #101927; border-radius: 3px; }
+QLabel[state="W"] { background: #80e7cd; }
+QLabel[state="L"] { background: #ff9588; }
+QLabel[state="empty"] { background: #2a3a50; }
+#streak[state="wide"] { color: #f3f8ff; font-size: 16px; }

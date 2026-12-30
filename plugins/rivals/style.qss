@@ -1,0 +1,4 @@
+QLabel { color: #f2f6ff; font: 600 15px "Fira Sans"; }
+#title, #header { color: #c5d7ef; font-size: 12px; letter-spacing: 1px; }
+#count1, #count2, #count3 { color: #94ecda; font: italic 900 18px "Fira Sans Condensed"; }
+#note1, #note2, #note3 { color: #c0d0e6; font-size: 11px; }

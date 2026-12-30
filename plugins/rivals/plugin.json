@@ -1,0 +1,19 @@
+{
+  "api": 1, "background": "panel.svg", "name": "Déjà Vu", "enabled": false,
+  "description": "Past matches and notes about opponents",
+  "x": 28, "y": 282, "width": 264, "height": 134,
+  "settings": {"returningOnly": false, "showNotes": true},
+  "labels": [
+    {"id":"title","x":41,"y":5,"w":155,"h":22,"text":"OPPONENTS"},
+    {"id":"header","x":185,"y":5,"w":79,"h":22,"center":true,"text":"PRIOR"},
+    {"id":"name1","elide":true,"x":16,"y":31,"w":172,"h":20,"text":"Waiting for match"},
+    {"id":"note1","elide":true,"x":16,"y":50,"w":172,"h":14},
+    {"id":"count1","x":192,"y":32,"w":52,"h":26,"center":true},
+    {"id":"name2","elide":true,"x":16,"y":64,"w":172,"h":20},
+    {"id":"note2","elide":true,"x":16,"y":83,"w":172,"h":14},
+    {"id":"count2","x":192,"y":65,"w":52,"h":26,"center":true},
+    {"id":"name3","elide":true,"x":16,"y":97,"w":172,"h":20},
+    {"id":"note3","elide":true,"x":16,"y":116,"w":172,"h":14},
+    {"id":"count3","x":192,"y":98,"w":52,"h":26,"center":true}
+  ]
+}

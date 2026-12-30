@@ -1,0 +1,18 @@
+{
+  "api": 1, "name": "Demolition Derby", "enabled": false,
+  "description": "Demolitions, combos and personal bests",
+  "x": 28, "y": 424, "width": 324, "height": 108, "background": "panel.svg",
+  "labels": [
+    {"id":"bolts","svg":"bolts.svg","visible":false,"x":0,"y":0,"w":324,"h":108},
+    {"id":"hazard","svg":"hazard.svg","visible":false,"x":0,"y":0,"w":324,"h":108},
+    {"id":"finale","svg":"finale.svg","visible":false,"x":0,"y":0,"w":324,"h":108},
+    {"id":"total","x":69,"y":10,"w":56,"h":39,"center":true,"text":"0"},
+    {"id":"heading","x":69,"y":45,"w":56,"h":14,"center":true,"text":"DEMOS"},
+    {"id":"best","x":33,"y":67,"w":115,"h":17,"text":"BEST   ×0"},
+    {"id":"last","elide":true,"x":13,"y":84,"w":125,"h":16,"text":"Waiting for match"},
+    {"id":"meter","x":143,"y":12,"w":4,"h":84,"vertical":true},
+    {"id":"aura","x":149,"y":2,"w":157,"h":100},
+    {"id":"combo","x":151,"y":4,"w":158,"h":66,"center":true,"text":"×0"},
+    {"id":"rank","x":150,"y":67,"w":160,"h":28,"center":true,"text":"READY"}
+  ]
+}

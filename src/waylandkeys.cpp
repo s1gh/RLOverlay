@@ -1,0 +1,374 @@
+#include "waylandkeys.h"
+#include "hypr-shortcuts.h"
+#include <QCoreApplication>
+#include <QDebug>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QPointer>
+#include <QProcess>
+#include <QSocketNotifier>
+#include <array>
+#include <libportal/portal.h>
+#include <memory>
+
+namespace WaylandKeys {
+int actionId(const QString &name) {
+  static const auto keys = defaultBindings();
+  for (int i = 0; i < 3; ++i)
+    if (name == keys[i].name)
+      return i + 1;
+  return 0;
+}
+
+static void status(QString text) {
+  if (!qApp || QCoreApplication::closingDown())
+    return;
+  qApp->setProperty("shortcutStatus", text);
+  qInfo().noquote() << "Shortcuts:" << text;
+}
+
+// Keep handles in the compositor's Lua environment. Removing by key would
+// also delete unrelated bindings added while the overlay was running.
+QString cleanupScript() {
+  return "if __rloverlay_keys then for _, b in pairs(__rloverlay_keys) do "
+         "pcall(function() b:remove() end) end __rloverlay_keys = nil end ";
+}
+static bool matches(const QJsonObject &existing, const Binding &key) {
+  return existing["modmask"].toInt() == key.modifiers &&
+         existing["key"].toString().compare(key.key, Qt::CaseInsensitive) == 0;
+}
+
+QString installScript(const QJsonArray &bindings, QStringList &conflicts,
+                      const Bindings &keys) {
+  QString script = cleanupScript() + "__rloverlay_keys = {} ";
+  for (const auto &key : keys) {
+    if (key.key.isEmpty())
+      continue;
+    bool taken = false;
+    for (auto entry : bindings) {
+      auto b = entry.toObject();
+      if (!matches(b, key))
+        continue;
+      auto name = b["arg"].toString().section(':', 1);
+      if (actionId(name) && b["arg"].toString() == "rloverlay:" + name &&
+          b["description"].toString() == "RLOverlay temporary " + name)
+        continue;
+      taken = true;
+      break;
+    }
+    if (taken) {
+      conflicts << key.text();
+      continue;
+    }
+    // Only fixed action names and validated key tokens reach Lua.
+    auto combo = key.parts().join(" + ").toUpper();
+    if (key.key == "Grave" || key.key == "Bar")
+      combo.replace(key.key.toUpper(), key.key.toLower());
+    script += QString("__rloverlay_keys.%1 = hl.bind('%2', "
+                      "hl.dsp.global('rloverlay:%1'), {description='RLOverlay "
+                      "temporary %1'}) ")
+                  .arg(key.name, combo);
+  }
+  return script;
+}
+
+static QByteArray ctl(QStringList args) {
+  QProcess process;
+  process.start("hyprctl", args);
+  if (!process.waitForFinished(1500) || process.exitCode() != 0 ||
+      process.exitStatus() != QProcess::NormalExit) {
+    process.kill();
+    process.waitForFinished(100);
+    return {};
+  }
+  return process.readAllStandardOutput();
+}
+// Reuse a single rule across launches. Hyprland can animate a snapshot
+// even after the client has already unmapped the layer.
+QString layerScript() {
+  return QStringLiteral(R"(
+    if not __rloverlay_cut then
+      __rloverlay_cut = hl.layer_rule({
+        name = "rloverlay-instant",
+        match = { namespace = "^rloverlay$" },
+        no_anim = true
+      })
+    end
+  )");
+}
+
+bool disableLayerAnimations() {
+  if (qEnvironmentVariableIsEmpty("HYPRLAND_INSTANCE_SIGNATURE"))
+    return false;
+  auto reply = ctl({"eval", layerScript()}).trimmed();
+  if (reply.isEmpty() || reply.toLower().contains("error")) {
+    qWarning() << "Could not confirm Hyprland no_anim rule for RLOverlay"
+               << reply;
+    return false;
+  }
+  return true;
+}
+
+static void assignHypr(const Bindings &keys) {
+  auto existing = QJsonDocument::fromJson(ctl({"-j", "binds"}));
+  if (!existing.isArray()) {
+    status("Hyprland actions registered. Cannot check bindings, leaving keys "
+           "unchanged.");
+    return;
+  }
+  QStringList conflicts;
+  auto code = installScript(existing.array(), conflicts, keys);
+  ctl({"eval", code});
+  auto current = QJsonDocument::fromJson(ctl({"-j", "binds"})).array();
+  QStringList bound;
+  int enabled = 0;
+  for (const auto &key : keys) {
+    if (key.key.isEmpty())
+      continue;
+    ++enabled;
+    for (auto entry : current) {
+      auto b = entry.toObject();
+      if (b["description"].toString() ==
+              QString("RLOverlay temporary %1").arg(key.name) &&
+          matches(b, key)) {
+        bound.append(QString("%1 %2").arg(key.name, key.text()));
+        break;
+      }
+    }
+  }
+  auto message =
+      QString("Hyprland %1/%2 confirmed. ").arg(bound.size()).arg(enabled) +
+      bound.join(", ");
+  if (!conflicts.isEmpty())
+    message += " Already bound: " + conflicts.join(", ");
+  if (bound.size() + conflicts.size() < enabled)
+    message += " Check hyprctl binds. Temporary bindings require Hyprland Lua.";
+  status(message);
+}
+
+struct Hypr : QObject {
+  Bindings keys;
+  wl_display *display = nullptr;
+  hyprland_global_shortcuts_manager_v1 *manager = nullptr;
+  std::array<hyprland_global_shortcut_v1 *, 3> handles{};
+  std::function<void(int)> action;
+  bool installed = false;
+  ~Hypr() override {
+    if (installed)
+      ctl({"eval", cleanupScript()});
+    for (auto *h : handles)
+      if (h)
+        hyprland_global_shortcut_v1_destroy(h);
+    if (manager)
+      hyprland_global_shortcuts_manager_v1_destroy(manager);
+    if (display) {
+      wl_display_flush(display);
+      wl_display_disconnect(display);
+    }
+  }
+  bool open() {
+    // A dedicated connection keeps protocol errors (e.g. a second instance)
+    // isolated from the Qt windows.
+    display = wl_display_connect(nullptr);
+    if (!display)
+      return false;
+    auto *registry = wl_display_get_registry(display);
+    static const wl_registry_listener listener = {
+        [](void *ctx, wl_registry *r, uint32_t name, const char *iface,
+           uint32_t) {
+          auto *self = static_cast<Hypr *>(ctx);
+          auto *type = &hyprland_global_shortcuts_manager_v1_interface;
+          if (qstrcmp(iface, type->name) == 0)
+            self->manager = static_cast<hyprland_global_shortcuts_manager_v1 *>(
+                wl_registry_bind(r, name, type, 1));
+        },
+        [](void *, wl_registry *, uint32_t) {}};
+    wl_registry_add_listener(registry, &listener, this);
+    int result = wl_display_roundtrip(display);
+    wl_registry_destroy(registry);
+    if (result < 0 || !manager)
+      return false;
+    static const hyprland_global_shortcut_v1_listener callbacks = {
+        [](void *ctx, hyprland_global_shortcut_v1 *trigger, uint32_t, uint32_t,
+           uint32_t) {
+          auto *self = static_cast<Hypr *>(ctx);
+          for (int i = 0; i < 3; ++i)
+            if (self->handles[i] == trigger)
+              self->action(i + 1);
+        },
+        [](void *, hyprland_global_shortcut_v1 *, uint32_t, uint32_t,
+           uint32_t) {}};
+    for (int i = 0; i < 3; ++i) {
+      auto &key = keys[i];
+      if (key.key.isEmpty())
+        continue;
+      handles[i] = hyprland_global_shortcuts_manager_v1_register_shortcut(
+          manager, key.name.toUtf8(), "rloverlay", key.description.toUtf8(),
+          key.trigger().toUtf8());
+      hyprland_global_shortcut_v1_add_listener(handles[i], &callbacks, this);
+    }
+    if (wl_display_roundtrip(display) < 0) {
+      status("Hyprland rejected shortcut registration. Check for another "
+             "RLOverlay instance.");
+      return true;
+    }
+    auto *watch = new QSocketNotifier(wl_display_get_fd(display),
+                                      QSocketNotifier::Read, this);
+    connect(watch, &QSocketNotifier::activated, this, [this, watch] {
+      if (wl_display_dispatch(display) < 0) {
+        watch->setEnabled(false);
+        status("Hyprland shortcut connection lost");
+      } else
+        wl_display_flush(display);
+    });
+    installed = true;
+    assignHypr(keys);
+    return true;
+  }
+};
+
+static QPointer<Hypr> currentHypr;
+void reload() {
+  if (currentHypr && currentHypr->installed)
+    assignHypr(currentHypr->keys);
+}
+
+struct Portal : QObject {
+  Bindings keys;
+  std::function<void(int)> action;
+  XdpPortal *portal = nullptr;
+  XdpGlobalShortcutsSession *session = nullptr;
+  GCancellable *cancel = g_cancellable_new();
+  ~Portal() override {
+    g_cancellable_cancel(cancel);
+    if (session) {
+      g_signal_handlers_disconnect_by_data(session, this);
+      xdp_global_shortcuts_session_close(session);
+      g_object_unref(session);
+    }
+    g_clear_object(&portal);
+    g_object_unref(cancel);
+  }
+  static void report(GPtrArray *list) {
+    QStringList assigned;
+    for (guint i = 0; i < list->len; i++) {
+      auto *entry = static_cast<XdpGlobalShortcutAssigned *>(list->pdata[i]);
+      auto id = xdp_global_shortcut_assigned_get_shortcut_id(entry);
+      auto trigger = QString::fromUtf8(
+          xdp_global_shortcut_assigned_get_trigger_description(entry));
+      if (actionId(id))
+        assigned.append(
+            QString(id) + " " +
+            (trigger.isEmpty() ? "(no trigger reported)" : trigger));
+    }
+    status(QString("Wayland portal %1 registered. ").arg(assigned.size()) +
+           assigned.join(", "));
+  }
+  static void failure(GError *error) {
+    status(QString("Wayland portal unavailable or declined. ") +
+           (error ? error->message : ""));
+    g_clear_error(&error);
+  }
+  void open() {
+    GError *error = nullptr;
+    portal = xdp_portal_initable_new(&error);
+    if (!portal) {
+      failure(error);
+      return;
+    }
+    status("Waiting for Wayland shortcut portal");
+    xdp_portal_create_global_shortcuts_session(
+        portal, cancel,
+        [](GObject *source, GAsyncResult *result, gpointer data) {
+          std::unique_ptr<QPointer<Portal>> guard(
+              static_cast<QPointer<Portal> *>(data));
+          auto *self = guard->data();
+          GError *error = nullptr;
+          auto *session = xdp_portal_create_global_shortcuts_session_finish(
+              XDP_PORTAL(source), result, &error);
+          if (!self) {
+            if (session) {
+              xdp_global_shortcuts_session_close(session);
+              g_object_unref(session);
+            }
+            g_clear_error(&error);
+            return;
+          }
+          if (!session) {
+            failure(error);
+            return;
+          }
+          self->session = session;
+          g_signal_connect(
+              session, "activated",
+              G_CALLBACK(+[](XdpGlobalShortcutsSession *, const char *id,
+                             guint64, GVariant *, gpointer context) {
+                auto *self = static_cast<Portal *>(context);
+                int action = actionId(id);
+                if (action && !self->keys[action - 1].key.isEmpty())
+                  self->action(action);
+              }),
+              self);
+          g_signal_connect(
+              session, "shortcuts-changed",
+              G_CALLBACK(+[](XdpGlobalShortcutsSession *, GPtrArray *list,
+                             gpointer) { report(list); }),
+              self);
+          auto *requests = g_ptr_array_new_with_free_func([](gpointer p) {
+            xdp_global_shortcut_free(static_cast<XdpGlobalShortcut *>(p));
+          });
+          for (const auto &key : self->keys)
+            if (!key.key.isEmpty())
+              g_ptr_array_add(requests,
+                              xdp_global_shortcut_new(key.name.toUtf8(),
+                                                      key.description.toUtf8(),
+                                                      key.trigger().toUtf8()));
+          xdp_global_shortcuts_session_bind_shortcuts(
+              session, requests, nullptr, self->cancel,
+              [](GObject *source, GAsyncResult *res, gpointer data) {
+                std::unique_ptr<QPointer<Portal>> guard(
+                    static_cast<QPointer<Portal> *>(data));
+                GError *error = nullptr;
+                auto *assigned =
+                    xdp_global_shortcuts_session_bind_shortcuts_finish(
+                        XDP_GLOBAL_SHORTCUTS_SESSION(source), res, &error);
+                if (!guard->data()) {
+                  if (assigned)
+                    g_ptr_array_unref(assigned);
+                  g_clear_error(&error);
+                  return;
+                }
+                if (!assigned) {
+                  failure(error);
+                  return;
+                }
+                report(assigned);
+                g_ptr_array_unref(assigned);
+              },
+              new QPointer<Portal>(self));
+          g_ptr_array_unref(requests);
+        },
+        new QPointer<Portal>(this));
+  }
+};
+
+void start(QObject &owner, const Bindings &keys,
+           std::function<void(int)> action) {
+  if (qEnvironmentVariableIsSet("HYPRLAND_INSTANCE_SIGNATURE")) {
+    auto *hypr = new Hypr;
+    hypr->keys = keys;
+    hypr->action = action;
+    if (hypr->open()) {
+      hypr->setParent(&owner);
+      currentHypr = hypr;
+      return;
+    }
+    delete hypr;
+  }
+  auto *portal = new Portal;
+  portal->setParent(&owner);
+  portal->keys = keys;
+  portal->action = std::move(action);
+  portal->open();
+}
+} // namespace WaylandKeys

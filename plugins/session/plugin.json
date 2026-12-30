@@ -1,0 +1,31 @@
+{
+  "api": 1, "name": "Session Tracker", "enabled": false,
+  "description": "Wins, losses, win rate and streaks",
+  "x": 28, "y": 540, "width": 324, "height": 120, "background": "panel.svg",
+  "labels": [
+    {"id":"heading","x":36,"y":6,"w":84,"h":19,"text":"SESSION"},
+    {"id":"best","x":134,"y":6,"w":67,"h":19,"text":"BEST   —"},
+    {"id":"wins","x":7,"y":26,"w":53,"h":41,"center":true,"text":"0"},
+    {"id":"losses","x":64,"y":26,"w":54,"h":41,"center":true,"text":"0"},
+    {"id":"rate","x":120,"y":29,"w":79,"h":37,"center":true,"text":"—"},
+    {"id":"winsLabel","x":7,"y":65,"w":53,"h":14,"center":true,"text":"WINS"},
+    {"id":"lossesLabel","x":64,"y":65,"w":54,"h":14,"center":true,"text":"LOSSES"},
+    {"id":"rateLabel","x":120,"y":65,"w":79,"h":14,"center":true,"text":"WIN RATE"},
+    {"id":"glow","x":198,"y":1,"w":124,"h":88},
+    {"id":"shield","svg":"shield.svg","x":199,"y":1,"w":122,"h":68},
+    {"id":"wings","svg":"wings.svg","visible":false,"x":199,"y":1,"w":122,"h":68},
+    {"id":"storm","svg":"storm.svg","visible":false,"x":199,"y":1,"w":122,"h":68},
+    {"id":"flame","svg":"flame.svg","visible":false,"x":199,"y":1,"w":122,"h":68},
+    {"id":"crown","svg":"crown.svg","visible":false,"x":199,"y":1,"w":122,"h":68},
+    {"id":"streak","x":230,"y":16,"w":60,"h":39,"center":true,"text":"—"},
+    {"id":"caption","x":198,"y":64,"w":124,"h":18,"center":true,"text":"NO STREAK"},
+    {"id":"r1","x":14,"y":90,"w":33,"h":18,"center":true},
+    {"id":"r2","x":51,"y":90,"w":33,"h":18,"center":true},
+    {"id":"r3","x":88,"y":90,"w":33,"h":18,"center":true},
+    {"id":"r4","x":125,"y":90,"w":33,"h":18,"center":true},
+    {"id":"r5","x":162,"y":90,"w":33,"h":18,"center":true},
+    {"id":"r6","x":199,"y":90,"w":33,"h":18,"center":true},
+    {"id":"r7","x":236,"y":90,"w":33,"h":18,"center":true},
+    {"id":"r8","x":273,"y":90,"w":33,"h":18,"center":true}
+  ]
+}

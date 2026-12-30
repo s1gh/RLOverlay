@@ -1,0 +1,306 @@
+#include "console.h"
+#include <QApplication>
+#include <QTemporaryDir>
+#include <QtTest/QTest>
+
+#define CHECK(x)                                                               \
+  do {                                                                         \
+    if (!(x))                                                                  \
+      qFatal("line %d %s", __LINE__, #x);                                      \
+  } while (false)
+int main(int argc, char **argv) {
+  QApplication app(argc, argv);
+  QTemporaryDir tmp;
+  CHECK(tmp.isValid());
+  auto path = tmp.filePath("console.ini");
+  Console c(path);
+  c.fit({2560, 1440});
+  CHECK(c.size() == QSize(1664, 648));
+  CHECK(c.pos() == QPoint(448, 0));
+  c.setPlugins(2);
+  c.setConnection("Connected");
+  c.write("Type `help` to see commands or press `Tab` to complete one.",
+          Console::Guide);
+  c.write("Connected to Stats API");
+  c.write("MatchCreated", Console::Event);
+  c.toggle(false);
+  QTest::qWait(30);
+  auto *input = c.findChild<QLineEdit *>("command");
+  auto *search = c.findChild<QLineEdit *>("search");
+  auto *log = c.findChild<QPlainTextEdit *>("log");
+  CHECK(input->hasFocus());
+  CHECK(log->toPlainText().contains("Type help to see commands or press Tab"));
+  CHECK(!log->toPlainText().contains("INFO"));
+  auto prose = log->document()->find("Type").charFormat();
+  auto token = log->document()->find("help").charFormat();
+  CHECK(prose.foreground() != token.foreground());
+  CHECK(prose.fontFamilies() != token.fontFamilies());
+  QString command;
+  c.execute = [&](QString text) { command = text; };
+  auto enter = [&](QString cmd) {
+    input->setText(cmd);
+    QTest::keyClick(input, Qt::Key_Return);
+    QCoreApplication::processEvents();
+  };
+  auto *footer = c.findChild<QLabel *>("hint");
+  auto *suggestions = c.findChild<QListWidget *>("suggestions");
+  const auto shortcuts = footer->text();
+  const auto outputRect = log->geometry();
+  const auto promptRect = input->geometry();
+  c.write("StatfeedEvent", Console::Event);
+  c.write("StatfeedEvent", Console::Event);
+  CHECK(log->toPlainText().contains("MatchCreated\n"));
+  CHECK(log->toPlainText().count("StatfeedEvent") == 1);
+  CHECK(log->toPlainText().contains("×2"));
+  input->setText("console.width");
+  QTest::keyClick(input, Qt::Key_Tab);
+  CHECK(input->text() == "console.width " && suggestions->isVisible());
+  CHECK(suggestions->item(0)->text().contains("30–100"));
+  QTest::keyClick(input, Qt::Key_Tab);
+  CHECK(input->text() == "console.width ");
+  input->setText("console.motion");
+  QTest::keyClick(input, Qt::Key_Tab);
+  CHECK(suggestions->isVisible() && suggestions->count() == 2);
+  CHECK(suggestions->currentRow() == -1 &&
+        suggestions->selectedItems().isEmpty());
+  QTest::keyClick(input, Qt::Key_Backtab);
+  CHECK(input->text() == "console.motion true" &&
+        suggestions->currentRow() == 1);
+  CHECK(command.isEmpty() && footer->text() == shortcuts);
+  input->clear();
+  QTest::keyClicks(input, "sta");
+  CHECK(!suggestions->isVisible() && input->text() == "sta");
+  CHECK(footer->text() == shortcuts && log->geometry() == outputRect);
+  QTest::keyClick(input, Qt::Key_Tab);
+  CHECK(input->text() == "status");
+  c.setPluginCommands({{"session.preview", "Show sample results"}});
+  input->setText("s");
+  CHECK(suggestions->isVisible());
+  QTest::mouseClick(suggestions->viewport(), Qt::LeftButton, {},
+                    suggestions->visualItemRect(suggestions->item(0)).center());
+  CHECK(input->text() == "status" && !suggestions->isVisible());
+  CHECK(input->hasFocus() && input->geometry() == promptRect &&
+        footer->text() == shortcuts);
+  input->clear();
+  QTest::keyClicks(input, "p");
+  auto rowColor = [&](int index) {
+    const auto rect = suggestions->visualItemRect(suggestions->item(index));
+    return suggestions->viewport()
+        ->grab(QRect(rect.left() + 5, rect.center().y(), 1, 1))
+        .toImage()
+        .pixelColor(0, 0);
+  };
+  QTest::mouseMove(suggestions->viewport(),
+                   suggestions->visualItemRect(suggestions->item(0)).center());
+  QCoreApplication::processEvents();
+  CHECK(rowColor(0) == rowColor(1));
+  QTest::keyClicks(input, "l");
+  CHECK(rowColor(0) == rowColor(1));
+  CHECK(suggestions->isVisible() && suggestions->currentRow() == -1);
+  CHECK(suggestions->selectedItems().isEmpty() && input->text() == "pl");
+  QTest::keyClick(input, Qt::Key_Tab);
+  CHECK(input->text() == "plugin.list" && suggestions->currentRow() == 0);
+  CHECK(rowColor(0) != rowColor(1));
+  QTest::keyClick(input, Qt::Key_Backspace);
+  CHECK(suggestions->currentRow() == -1 &&
+        suggestions->selectedItems().isEmpty());
+  input->clear();
+  QTest::keyClicks(input, "plugin.");
+  CHECK(suggestions->isVisible() && suggestions->count() > 4);
+  CHECK(footer->text() == shortcuts);
+  QTest::keyClick(input, Qt::Key_Tab);
+  CHECK(input->text() == "plugin.list");
+  CHECK(suggestions->isVisible() && suggestions->currentRow() == 0);
+  QTest::keyClick(input, Qt::Key_Backtab);
+  CHECK(input->text() == "plugin.reset");
+  CHECK(suggestions->isVisible() &&
+        suggestions->currentRow() == suggestions->count() - 1);
+  CHECK(suggestions->viewport()->rect().intersects(
+      suggestions->visualItemRect(suggestions->currentItem())));
+  QTest::keyClick(input, Qt::Key_Tab);
+  CHECK(input->text() == "plugin.list" && suggestions->currentRow() == 0);
+  QTest::keyClick(input, Qt::Key_Tab);
+  CHECK(input->text() == "plugin.reload");
+  CHECK(suggestions->isVisible() && suggestions->currentRow() == 1);
+  QTest::keyClick(input, Qt::Key_Space);
+  CHECK(!suggestions->isVisible());
+  QTest::keyClick(input, Qt::Key_Return);
+  CHECK(command == "plugin.reload");
+  QTest::keyClicks(input, "test");
+  QTest::keyClick(input, Qt::Key_Up);
+  CHECK(input->text() == "plugin.reload");
+  QTest::keyClick(input, Qt::Key_Down);
+  CHECK(input->text() == "test");
+  enter("help console.height");
+  CHECK(log->toPlainText().contains("Set height"));
+  QTest::keyClick(input, Qt::Key_F, Qt::ControlModifier);
+  CHECK(search->hasFocus());
+  QTest::keyClicks(search, "height");
+  CHECK(log->textCursor().selectedText() == "height");
+  auto pos = log->textCursor().selectionStart();
+  QTest::keyClick(search, Qt::Key_Return);
+  CHECK(log->textCursor().selectionStart() != pos);
+  QTest::keyClick(search, Qt::Key_Escape);
+  CHECK(input->hasFocus() && !search->isVisible());
+  CHECK(!log->textCursor().hasSelection());
+  QCoreApplication::processEvents();
+  enter("help");
+  CHECK(log->toPlainText().contains("PLUGIN\n  plugin.list"));
+  CHECK(log->toPlainText().contains("PLAYER\n  player.list"));
+  CHECK(!log->toPlainText().contains("true|falseToggle"));
+  QTest::keyClicks(input, "plugin.");
+  if (argc >= 2)
+    CHECK(c.grab().save(argv[1]));
+  c.arguments = [](const QStringList &words) -> QMap<QString, QString> {
+    if (words != QStringList{"plugin.enable"})
+      return {};
+    return {
+        {"demos",
+         "Demolition Derby  ·  Demolitions, combos and personal bests"},
+        {"rivals", "Déjà Vu  ·  Past matches and notes about opponents"},
+        {"session", "Session Tracker  ·  Wins, losses, win rate and streaks"}};
+  };
+  input->setText("plugin.enable ");
+  QCoreApplication::processEvents();
+  CHECK(suggestions->isVisible() && suggestions->width() < 660);
+  if (argc >= 3)
+    CHECK(c.grab().save(argv[2]));
+  QTest::keyClicks(input, "de");
+  CHECK(!suggestions->isVisible() && input->text() == "plugin.enable de");
+  if (argc >= 4)
+    CHECK(c.grab().save(argv[3]));
+  QTest::mouseClick(input, Qt::LeftButton, {},
+                    {input->fontMetrics().horizontalAdvance(input->text()) + 8,
+                     input->height() / 2});
+  CHECK(input->text() == "plugin.enable demos");
+  CHECK(footer->text() == shortcuts && log->geometry() == outputRect);
+  QTest::keyClick(input, Qt::Key_L, Qt::ControlModifier);
+  CHECK(log->toPlainText().isEmpty());
+  command.clear();
+  enter("plugin.setting");
+  CHECK(log->toPlainText().endsWith(
+      "Unknown command. Did you mean “plugin.settings”?"));
+  CHECK(command.isEmpty());
+  for (const auto *typo :
+       {"player.stats", "player.stattus", "player.statxs", "player.stauts",
+        "PLAYER.STATS", "help player.stats"}) {
+    enter(typo);
+    CHECK(log->toPlainText().endsWith(
+        "Unknown command. Did you mean “player.status”?"));
+    CHECK(command.isEmpty());
+  }
+  enter("session.preveiw");
+  CHECK(log->toPlainText().endsWith(
+      "Unknown command. Did you mean “session.preview”?"));
+  c.setPluginCommands({{"demo.cat", "First"}, {"demo.cut", "Second"}});
+  enter("demo.cot");
+  CHECK(log->toPlainText().endsWith(
+      "Unknown command. Type “help” to see available commands."));
+  enter("plugin.");
+  CHECK(log->toPlainText().contains(
+      "Unknown command. Several commands start this way."));
+  enter("help console.wid");
+  CHECK(log->toPlainText().endsWith(
+      "Unknown command. Did you mean “console.width”?"));
+  enter("console.nonsense");
+  CHECK(log->toPlainText().contains("Unknown command. Type “help”"));
+  CHECK(log->toPlainText().count("console.nonsense") == 1);
+  CHECK(command.isEmpty());
+  QTest::keyClick(input, Qt::Key_F11);
+  CHECK(c.width() == 2560 && c.x() == 0);
+  QTest::keyClick(input, Qt::Key_F11);
+  CHECK(c.width() == 1664 && c.x() == 448);
+  enter("console.width 50");
+  enter("console.height 40");
+  CHECK(c.size() == QSize(1280, 576));
+  enter("console.height 99");
+  CHECK(c.height() == 576 && log->toPlainText().contains("Usage"));
+  auto *selector = c.findChild<QPushButton *>("profile");
+  CHECK(selector && selector->text().startsWith("Balanced"));
+  auto *menu = c.findChild<QListWidget *>("profiles");
+  CHECK(menu && menu->count() == 3 && !menu->isWindow());
+  c.setProfile("competitive");
+  QCoreApplication::processEvents();
+  const auto anchor = selector->mapTo(&c, selector->rect().center());
+  auto clickProfile = [&] {
+    QTest::mouseClick(c.windowHandle(), Qt::LeftButton, {}, anchor);
+  };
+  for (int i = 0; i < 3; ++i) {
+    clickProfile();
+    CHECK(menu->isVisible() && menu->currentRow() == 0);
+    clickProfile();
+    CHECK(!menu->isVisible() && input->hasFocus());
+  }
+  clickProfile();
+  QTest::keyClick(menu, Qt::Key_Down);
+  QTest::keyClick(menu, Qt::Key_Return);
+  CHECK(command == "profile balanced" && !menu->isVisible() &&
+        input->hasFocus());
+  clickProfile();
+  QTest::keyClick(menu, Qt::Key_Escape);
+  CHECK(!menu->isVisible() && c.isVisible());
+  clickProfile();
+  QTest::mouseClick(menu->viewport(), Qt::LeftButton, {},
+                    menu->visualItemRect(menu->item(2)).center());
+  CHECK(command == "profile quality" && !menu->isVisible());
+  c.setProfile("competitive", true);
+  CHECK(!selector->isEnabled());
+  c.setProfile("quality");
+  selector->click();
+  CHECK(selector->isEnabled() && menu->currentRow() == 2);
+  QTest::mouseClick(log->viewport(), Qt::LeftButton);
+  CHECK(!menu->isVisible());
+  enter("console.motion false");
+  c.dismiss();
+  c.toggle(true);
+  CHECK(c.findChild<QWidget *>("surface")->y() == 0);
+  c.toggle(true);
+  CHECK(!c.isVisible());
+  c.toggle(false);
+  enter("console.motion true");
+  enter("console.opacity 0.8");
+  enter("console.font_size 20");
+  CHECK(log->font().pixelSize() == 20);
+  auto *grip = c.findChild<QWidget *>("grip");
+  QPoint from = grip->rect().center();
+  QTest::mousePress(grip, Qt::LeftButton, {}, from);
+  QTest::mouseMove(grip, from + QPoint(0, 144));
+  QTest::mouseRelease(grip, Qt::LeftButton, {}, from);
+  CHECK(c.height() == 720);
+  QTest::keyClick(input, Qt::Key_Escape);
+  CHECK(!c.isVisible());
+  // Open over another active window and type through the window, without
+  // directing test keystrokes to the line edit or clicking the console.
+  QLineEdit game;
+  game.show();
+  game.activateWindow();
+  CHECK(QTest::qWaitForWindowActive(&game));
+  for (bool animate : {true, false}) {
+    c.toggle(animate);
+    CHECK(QTest::qWaitForWindowActive(&c));
+    CHECK(QApplication::focusWidget() == input);
+    QTest::keyClick(QGuiApplication::focusWindow(), Qt::Key_S);
+    CHECK(input->text() == "s" && game.text().isEmpty());
+    input->clear();
+    log->setFocus();
+    c.dismiss();
+    game.activateWindow();
+    CHECK(QTest::qWaitForWindowActive(&game));
+  }
+  Console restored(path);
+  restored.fit({2560, 1440});
+  CHECK(restored.size() == QSize(1280, 720));
+  restored.fit({3840, 2160});
+  CHECK(restored.width() == 1800);
+  restored.fit({800, 600});
+  CHECK(restored.width() == 620);
+  restored.setProfile("competitive");
+  restored.toggle(true);
+  CHECK(restored.findChild<QWidget *>("surface")->y() < 0);
+  QTest::qWait(240);
+  CHECK(restored.isVisible() &&
+        restored.findChild<QWidget *>("surface")->y() == 0);
+  restored.toggle(true);
+  QTest::qWait(240);
+  CHECK(!restored.isVisible());
+}

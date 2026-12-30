@@ -1,0 +1,985 @@
+#include "console.h"
+#include "platform.h"
+#include <QBoxLayout>
+#include <QFontDatabase>
+#include <QMouseEvent>
+#include <QPainter>
+#include <QScrollBar>
+#include <QShortcut>
+#include <QSignalBlocker>
+#include <QStyledItemDelegate>
+#include <QTextBlock>
+#include <QTime>
+#include <algorithm>
+#include <cmath>
+
+const QList<Console::CommandSpec> Console::builtins = {
+    {"help", "[command]", "Show commands or details for one command"},
+    {"status", "", "Show connection, shortcuts and widget diagnostics"},
+    {"profile", "[competitive|balanced|quality]",
+     "Show or change widget animations"},
+    {"console.motion", "true|false",
+     "Animate the console independently of widgets"},
+    {"clear", "", "Clear the console log"},
+    {"bind", "[action key | reset]",
+     "List shortcuts or set console, overlay or edit. Try bind console F2 or "
+     "bind edit off."},
+    {"overlay.edit", "", "Move and resize widgets"},
+    {"overlay.toggle", "", "Show or hide the HUD"},
+    {"events.watch", "Name", "Inspect one event while the console is open"},
+    {"events.stop", "", "Stop inspecting event data"},
+    {"events.list", "", "List available Lua events"},
+    {"plugin.list", "", "List installed plugins and their status"},
+    {"plugin.reload", "[id]", "Reload one or all enabled plugins"},
+    {"plugin.enable", "id", "Enable a plugin"},
+    {"plugin.disable", "id", "Disable a plugin"},
+    {"plugin.settings", "id", "List a plugin's current settings"},
+    {"plugin.set", "id key value", "Change a plugin setting"},
+    {"plugin.data", "id", "Show saved key count, size and storage file"},
+    {"plugin.data.reset", "id", "Clear one plugin's data for all accounts"},
+    {"plugin.reset", "id", "Restore default settings for one plugin"},
+    {"player.list", "", "List accounts in the current match"},
+    {"player.select", "N", "Select a row from player.list"},
+    {"player.status", "", "Show the selected player"},
+    {"player.opponents", "", "Show previous meetings with opponents"},
+    {"player.history.reset", "",
+     "Clear the selected player's encounter history"},
+    {"factory.reset", "",
+     "Reset RLOverlay and exit. Test modes reset test data only"},
+    {"player.clear", "", "Clear the selected player"},
+    {"console.width", "30–100", "Set centered width in percent"},
+    {"console.height", "20–95", "Set height in percent"},
+    {"console.opacity", "0.4–1", "Set background opacity"},
+    {"console.font_size", "11–28", "Set text size in pixels"},
+    {"console.fullwidth", "true|false", "Toggle edge-to-edge width"},
+    {"quit", "", "Exit RLOverlay"}};
+namespace {
+QFont uiFont() { return QFontDatabase::systemFont(QFontDatabase::GeneralFont); }
+
+class CompletionRows final : public QStyledItemDelegate {
+public:
+  using QStyledItemDelegate::QStyledItemDelegate;
+  int column = 0;
+  QFont detailFont;
+
+  void paint(QPainter *p, const QStyleOptionViewItem &opt,
+             const QModelIndex &index) const override {
+    p->save();
+    const bool selected = opt.state & QStyle::State_Selected;
+    if (selected) {
+      p->setPen(Qt::NoPen);
+      p->setBrush(QColor("#1c3943"));
+      p->drawRoundedRect(opt.rect, 4, 4);
+    }
+    auto area = opt.rect.adjusted(10, 0, -10, 0);
+    const auto value = index.data(Qt::UserRole).toString().section(' ', -1);
+    if (!value.isEmpty()) {
+      p->setFont(opt.font);
+      p->setPen(QColor(selected ? "#90f5dc" : "#edf4ff"));
+      p->drawText(
+          area, Qt::AlignVCenter | Qt::AlignLeft,
+          opt.fontMetrics.elidedText(value, Qt::ElideRight, area.width()));
+      area.setLeft(area.left() + column + 20);
+    }
+    if (area.width() > 0) {
+      p->setFont(detailFont);
+      p->setPen(QColor(selected ? "#c2e2df" : "#a5b9d2"));
+      p->drawText(area, Qt::AlignVCenter | Qt::AlignLeft,
+                  p->fontMetrics().elidedText(index.data().toString(),
+                                              Qt::ElideRight, area.width()));
+    }
+    p->restore();
+  }
+};
+
+class Prompt final : public QLineEdit {
+public:
+  QString suffix;
+  QRect suffixRect() const {
+    return {cursorRect().center().x() + 1, 0,
+            fontMetrics().horizontalAdvance(suffix) + 2, height()};
+  }
+  void mousePressEvent(QMouseEvent *event) override {
+    if (event->button() == Qt::LeftButton && !suffix.isEmpty() &&
+        cursorPosition() == text().size() && !hasSelectedText() &&
+        suffixRect().contains(event->position().toPoint())) {
+      const auto completion = suffix;
+      insert(completion);
+      return;
+    }
+    QLineEdit::mousePressEvent(event);
+  }
+  void paintEvent(QPaintEvent *event) override {
+    QLineEdit::paintEvent(event);
+    if (suffix.isEmpty() || hasSelectedText() ||
+        cursorPosition() != text().size())
+      return;
+    QPainter p(this);
+    p.setPen(QColor("#8495af"));
+    p.drawText(suffixRect(), Qt::AlignVCenter | Qt::AlignLeft, suffix);
+  }
+};
+} // namespace
+
+Console::Console(const QString &file) : prefs(file, QSettings::IniFormat) {
+  widthPct = qBound(30, prefs.value("width", 65).toInt(), 100);
+  heightPct = qBound(20, prefs.value("height", 45).toInt(), 95);
+  pixels = qBound(11, prefs.value("font_size", 16).toInt(), 28);
+  opacity = qBound(.4, prefs.value("opacity", .95).toDouble(), 1.);
+  slideEnabled = prefs.value("motion", true).toBool();
+  full = prefs.value("fullwidth", false).toBool();
+  panel = new QWidget(this);
+  panel->setObjectName("surface");
+  panel->setAttribute(Qt::WA_StyledBackground);
+  auto *stack = new QVBoxLayout(panel);
+  stack->setContentsMargins(0, 0, 0, 0);
+  stack->setSpacing(0);
+  auto *head = new QHBoxLayout;
+  head->setContentsMargins(20, 10, 14, 10);
+  head->setSpacing(12);
+  auto label = [](QString text, QString name) {
+    auto *out = new QLabel(text);
+    out->setObjectName(name);
+    out->setTextFormat(Qt::PlainText);
+    return out;
+  };
+  head->addWidget(label(">_", "mark"));
+  head->addWidget(label("RLOverlay", "brand"));
+  head->addWidget(label("Console", "subtitle"));
+  head->addStretch();
+  state = label("", "state");
+  plugins = label("", "plugins");
+  head->addWidget(state);
+  head->addWidget(plugins);
+  auto button = [&](QString text, QString tip, auto fn) {
+    auto *b = new QPushButton(text);
+    b->setToolTip(tip);
+    b->setAccessibleName(tip);
+    b->setFocusPolicy(Qt::NoFocus);
+    b->setCursor(Qt::PointingHandCursor);
+    connect(b, &QPushButton::clicked, this, fn);
+    head->addWidget(b);
+    return b;
+  };
+  auto openSearch = [this] {
+    search->parentWidget()->show();
+    search->setFocus();
+    search->selectAll();
+  };
+  // Keep the dropdown on the console surface. A native popup grabs the
+  // pointer, so another click on the opener may never reach the button.
+  profileButton = button("", "Widget animation profile", [this] {
+    if (profileMenu->isVisible()) {
+      profileMenu->hide();
+      input->setFocus();
+      return;
+    }
+    profileMenu->move(profileButton->x(),
+                      profileButton->geometry().bottom() + 5);
+    profileMenu->setCurrentRow(profileRow);
+    profileMenu->raise();
+    profileMenu->show();
+    profileMenu->setFocus();
+  });
+  profileButton->setObjectName("profile");
+  profileMenu = new QListWidget(panel);
+  profileMenu->setObjectName("profiles");
+  profileMenu->hide();
+  profileMenu->setFixedSize(208, 112);
+  profileMenu->setCursor(Qt::PointingHandCursor);
+  profileMenu->installEventFilter(this);
+  for (QString title : {"Competitive", "Balanced", "Quality"}) {
+    auto detail = title == "Competitive" ? "Off"
+                  : title == "Balanced"  ? "30 FPS"
+                                         : "60 FPS";
+    auto *item = new QListWidgetItem(title + "     " + detail, profileMenu);
+    item->setData(Qt::UserRole, title.toLower());
+  }
+  auto choose = [this](QListWidgetItem *item) {
+    if (!profileMenu->isVisible())
+      return;
+    profileMenu->hide();
+    if (execute)
+      execute("profile " + item->data(Qt::UserRole).toString());
+    input->setFocus();
+  };
+  connect(profileMenu, &QListWidget::itemClicked, this, choose);
+  connect(profileMenu, &QListWidget::itemActivated, this, choose);
+  setProfile("balanced");
+  button("Find", "Search log (Ctrl+F)", openSearch);
+  expand = button("", "Toggle full width (F11)", [this] {
+    configure("console.fullwidth", full ? "false" : "true");
+  });
+  button("×", "Close console (Esc)", [this] {
+    slideTo(false);
+  })->setObjectName("close");
+  stack->addLayout(head);
+  auto *findBar = new QWidget;
+  auto *findRow = new QHBoxLayout(findBar);
+  findRow->setContentsMargins(20, 2, 20, 8);
+  search = new QLineEdit;
+  search->setObjectName("search");
+  search->setPlaceholderText("Search the log");
+  search->setToolTip(
+      "Enter finds the next match. Shift+Enter finds the previous one.");
+  search->setClearButtonEnabled(true);
+  match = label("", "match");
+  findRow->addWidget(search);
+  findRow->addWidget(match);
+  stack->addWidget(findBar);
+  findBar->hide();
+  log = new QPlainTextEdit;
+  log->setReadOnly(true);
+  log->setMaximumBlockCount(500);
+  log->setUndoRedoEnabled(false);
+  log->setObjectName("log");
+  log->setFocusPolicy(Qt::ClickFocus);
+  stack->addWidget(log, 1);
+  // Float over the log so typing never resizes or scrolls the output.
+  suggestions = new QListWidget(log);
+  suggestions->setObjectName("suggestions");
+  suggestions->setItemDelegate(new CompletionRows(suggestions));
+  suggestions->setFocusPolicy(Qt::NoFocus);
+  suggestions->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+  suggestions->setCursor(Qt::PointingHandCursor);
+  suggestions->hide();
+  connect(suggestions, &QListWidget::itemClicked, this,
+          [this](QListWidgetItem *item) {
+            const auto command = item->data(Qt::UserRole).toString();
+            if (command.isEmpty())
+              return;
+            input->setText(command);
+            input->setFocus();
+            suggestions->hide();
+          });
+  log->installEventFilter(this);
+  auto *line = new QHBoxLayout;
+  line->setContentsMargins(20, 8, 20, 4);
+  line->setSpacing(10);
+  line->addWidget(label("❯", "mark"));
+  input = new Prompt;
+  input->setObjectName("command");
+  connect(&focusRequest, &QTimer::timeout, this, &Console::finishFocusRequest);
+  input->setPlaceholderText("Enter a command");
+  input->setMaxLength(1024);
+  line->addWidget(input, 1);
+  auto *run = new QPushButton("↵  Run");
+  run->setFocusPolicy(Qt::NoFocus);
+  run->setCursor(Qt::PointingHandCursor);
+  connect(run, &QPushButton::clicked, this, &Console::submit);
+  line->addWidget(run);
+  stack->addLayout(line);
+  auto *hint = label("Tab  Complete     ↑ ↓  History     Ctrl+F  Find     F11  "
+                     "Width     Esc  Close",
+                     "hint");
+  hint->setMinimumWidth(0);
+  hint->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+  stack->addWidget(hint);
+  grip = new QWidget;
+  grip->setObjectName("grip");
+  grip->setFixedHeight(14);
+  grip->setCursor(Qt::SizeVerCursor);
+  grip->setToolTip("Drag to resize");
+  auto *handle = new QHBoxLayout(grip);
+  handle->setContentsMargins(0, 3, 0, 6);
+  auto *stripe = label("", "stripe");
+  stripe->setFixedSize(58, 4);
+  stripe->setAttribute(Qt::WA_TransparentForMouseEvents);
+  handle->addWidget(stripe);
+  stack->addWidget(grip);
+  for (QObject *control : QList<QObject *>{input, search, grip})
+    control->installEventFilter(this);
+  connect(input, &QLineEdit::returnPressed, this, &Console::submit);
+  connect(input, &QLineEdit::textChanged, this, &Console::suggest);
+  connect(input, &QLineEdit::textEdited, this,
+          [this] { historyPos = history.size(); });
+  connect(search, &QLineEdit::textChanged, this, [this] { find(false, true); });
+  new QShortcut(QKeySequence::Find, this, openSearch);
+  new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_L), this, [this] {
+    log->clear();
+    match->clear();
+  });
+  new QShortcut(QKeySequence(Qt::Key_F11), this, [this] { expand->click(); });
+  new QShortcut(QKeySequence(Qt::Key_Escape), this, [this, findBar] {
+    if (profileMenu->isVisible()) {
+      profileMenu->hide();
+      input->setFocus();
+    } else if (findBar->isVisible()) {
+      search->clear();
+      findBar->hide();
+      input->setFocus();
+    } else
+      slideTo(false);
+  });
+  slide.setTargetObject(panel);
+  slide.setPropertyName("pos");
+  connect(&slide, &QPropertyAnimation::finished, this, [this] {
+    if (closing)
+      dismiss();
+  });
+  style();
+  suggest();
+}
+
+void Console::style() {
+  panel->setStyleSheet(QString(R"(
+    #surface { background:rgba(12,19,32,%1);border:1px solid #394961;border-top:none;border-bottom-left-radius:14px;border-bottom-right-radius:14px; }
+    QLabel,QPushButton {font-size:14px;font-weight:600;color:#a5b5cc;background:transparent;}
+    #brand {font-size:16px;color:#edf4ff;}
+    #mark {color:#7ceacf;font-size:20px;}
+    #state {color:#7ceacf;}
+    #plugins {padding-right:10px;}
+    QPushButton {padding:6px 9px;border-radius:5px;}
+    QPushButton:hover {background:#283b52;color:white;}
+    #profile {background:#1c343c;color:#8df4da;border:1px solid #355659;padding:5px 10px;}
+    #profile:hover {background:#28494f;}
+    #profile:disabled {background:#202c3e;color:#a5b5cc;border-color:#394961;}
+    #profiles {background:#121e30;color:#e0eaf9;border:1px solid #394961;padding:4px;font-size:14px;font-weight:600;outline:none;}
+    #profiles::item {height:34px;padding-left:12px;}
+    #profiles::item:selected {color:#8df4da;background:#1c343c;}
+    #profiles::item:hover {background:#304259;}
+    #close {font-size:19px;padding:2px 7px;}
+    QPlainTextEdit,QLineEdit {background:transparent;color:#edf4ff;border:none;selection-background-color:#28557a;selection-color:white;}
+    #log {border-top:1px solid #304057;border-bottom:1px solid #304057;padding:10px 16px;}
+    #suggestions {background:#131f31;color:#c7d5e9;border:1px solid #3c5069;border-radius:7px;outline:none;padding:4px;}
+    #search {background:#1c2a3e;border-radius:5px;padding:5px 9px;}
+    #command {padding:5px 0;}
+    #hint {font-size:13px;font-weight:400;color:#adc0d9;padding:0 20px 0 46px;}
+    #stripe {background:#60758f;border-radius:2px;}
+    QScrollBar:vertical {background:transparent;width:9px;}
+    QScrollBar::handle:vertical {background:#435574;min-height:25px;border-radius:4px;}
+    QScrollBar::add-line:vertical,QScrollBar::sub-line:vertical {height:0;}
+  )")
+                           .arg(qRound(opacity * 255)));
+  QFont font;
+  font.setFamilies({"JetBrains Mono", "Cascadia Mono", "Consolas",
+                    "DejaVu Sans Mono", "monospace"});
+  font.setStyleHint(QFont::Monospace);
+  font.setPixelSize(pixels);
+  log->setFont(font);
+  input->setFont(font);
+  auto body = uiFont();
+  body.setPixelSize(pixels);
+  search->setFont(body);
+  log->setTabStopDistance(QFontMetricsF(font).horizontalAdvance('M') * 31);
+  font.setPixelSize(qBound(12, pixels - 2, 20));
+  suggestions->setFont(font);
+  auto *rows = static_cast<CompletionRows *>(suggestions->itemDelegate());
+  rows->detailFont = uiFont();
+  rows->detailFont.setPixelSize(font.pixelSize());
+}
+
+void Console::fit(QSize screen) {
+  profileMenu->hide();
+  output = screen;
+  int w = full ? screen.width()
+               : qBound(qMin(620, screen.width()),
+                        qRound(screen.width() * widthPct / 100.),
+                        qMin(1800, screen.width()));
+  int h = qBound(qMin(215 + pixels * 2, screen.height()),
+                 qRound(screen.height() * heightPct / 100.), screen.height());
+  bool shown = isVisible();
+  slide.stop();
+  closing = false;
+  setFixedSize(w, h);
+  panel->setGeometry(rect());
+  expand->setText(full ? "Center" : "Full width");
+  panel->findChild<QLabel *>("subtitle")->setVisible(w >= 850);
+  plugins->setVisible(w >= 755);
+  state->setVisible(w >= 665);
+  positionWindow(*this, {(screen.width() - w) / 2, 0}, true);
+  if (shown && !isVisible())
+    openPrompt();
+}
+void Console::setConnection(QString text, bool warning) {
+  state->setText("●  " + text);
+  state->setStyleSheet(warning ? "color:#ffc47c;" : "color:#7ceacf;");
+}
+void Console::setPluginCommands(const QMap<QString, QString> &entries,
+                                bool dev) {
+  argumentPrefix.clear();
+  commands = builtins;
+  if (dev) {
+    commands.removeIf([](const CommandSpec &c) {
+      return c.name == "plugin.enable" || c.name == "plugin.disable" ||
+             c.name == "plugin.reload" || c.name == "plugin.data.reset" ||
+             c.name == "factory.reset";
+    });
+    commands.append(
+        {"plugin.preview", "id|stop", "Preview one widget and reload on save"});
+    commands.append({"events.emit", "Name [JSON]",
+                     "Simulate a Stats API packet in the preview"});
+  }
+  for (auto it = entries.cbegin(); it != entries.cend(); ++it)
+    commands.append({it.key(), "[args]", it.value()});
+  suggest();
+}
+void Console::setProfile(QString name, bool locked) {
+  for (int row = 0; row < profileMenu->count(); ++row)
+    if (profileMenu->item(row)->data(Qt::UserRole) == name)
+      profileRow = row;
+  name[0] = name[0].toUpper();
+  profileButton->setText(name + (locked ? "" : "  ▾"));
+  profileButton->setEnabled(!locked);
+  profileButton->setToolTip(locked ? "Widget animations disabled at launch"
+                                   : "Widget animation profile");
+}
+void Console::setPlugins(int count) {
+  plugins->setText(QString::number(count) +
+                   (count == 1 ? " plugin" : " plugins"));
+}
+void Console::toggle(bool motion) {
+  motionAllowed = motion;
+  slideTo(!isVisible() || closing);
+}
+void Console::openPrompt() {
+  // Select the recipient before the compositor delivers the first key.
+  input->setFocus(Qt::ShortcutFocusReason);
+  if (!isActiveWindow() && setLayerKeyboardExclusive(*this, true))
+    focusRequest.start(250);
+  show();
+  raise();
+  activateWindow();
+  input->setFocus(Qt::ShortcutFocusReason);
+}
+
+void Console::changeEvent(QEvent *event) {
+  QWidget::changeEvent(event);
+  if (event->type() == QEvent::ActivationChange && isActiveWindow())
+    finishFocusRequest();
+}
+
+void Console::finishFocusRequest() {
+  if (!focusRequest.isActive())
+    return;
+  focusRequest.stop();
+  setLayerKeyboardExclusive(*this, false);
+}
+
+void Console::dismiss() {
+  pendingCommand.clear();
+  profileMenu->hide();
+  finishFocusRequest();
+  resizing = false;
+  slide.stop();
+  closing = false;
+  hide();
+  search->clear();
+  search->parentWidget()->hide();
+}
+void Console::slideTo(bool open) {
+  if (!open)
+    pendingCommand.clear();
+  slide.stop();
+  closing = !open;
+  if (!open)
+    finishFocusRequest();
+  if (open) {
+    if (!isVisible())
+      panel->move(0, -height());
+    openPrompt();
+    for (const auto &entry : std::as_const(pending))
+      append(entry);
+    pending.clear();
+  }
+  auto end = QPoint(0, open ? 0 : -height());
+  if (!motionAllowed || !slideEnabled) {
+    panel->move(end);
+    if (!open)
+      dismiss();
+    return;
+  }
+  slide.setDuration(open ? 180 : 130);
+  slide.setEasingCurve(open ? QEasingCurve::OutCubic : QEasingCurve::InCubic);
+  slide.setStartValue(panel->pos());
+  slide.setEndValue(end);
+  slide.start();
+}
+void Console::write(QString message, Level level) {
+  Entry entry{QTime::currentTime().toString("HH:mm:ss"), message, level};
+  if (!isVisible()) {
+    if (pending.size() >= 250)
+      pending.removeFirst();
+    pending.append(entry);
+  } else
+    append(entry);
+}
+void Console::append(const Entry &entry) {
+  auto *scroll = log->verticalScrollBar();
+  bool follow =
+      scroll->value() >= scroll->maximum() - 1 && !search->isVisible();
+  QTextCursor cursor(log->document());
+  cursor.movePosition(QTextCursor::End);
+  // Fold only consecutive event names. Keep inspected payloads verbatim.
+  bool simple = entry.level == Event && !entry.text.contains(' ') &&
+                !entry.text.isEmpty();
+  if (simple && lastEvent == entry.text && !log->document()->isEmpty() &&
+      !search->isVisible()) {
+    cursor.movePosition(QTextCursor::StartOfBlock, QTextCursor::KeepAnchor);
+    cursor.removeSelectedText();
+    ++repeats;
+  } else {
+    if (!log->document()->isEmpty())
+      cursor.insertBlock();
+    repeats = 1;
+  }
+  lastEvent = simple ? entry.text : QString();
+  QTextCharFormat time, body, code;
+  time.setForeground(QColor("#8fa5c1"));
+  time.setProperty(QTextFormat::FontPixelSize, qMax(11, pixels - 3));
+  body.setFontFamilies(uiFont().families());
+  body.setForeground(QColor("#e1e9f7"));
+  code.setForeground(QColor("#80ead2"));
+  cursor.insertText(entry.time + "   ", time);
+  if (entry.level == Command)
+    cursor.insertText("❯ " + entry.text, code);
+  else if (entry.level == Event) {
+    code.setForeground(QColor("#a3bbd9"));
+    cursor.insertText(entry.text, code);
+  } else if (entry.level == Guide) {
+    // Only app-authored instructions mark inline commands with backticks.
+    bool literal = false;
+    for (const auto &part : entry.text.split('`')) {
+      cursor.insertText(part, literal ? code : body);
+      literal = !literal;
+    }
+  } else {
+    if (entry.level == Warning || entry.level == Error) {
+      auto label = body;
+      label.setFontWeight(QFont::DemiBold);
+      label.setForeground(QColor(entry.level == Error ? "#ff929f" : "#ffcc81"));
+      cursor.insertText(entry.level == Error ? "Error  " : "Warning  ", label);
+    }
+    bool first = true;
+    for (const auto &line : entry.text.split('\n')) {
+      if (!first)
+        cursor.insertText("\n           ", time);
+      const auto tab = line.indexOf('\t');
+      if (tab > 0) {
+        cursor.insertText(line.left(tab), code);
+        cursor.insertText(
+            (log->viewport()->width() < log->tabStopDistance() * 1.5 ? "  "
+                                                                     : "\t") +
+                line.mid(tab + 1),
+            body);
+      } else
+        cursor.insertText(line, body);
+      first = false;
+    }
+  }
+  if (repeats > 1)
+    cursor.insertText(QString("  ×%1").arg(repeats), time);
+  if (follow)
+    scroll->setValue(scroll->maximum());
+}
+
+// One missing, extra, replaced or transposed character.
+static bool singleTypo(QStringView a, QStringView b) {
+  if (qAbs(a.size() - b.size()) > 1)
+    return false;
+  while (!a.isEmpty() && !b.isEmpty() && a.front() == b.front()) {
+    a = a.sliced(1);
+    b = b.sliced(1);
+  }
+  if (a.size() > b.size())
+    return a.sliced(1) == b;
+  if (b.size() > a.size())
+    return b.sliced(1) == a;
+  return !a.isEmpty() && (a.sliced(1) == b.sliced(1) ||
+                          (a.size() >= 2 && a[0] == b[1] && a[1] == b[0] &&
+                           a.sliced(2) == b.sliced(2)));
+}
+
+void Console::unknownCommand(const QString &name) {
+  const auto typed = name.toCaseFolded();
+  QStringList prefixes, corrections;
+  for (const auto &cmd : commands) {
+    const auto candidate = cmd.name.toCaseFolded();
+    if (candidate.startsWith(typed))
+      prefixes.append(cmd.name);
+    else if (singleTypo(typed, candidate))
+      corrections.append(cmd.name);
+  }
+  const auto &matches = prefixes.isEmpty() ? corrections : prefixes;
+  if (matches.size() == 1)
+    write("Unknown command. Did you mean “" + matches.first() + "”?", Error);
+  else if (prefixes.size() > 1)
+    write("Unknown command. Several commands start this way. Type more of the "
+          "name.",
+          Error);
+  else
+    write("Unknown command. Type “help” to see available commands.", Error);
+}
+
+void Console::showHelp(const QString &name) {
+  QMap<QString, QList<CommandSpec>> groups;
+  for (const auto &cmd : commands) {
+    if (!name.isEmpty() && cmd.name != name)
+      continue;
+    auto group =
+        cmd.name.contains('.') ? cmd.name.section('.', 0, 0) : "general";
+    groups[group].append(cmd);
+  }
+  if (groups.isEmpty()) {
+    unknownCommand(name);
+    return;
+  }
+  QTextCursor cursor(log->document());
+  cursor.movePosition(QTextCursor::End);
+  auto insert = [&](const QString &text, const char *color,
+                    bool prose = false) {
+    QTextCharFormat fmt;
+    if (prose)
+      fmt.setFontFamilies(uiFont().families());
+    fmt.setForeground(QColor(color));
+    cursor.insertText(text, fmt);
+  };
+  cursor.beginEditBlock();
+  for (auto it = groups.cbegin(); it != groups.cend(); ++it) {
+    if (name.isEmpty())
+      insert("\n\n" + it.key().toUpper(), "#a5b9d6");
+    for (const auto &cmd : it.value()) {
+      insert("\n  " + cmd.name, "#85ead6");
+      if (!cmd.args.isEmpty())
+        insert(" " + cmd.args, "#a5b9d6");
+      bool narrow = log->viewport()->width() < log->tabStopDistance() * 2;
+      bool longUsage = cmd.name.size() + cmd.args.size() >= 27;
+      insert((narrow || longUsage ? "\n    " : "\t") + cmd.description,
+             "#dce5f3", true);
+    }
+  }
+  cursor.endEditBlock();
+  log->verticalScrollBar()->setValue(log->verticalScrollBar()->maximum());
+}
+
+// Filter locally while typing a token. Fetch plugin data only at word
+// boundaries.
+const QMap<QString, QString> &Console::choices(const QString &prefix) {
+  if (argumentPrefix != prefix) {
+    argumentPrefix = prefix;
+    argumentChoices = loadChoices(prefix.split(' '));
+  }
+  return argumentChoices;
+}
+
+QMap<QString, QString> Console::loadChoices(const QStringList &words) const {
+  QMap<QString, QString> result;
+  const auto &key = words.first();
+  const auto spec =
+      std::find_if(commands.cbegin(), commands.cend(),
+                   [&](const auto &cmd) { return cmd.name == key; });
+  if (spec == commands.cend() || spec->args.isEmpty())
+    return {};
+  if (words.size() == 1 && key == "help") {
+    for (const auto &cmd : commands)
+      result[cmd.name] = cmd.description;
+  } else if (words.size() == 1 && key.startsWith("console.")) {
+    if (spec->args == "true|false")
+      return {{"true", "On"}, {"false", "Off"}};
+    result[""] = spec->description + "   " + spec->args;
+  } else if (arguments) {
+    result = arguments(words);
+  }
+  return result;
+}
+
+void Console::suggest() {
+  const QString text = input->text();
+  const int start = text.lastIndexOf(' ') + 1;
+  const QString prefix = text.left(start), partial = text.mid(start);
+  options.clear();
+  option = -1;
+  suggestions->clear();
+  auto *delegate = static_cast<CompletionRows *>(suggestions->itemDelegate());
+  delegate->column = 0;
+  const auto metrics = suggestions->fontMetrics();
+  const QFontMetrics detailMetrics(delegate->detailFont);
+  int detailWidth = 0;
+  auto add = [&](const QString &value, const QString &description) {
+    if (!value.startsWith(partial,
+                          start ? Qt::CaseInsensitive : Qt::CaseSensitive))
+      return;
+    const QString full = prefix + value;
+    options.append(full);
+    if (text.isEmpty())
+      return;
+    delegate->column = qMax(delegate->column, metrics.horizontalAdvance(value));
+    detailWidth =
+        qMax(detailWidth, detailMetrics.horizontalAdvance(description));
+    auto *item = new QListWidgetItem(description, suggestions);
+    item->setData(Qt::AccessibleTextRole, value + "  " + description);
+    item->setData(Qt::UserRole, full);
+    item->setToolTip(full + "\n" + description);
+  };
+  if (!start) {
+    argumentPrefix.clear();
+    for (const auto &cmd : commands)
+      add(cmd.name, cmd.description);
+  } else if (!prefix.simplified().isEmpty()) {
+    auto values = choices(prefix.simplified());
+    const auto hint = values.take("");
+    for (auto it = values.cbegin(); it != values.cend(); ++it)
+      add(it.key(), it.value());
+    if (!hint.isEmpty() && partial.isEmpty()) {
+      auto *row = new QListWidgetItem(hint, suggestions);
+      row->setFlags(Qt::NoItemFlags);
+      detailWidth = qMax(detailWidth, detailMetrics.horizontalAdvance(hint));
+    }
+  }
+  auto *prompt = static_cast<Prompt *>(input);
+  const bool inlineOnly = suggestions->count() == 1 && options.size() == 1 &&
+                          options.first().startsWith(text);
+  prompt->suffix = inlineOnly ? options.first().mid(text.size()) : QString();
+  input->update();
+  if (inlineOnly || !suggestions->count() || !input->hasFocus() ||
+      options.contains(text)) {
+    suggestions->hide();
+    return;
+  }
+  const int rowHeight = metrics.height() + 12;
+  for (int i = 0; i < suggestions->count(); ++i)
+    suggestions->item(i)->setSizeHint({1, rowHeight});
+  const int rows = qMin(4, suggestions->count());
+  const int h = qMin(log->height() - 12, rows * rowHeight + 10);
+  const int w = delegate->column + detailWidth + (delegate->column ? 20 : 0) +
+                (rows < suggestions->count() ? 42 : 32);
+  suggestions->setGeometry(36, log->height() - h - 6,
+                           std::min({w, log->width() - 56, 720}), h);
+  suggestions->setCurrentRow(-1);
+  suggestions->scrollToTop();
+  suggestions->raise();
+  suggestions->show();
+}
+void Console::find(bool backwards, bool restart) {
+  if (search->text().isEmpty()) {
+    auto cursor = log->textCursor();
+    cursor.clearSelection();
+    log->setTextCursor(cursor);
+    match->clear();
+    return;
+  }
+  auto flags =
+      backwards ? QTextDocument::FindBackward : QTextDocument::FindFlags();
+  auto rewind = [&] {
+    log->moveCursor(backwards ? QTextCursor::End : QTextCursor::Start);
+  };
+  if (restart)
+    rewind();
+  bool found = log->find(search->text(), flags);
+  if (!found) {
+    rewind();
+    found = log->find(search->text(), flags);
+  }
+  match->setText(found ? "Match" : "No matches");
+}
+bool Console::eventFilter(QObject *obj, QEvent *event) {
+  if ((obj == log && event->type() == QEvent::Resize) ||
+      (obj == input && event->type() == QEvent::FocusOut))
+    suggestions->hide();
+  if (obj == profileMenu && event->type() == QEvent::FocusOut)
+    profileMenu->hide();
+  if (obj == grip) {
+    if (event->type() == QEvent::MouseButtonPress) {
+      auto *mouse = static_cast<QMouseEvent *>(event);
+      if (mouse->button() != Qt::LeftButton)
+        return false;
+      dragY = qRound(mouse->globalPosition().y());
+      dragHeight = height();
+      resizing = true;
+      return true;
+    }
+    if (resizing && event->type() == QEvent::MouseMove) {
+      int h = dragHeight +
+              qRound(static_cast<QMouseEvent *>(event)->globalPosition().y()) -
+              dragY;
+      heightPct = qBound(20, qRound(h * 100. / output.height()), 95);
+      fit(output);
+      return true;
+    }
+    if (resizing && event->type() == QEvent::MouseButtonRelease) {
+      resizing = false;
+      save();
+      return true;
+    }
+  }
+  if (event->type() != QEvent::KeyPress)
+    return false;
+  auto *key = static_cast<QKeyEvent *>(event);
+  if (obj == search &&
+      (key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter)) {
+    find(key->modifiers().testFlag(Qt::ShiftModifier));
+    return true;
+  }
+  if (obj != input)
+    return false;
+  if (key->key() == Qt::Key_Tab || key->key() == Qt::Key_Backtab) {
+    const bool reverse = key->key() == Qt::Key_Backtab ||
+                         key->modifiers().testFlag(Qt::ShiftModifier);
+    const auto text = input->text();
+    // Typed exact matches advance to the next argument. While cycling a
+    // visible list, Space accepts the highlighted choice and moves on.
+    if (!reverse && !suggestions->isVisible() && options.contains(text) &&
+        !choices(text.simplified()).isEmpty()) {
+      input->setText(text + " ");
+      return true;
+    }
+    if (!options.isEmpty()) {
+      const int n = options.size();
+      option = reverse ? (option < 0 ? n - 1 : (option + n - 1) % n)
+                       : (option + 1) % n;
+      // Completing a command must not filter away the other prefix matches.
+      const QSignalBlocker blocker(input);
+      static_cast<Prompt *>(input)->suffix.clear();
+      input->setText(options[option]);
+      if (suggestions->isVisible() && n > 1) {
+        suggestions->setCurrentRow(option);
+        suggestions->scrollToItem(suggestions->currentItem());
+      } else {
+        suggestions->hide();
+      }
+    }
+    return true;
+  }
+  if (key->key() == Qt::Key_Up || key->key() == Qt::Key_Down) {
+    if (historyPos == history.size())
+      draft = input->text();
+    historyPos = qBound(0, historyPos + (key->key() == Qt::Key_Up ? -1 : 1),
+                        int(history.size()));
+    input->setText(history.value(historyPos, draft));
+    return true;
+  }
+  return false;
+}
+
+bool Console::resetPreferences() {
+  prefs.clear();
+  prefs.sync();
+  return prefs.status() == QSettings::NoError;
+}
+
+void Console::save() {
+  prefs.setValue("width", widthPct);
+  prefs.setValue("height", heightPct);
+  prefs.setValue("font_size", pixels);
+  prefs.setValue("opacity", opacity);
+  prefs.setValue("fullwidth", full);
+  prefs.setValue("motion", slideEnabled);
+  prefs.sync();
+  if (prefs.status() != QSettings::NoError)
+    write("Could not save console preferences", Error);
+}
+void Console::configure(QString key, QString arg) {
+  auto name = key.mid(8);
+  bool ok = false;
+  int number = arg.toInt(&ok);
+  if (name == "opacity") {
+    auto value = arg.toDouble(&ok);
+    if (ok && std::isfinite(value) && value >= .4 && value <= 1)
+      opacity = value;
+    else
+      ok = false;
+  } else if (name == "motion") {
+    if (arg == "true" || arg == "false") {
+      slideEnabled = arg == "true";
+      save();
+      write(slideEnabled ? "Console motion is on" : "Console motion is off");
+      return;
+    }
+    ok = false;
+  } else if (name == "fullwidth") {
+    ok = arg == "true" || arg == "false";
+    if (ok)
+      full = arg == "true";
+  } else if (name == "width" && ok && number >= 30 && number <= 100) {
+    widthPct = number;
+    full = false;
+  } else if (name == "height" && ok && number >= 20 && number <= 95)
+    heightPct = number;
+  else if (name == "font_size" && ok && number >= 11 && number <= 28)
+    pixels = number;
+  else
+    ok = false;
+  if (!ok) {
+    for (const auto &cmd : commands)
+      if (cmd.name == key) {
+        write("Usage: " + key + " " + cmd.args, Warning);
+        return;
+      }
+    unknownCommand(key);
+    return;
+  }
+  style();
+  fit(output);
+  save();
+  write(QString("Console size %1 × %2, text %3 px, opacity %4%")
+            .arg(width())
+            .arg(height())
+            .arg(pixels)
+            .arg(qRound(opacity * 100)));
+}
+
+void Console::submit() {
+  auto cmd = input->text().trimmed();
+  if (!cmd.startsWith("events.emit "))
+    cmd = cmd.simplified();
+  input->clear();
+  if (cmd.isEmpty())
+    return;
+  const auto prior = pendingCommand;
+  pendingCommand.clear();
+  if (cmd == "confirm" || cmd == "cancel") {
+    historyPos = history.size();
+    draft.clear();
+    if (prior.isEmpty() || requested.hasExpired(30000))
+      write("No pending confirmation", Warning);
+    else if (cmd == "cancel")
+      write("Cancelled " + prior);
+    else if (execute)
+      execute(prior);
+    return;
+  }
+  if (history.isEmpty() || history.last() != cmd)
+    history.append(cmd);
+  if (history.size() > 100)
+    history.removeFirst();
+  historyPos = history.size();
+  draft.clear();
+  write(cmd, Command);
+  QString key = cmd.section(' ', 0, 0), arg = cmd.section(' ', 1);
+  if (key == "help") {
+    showHelp(arg);
+    return;
+  }
+  if (key.startsWith("console.")) {
+    configure(key, arg);
+    return;
+  }
+  if (cmd == "clear") {
+    log->clear();
+    match->clear();
+    return;
+  }
+  for (const auto &c : commands)
+    if (key == c.name) {
+      if ((c.args.isEmpty() && !arg.isEmpty()) ||
+          (key == "player.select" && arg.toInt() <= 0)) {
+        write("Usage: " + key + " " + c.args, Warning);
+        return;
+      }
+      if (confirmation) {
+        const auto prompt = confirmation(cmd);
+        if (!prompt.isEmpty()) {
+          pendingCommand = cmd;
+          requested.start();
+          write(prompt + "\nType confirm within 30 seconds to proceed. Any "
+                         "other command cancels.",
+                Warning);
+          return;
+        }
+      }
+      if (execute)
+        execute(cmd);
+      return;
+    }
+  unknownCommand(key);
+}

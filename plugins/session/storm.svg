@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="122" height="68" viewBox="0 0 122 68">
+ <path fill="#8a51ff" d="M2 16l47 10-11 23L9 30l18 3Zm118 0L73 26l11 23 29-19-18 3Z"/>
+ <path fill="#deb5ff" d="M3 9l37 11-13 7 16 9-31-10 13-5Zm116 0L82 20l13 7-16 9 31-10-13-5Z"/>
+ <path fill="#321b60" stroke="#be8aff" stroke-width="3" d="M61 6 88 23 81 47 61 62 41 47 34 23Z"/>
+ <path fill="#f2dcff" d="M31 3l20 19-10 1 1 12-9-15 8-1Zm60 0L71 22l10 1-1 12 9-15-8-1ZM48 46l13 8 13-8-13 13Z"/>
+ <path fill="#fff0ff" d="M60 1l7 7-7 7-6-7Z"/>
+</svg>
