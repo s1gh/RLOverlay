@@ -30,6 +30,7 @@ public:
   bool resetHistory();
   bool resetAll();
   QString console(const QString &cmd);
+  QString playerName() const { return lastName; }
   QString playerStatus(bool changesOnly = false);
   bool inReplay() const;
   QList<QPair<QString, QString>> accounts() const;
@@ -42,7 +43,7 @@ private:
   Detection reported = Detection::Waiting;
   QSqlDatabase db;
   QStringList choices;
-  QString guid;
+  QString guid, lastName;
   QJsonObject counts;
   void refresh();
   int record(const QString &other);

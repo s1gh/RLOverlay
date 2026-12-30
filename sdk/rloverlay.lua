@@ -288,7 +288,8 @@ function rl.store.clearPrefix(prefix) end
 ---@param help string
 ---@param callback RL.CommandHandler
 ---@param complete? fun(args: string): table<string, string>?
-function rl.registerCommand(name, help, callback, complete) end
+---@param resetButtons? string|table<string, string> Saved data button label for reset, or labels keyed by argument.
+function rl.registerCommand(name, help, callback, complete, resetButtons) end
 
 ---@alias RL.Perspective "Fly"|"SoftAttach"|"HardAttach"|"PlayerView"|"AutoCam"|"Camera_Director"
 

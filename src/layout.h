@@ -1,6 +1,8 @@
 #pragma once
 #include <QJsonObject>
+#include <QMap>
 #include <QRect>
+#include <QSet>
 #include <QWidget>
 #include <functional>
 
@@ -30,7 +32,9 @@ struct Item {
 };
 
 class LayoutStore {
-  QString path, group;
+  QString path, monitor, preset;
+  QString key() const { return monitor + "/" + preset; }
+  bool write(const QJsonObject &next);
   QJsonObject data;
   bool valid = true;
 
@@ -39,7 +43,12 @@ public:
   Placement get(QString id, QRect original, QSize screen,
                 ResizeMode mode = ResizeMode::Proportional) const;
   QString profile() const;
-  QStringList names(const QString &monitor) const;
+  bool saveProfile(const QString &name);
+  QString name() const { return preset; }
+  QMap<QString, QStringList> presets() const;
+  LayoutStore forPreset(const QString &name) const;
+  bool copyFrom(const QString &sourceMonitor);
+  bool removePreset();
   bool resetAll();
   bool save(const QList<Item> &items, QString profile);
 };
@@ -53,10 +62,13 @@ public:
   void setProfile(QString name);
   void suspend();
   void finish(bool commit);
+  void waitForHud(const QList<QWidget *> &widgets);
+  void dismiss();
   void refreshSizes();
   void refreshWidget(const QString &id, const QPixmap &image);
 
 protected:
+  bool eventFilter(QObject *, QEvent *) override;
   void paintEvent(QPaintEvent *) override;
   void mousePressEvent(QMouseEvent *) override;
   void mouseMoveEvent(QMouseEvent *) override;
@@ -65,6 +77,7 @@ protected:
   void closeEvent(QCloseEvent *) override;
 
 private:
+  QSet<QObject *> pendingPaints;
   QList<Item> items;
   int selected = 0;
   Qt::Edges edges;

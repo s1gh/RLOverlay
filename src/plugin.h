@@ -20,6 +20,7 @@ public:
   QJsonObject defaults, settings, storage;
   QMap<QString, PluginOption> options;
   QMap<QString, QString> consoleCommands;
+  QString resetButton(const QString &argument) const;
   std::function<void()> storageChanged;
   QMap<QString, QString> complete(const QString &name, const QString &args);
   QString runCommand(const QString &name, const QString &args);
@@ -29,7 +30,7 @@ public:
   bool visibleInMatch() const { return ruleVisible; }
   bool hiddenByUser = false;
   void place(QRect r);
-  QPixmap editorImage();
+  QPixmap editorImage(QSize previewSize = {});
   QRect contentBounds() const { return panel->childrenRect(); }
   void setHudState(HudState state, QWidget *openPanel = nullptr);
   qint64 updates = 0, paints = 0, callbacks = 0;
@@ -38,6 +39,7 @@ protected:
   void paintEvent(QPaintEvent *) override;
 
 private:
+  QMap<QString, QString> resetButtons;
   lua_State *vm = nullptr;
   QHash<QString, HudLabel *> labels;
   Motion &motion;
@@ -49,6 +51,7 @@ private:
   };
   QHash<QLabel *, Artwork> artwork;
   QList<QLabel *> editorPlaceholders;
+  void resizeContent(QSize next);
   void renderArt();
   void applyStyle();
   QRect labelBounds(QLabel *label) const;

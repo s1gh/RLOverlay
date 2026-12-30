@@ -111,9 +111,12 @@ static void testPreview() {
         player["bHasCar"] = true;
       if (joined && !spectating)
         player["PrimaryId"] = "Steam|123|0";
+      QJsonArray players{player};
+      if (playlist == 6)
+        players.append(QJsonObject{{"TeamNum", 1}, {"Name", "Scout"}, {"bBot", true}});
       QJsonObject data{{"MatchGuid", playlist == 6 ? "private" : ""},
                        {"Game", game},
-                       {"Players", QJsonArray{player}}};
+                       {"Players", players}};
       enter("events.emit UpdateState " +
             QString::fromUtf8(
                 QJsonDocument(data).toJson(QJsonDocument::Compact)));
@@ -443,6 +446,14 @@ static void testPreview() {
     enter("plugin.set rivals hideSelf false");
     CHECK(text("count1") == "YOU" && text("name2") == "River");
     CHECK(text("blue") == "1" && text("orange") == "2");
+    roster({me}, "orange");
+    CHECK(!widget()->isVisible());
+    enter("plugin.set rivals hideSelf true");
+    CHECK(!widget()->isVisible());
+    roster({me, scout}, "orange");
+    CHECK(widget()->isVisible() && text("name1") == "Scout");
+    enter("plugin.set rivals hideSelf false");
+    CHECK(widget()->isVisible() && text("count1") == "YOU");
     enter("plugin.preview shots");
     CHECK(text("left") == "7");
     enter("events.emit GoalReplayStart");

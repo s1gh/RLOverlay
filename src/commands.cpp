@@ -67,7 +67,7 @@ QString Overlay::applyProfile(const QString &name) {
     return "Use profile competitive, profile balanced or profile quality";
   if (noMotion)
     return "Widget animations disabled at launch";
-  if (!store.save({}, name))
+  if (!store.saveProfile(name))
     return "Could not save profile";
   configureMotion(name);
   return {};
@@ -241,7 +241,7 @@ void Overlay::execute(const QString &cmd) {
                       "Packets\t" + QString::number(packets) + " received, " +
                           QString::number(invalid) + " invalid",
                       "Animation profile\t" + rendering,
-                      "Layout\t" + layoutName};
+                      "Layout\t" + store.name()};
     if (live || cli.isSet("simulate-hz"))
       lines << "Match updates\t" + (live && !feed.connected()
                                         ? QString("Disconnected")

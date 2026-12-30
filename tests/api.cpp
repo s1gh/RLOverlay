@@ -134,6 +134,7 @@ int main(int argc, char **argv) {
   p.console("player.select 1");
   CHECK(p.api.opponents["Steam|123|1"].toInt(-1) == 1);
   p.console("player.clear");
+  CHECK(p.playerName().isEmpty());
   CHECK(!p.resetHistory());
   CHECK(p.api.me.isEmpty() && p.api.player.isEmpty());
   CHECK(p.playerStatus(true).isEmpty());
@@ -148,6 +149,7 @@ int main(int argc, char **argv) {
   CHECK(p.playerStatus(true).isEmpty());
   CHECK(p.console("player.status").contains("Watching a replay"));
   p.observe("MatchDestroyed", {});
+  CHECK(p.playerName() == "Twin" && p.api.me.isEmpty());
   CHECK(p.console("player.status") == waiting);
   p.observe("UpdateState", data);
   CHECK(p.playerStatus(true) == "Player detected\tTwin (Epic)");

@@ -7,8 +7,8 @@
 namespace WaylandKeys {
 QString layerScript();
 bool disableLayerAnimations();
-void start(QObject &owner, const Bindings &keys,
-           std::function<void(int)> action);
+std::function<void(bool)> start(QObject &owner, const Bindings &keys,
+                                std::function<void(int)> action);
 void reload();
 QString installScript(const QJsonArray &bindings, QStringList &conflicts,
                       const Bindings &keys);

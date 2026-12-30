@@ -7,7 +7,7 @@ Keep the native event API tied to game packets and observable state changes. Put
 ## Implemented
 
 - Optional [Velocity](plugins/velocity) widget with live ball speed, match records and switchable units.
-- [Player setup](README.md#select-your-player) with connection guidance, measured snapshot rate, automatic roster updates and explicit account selection.
+- [Player setup](README.md#select-your-account) with connection guidance, measured snapshot rate, automatic roster updates and explicit account selection.
 - Native [Settings](README.md#settings) for on-demand animated previews, typed controls, layouts, shortcut recording, player selection and confirmed data resets.
 - [Starter widget](examples/starter), LuaLS definitions and automated checks against the running plugin API.
 - Linux and Windows build and test workflows in [GitHub Actions](.github/workflows/ci.yml).
@@ -18,29 +18,31 @@ Keep the native event API tied to game packets and observable state changes. Put
 - Optional Demolition Derby and Session Tracker plugins with account-specific records, combo tiers, win streak badges, recent results and a session preview command.
 - Static SVG backgrounds, bundled typography, dynamic QSS states, fill meters and impact animations.
 - Native HUD and temporary full-display editor with automatic game-monitor detection, optional pinning, independent layout drafts and display context for Lua.
-- Named layouts per monitor, normalized placement, proportional scaling, live preview, guides, keyboard nudges, visibility, undo, reset and cancel.
+- Named HUD presets with monitor-specific previews, copying, confirmed deletion and a protected default. Placement is normalized and animation profiles are shared. The editor supports guides, keyboard nudges, visibility, undo, reset and cancel.
 - Global Competitive, Balanced and Quality profiles with a shared animation timer.
 - Native Hyprland shortcuts with temporary bindings, Wayland portal registration, Linux signal fallback, X11 and Windows hotkeys, console command and startup switch for customization.
 - Event-driven game focus on Windows, native X11, Hyprland, wlroots and optionally KDE Plasma, with on-demand Wayland input and resumable layout drafts.
-- Windows and X11 hotkeys follow game focus. Offscreen session tests cover focus loss during console animation, background shortcuts, repeated focus events and interrupted editing.
+- Windows, X11 and Wayland shortcut registrations follow game focus during normal play. Offscreen session tests cover focus loss during console animation, background shortcuts, repeated focus events and interrupted editing.
 - Persistent console-configurable shortcuts and automatic restoration after Hyprland configuration reloads during game tracking.
 - All six bundled widgets use responsive layouts. Drag a side or Shift-drag a corner to resize freely. The starter demonstrates a row and a portrait column using the same label IDs.
 - Layout errors identify the affected variant. Lua update errors identify the callback and unknown label. The host formats whole-number counters automatically.
 - Optional [Lua visibility rules](README.md#widget-visibility) based on match state, including replay-only widgets. Hidden widgets keep their subscriptions and remain available in the editor.
-- [Data inspection and resets](README.md#inspect-and-reset-local-data) for individual accounts, plugin storage and local factory defaults with confirmation.
+- [Data inspection and resets](README.md#inspect-and-reset-local-data) with player records separated from all-account plugin storage. Lua reset commands supply the individual actions and optional button labels. Local factory reset also requires confirmation.
 
 ## Validation and remaining work
 
-- Continue the [bot match checks](BOT-TEST.md#current-test-progress) with a game restart while the overlay stays open. Check named layouts, shortcut persistence and reset cancellation in a separate test profile.
+**2026-12-31 checkpoint** · The [private match checklist](BOT-TEST.md#current-test-progress) records the completed Hyprland run, including restart recovery, overtime, spectating, team changes, presets, shortcut conflicts, plugin reloads and data resets. Repeat affected checks after changes.
+
+- Investigate intermittent console-opening lag observed during one game. Capture evidence before attributing it to rendering, shortcut registration or compositor behavior.
 - Verify returning opponents, notes, platform IDs, human substitutions, reconnects and rare awards in online matches. Bot matches cannot confirm those cases.
 - Verify console and Settings input in Rocket League on each desktop below. Start with Windows. The cursor fix has been tried on Hyprland, but the shared input surface is specific to native Wayland. Windows and X11 use separate panel windows.
   - [ ] Windows 10/11 in borderless mode
   - [ ] KDE Plasma Wayland with KWayland
   - [ ] Native X11 with compositing
   - [ ] Another supported Wayland compositor, such as Sway
-  - [ ] Hyprland regression check after changes to shared input handling
+  - [x] Hyprland with two monitors and a Steam account. Retest if shared input handling changes.
 
   On each desktop, open the console while driving and during replay. Type immediately with the pointer outside the panel. Move out and back, switch to Settings and back, then try another monitor and workspace. Verify that other apps receive input, Escape and Done restore game control, and ordinary HUD widgets never intercept clicks. Record the desktop, launcher, display mode and any failures. GNOME Wayland remains unsupported.
-- Verify editor focus restoration, input passthrough and monitor hotplug on Hyprland, KDE Plasma, wlroots, X11 and Windows. Check whether empty HUD surfaces affect direct scanout outside the game. Check mixed DPI, ultrawide, rotated displays and negative desktop origins.
-- Compare repeated game benchmarks at both animation rates and verify VRR and direct scanout on hardware.
+- Verify editor focus restoration and input passthrough on the remaining desktops. Test monitor hotplug on all platforms. Check whether empty HUD surfaces affect direct scanout outside the game. Check mixed DPI, ultrawide, rotated displays and negative desktop origins.
+- Later, compare repeated game benchmarks at both animation rates and verify VRR and direct scanout on hardware.
 - Explore additional plugin animations. Evaluate RmlUi with a comparable workload.

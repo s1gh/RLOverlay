@@ -154,6 +154,8 @@ static void testSettings(Focus::Gate &gate, Console *console) {
   CHECK(panel->findChild<QPushButton *>("page-3")->isChecked());
   click("page-0");
   click("page-4");
+  CHECK(!panel->findChild<QPushButton *>("clear-demos"));
+  click("dataScope");
   CHECK(!panel->findChild<QPushButton *>("clear-demos")->isEnabled());
   click("page-0");
   CHECK(!panel->findChild<QPushButton *>("replayPreview"));
@@ -329,6 +331,11 @@ static void testSettings(Focus::Gate &gate, Console *console) {
   click("clearHistory");
   click("confirm");
   CHECK(rivals->storage.size() == 1);
+  CHECK(panel->findChild<QPushButton *>("reset-rivals.reset notes")->text() == "Delete notes");
+  click("reset-rivals.reset notes");
+  CHECK(panel->findChild<QLabel *>("notice")->text().contains("Déjà Vu"));
+  click("cancel");
+  CHECK(rivals->storage.size() == 1);
   click("reset-rivals.reset notes");
   click("confirm");
   CHECK(rivals->storage.isEmpty());
@@ -339,6 +346,7 @@ static void testSettings(Focus::Gate &gate, Console *console) {
   click("togglePlugin");
   CHECK(!plugin("rivals"));
   click("page-4");
+  click("dataScope");
   click("clear-rivals");
   click("confirm");
   CHECK(!plugin("rivals") &&
@@ -375,7 +383,16 @@ static void testSettings(Focus::Gate &gate, Console *console) {
   CHECK(panel->findChild<QLineEdit *>("key-overlay")->text() == "F7");
   CHECK(assigned[0].text() == "F8");
   text("key-overlay", "F8");
-  CHECK(assigned[1].text() != "F8");
+  CHECK(assigned[1].text() == "F3" && draft->text() == "F3");
+  auto *warning = panel->findChild<QLabel *>("waiting");
+  CHECK(warning && warning->text().contains("Toggle RLOverlay console"));
+  draft->setText("f7");
+  click("apply-key-overlay");
+  CHECK(assigned[1].text() == "F7" && draft->text() == "F7");
+  CHECK(warning->text().isEmpty());
+  draft->setText("F8");
+  click("apply-key-overlay");
+  CHECK(assigned[1].text() == "F7" && draft->text() == "F7");
   click("resetKeys");
   gate.update(Window::Passive);
   CHECK(panel->isVisible() && !registered);
@@ -408,16 +425,81 @@ static void testSettings(Focus::Gate &gate, Console *console) {
   click("motion-balanced");
   CHECK(console->findChild<QPushButton *>("profile")->text().startsWith(
       "Balanced"));
+  auto *shots = plugin("shots");
+  CHECK(shots);
+  const auto original = shots->placed;
   if (panel->findChild<QPushButton *>("layout-test"))
     click("layout-test");
   else
     text("layoutName", "test");
-  click("layout-default");
-  click("customize");
-  CHECK(!panel->isVisible());
-  auto *editor = window<Editor>();
-  CHECK(editor && editor->isVisible());
+
+  // Reopen without restarting the host or reloading the plugins.
+  auto openEditor = [&] {
+    if (panel->isVisible())
+      click("customize");
+    else
+      shortcut(3);
+    CHECK(QTest::qWaitFor([shots] { return !shots->isVisible(); }));
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    auto *editor = window<Editor>();
+    CHECK(editor && editor->isVisible());
+    QTest::mouseClick(editor, Qt::LeftButton, {}, shots->placed.center());
+    return editor;
+  };
+  auto *editor = openEditor();
+  const auto before = shots->placed;
+  QTest::keyClick(editor, Qt::Key_R, Qt::ShiftModifier);
+  QTest::keyClick(editor, Qt::Key_Right, Qt::ShiftModifier);
+  QTest::keyClick(editor, Qt::Key_Plus);
+  CHECK(shots->placed == before);
+  auto *tools = editor->findChild<QWidget *>("widgetTools");
+  const auto draftGeometry = tools->geometry();
+  const auto paintsBeforeSave = shots->paints;
+  QPointer<Editor> closing = editor;
+  editor->finish(true);
+  CHECK(closing && closing->isVisible() && shots->isVisible());
+  CHECK(QTest::qWaitFor([&closing] { return !closing || !closing->isVisible(); }));
+  CHECK(shots->paints > paintsBeforeSave);
+  const auto saved = shots->placed;
+  CHECK(saved.x() != original.x() && saved.size() != original.size());
+  CHECK(shots->isVisible() && shots->geometry() == saved);
+  editor = openEditor();
+  CHECK(editor->findChild<QWidget *>("widgetTools")->geometry() == draftGeometry);
+  QTest::keyClick(editor, Qt::Key_Left);
+  closing = editor;
   editor->finish(false);
+  CHECK(closing && closing->isVisible());
+  CHECK(QTest::qWaitFor([&closing] { return !closing || !closing->isVisible(); }));
+  CHECK(shots->geometry() == saved);
+
+  // Moving without resizing should also survive a layout switch.
+  editor = openEditor();
+  QTest::keyClick(editor, Qt::Key_Right);
+  editor->finish(true);
+  const auto moved = saved.translated(1, 0);
+  CHECK(shots->geometry() == moved);
+
+  shortcut(4);
+  click("page-1");
+  click("layout-default");
+  CHECK(shots->geometry() == original);
+  click("layout-test");
+  CHECK(shots->geometry() == moved);
+  CHECK(!panel->findChild<QPushButton *>("deleteLayout-default"));
+  click("deleteLayout-test");
+  click("cancel");
+  CHECK(shots->geometry() == moved);
+  click("deleteLayout-test");
+  click("confirm");
+  CHECK(shots->geometry() == original);
+  CHECK(!panel->findChild<QPushButton *>("layout-test"));
+  text("layoutName", "extra");
+  click("layout-default");
+  click("deleteLayout-extra");
+  click("confirm");
+  CHECK(!panel->findChild<QPushButton *>("layout-extra"));
+  CHECK(shots->geometry() == original);
+  click("done");
   shortcut(1);
   CHECK(console->isVisible());
 }
@@ -460,7 +542,7 @@ void Focus::watch(QObject &owner, Gate &gate) {
     panel->findChild<QPushButton *>("page-3")->click();
     CHECK(!panel->findChild<QPushButton *>("player-Steam|123|0"));
     CHECK(panel->findChild<QLabel *>("setupTitle")->text() ==
-          "Set up your player");
+          "Choose your account");
     CHECK(
         panel->findChild<QLabel *>("stepTitle")->text().contains("Free Play"));
     auto steps = panel->findChildren<QLabel *>("stepDetail");
@@ -527,6 +609,10 @@ void Focus::watch(QObject &owner, Gate &gate) {
         return panel->findChild<QPushButton *>("player-Steam|123|0");
       };
       CHECK(player() && player()->isEnabled());
+      auto *badge = panel->findChild<QLabel *>("playerBadge");
+      CHECK(badge && !badge->pixmap().isNull());
+      for (auto *item : panel->findChildren<QLabel *>())
+        CHECK(!item->text().contains("Steam|123|0"));
       CHECK(panel->findChild<QPushButton *>("done")->isVisible());
       CHECK(!panel->findChild<QPushButton *>("clearPlayer"));
       // A changing clock must not recreate the row or steal keyboard focus.
@@ -537,6 +623,7 @@ void Focus::watch(QObject &owner, Gate &gate) {
       CHECK(panel->focusWidget() == original);
       player()->click();
       CHECK(panel->findChild<QPushButton *>("clearPlayer"));
+      CHECK(panel->findChild<QLabel *>("playerName")->text() == "Alex");
       if (!single)
         CHECK(player() && !player()->isEnabled());
       panel->findChild<QPushButton *>("choosePlugins")->click();

@@ -139,10 +139,10 @@ rl.registerCommand("preview", "Show sample results, e.g. session.preview WLWWW. 
     return {off="Return to your session", WLWWW="Example results",
             WWWWWWWWWW="Preview the crown", [""]="Enter up to 64 wins (W) and losses (L)"}
 end)
-rl.registerCommand("reset", "Clear this account's session record", function(args)
+rl.registerCommand("reset", "Clear wins, losses, streaks and recent results", function(args)
     if args ~= "" then return "Use session.reset" end
     local id = rl.player_id()
     if not id then return "Select your account first" end
     rl.store.set(id, nil)
     return "Session reset", refresh()
-end)
+end, nil, "Reset session")

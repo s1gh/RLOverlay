@@ -376,7 +376,10 @@ void Plugin::renderArt() {
   }
 }
 
-QPixmap Plugin::editorImage() {
+QPixmap Plugin::editorImage(QSize previewSize) {
+  // Reflow the preview without moving the HUD window to a draft position.
+  if (!previewSize.isEmpty())
+    resizeContent(previewSize);
   auto image = grab();
   if (editorPlaceholders.isEmpty())
     return image;
@@ -588,6 +591,19 @@ void Plugin::applyStyle() {
   panel->setStyleSheet(scaledStyle(sheet, layoutScale()));
 }
 
+void Plugin::resizeContent(QSize next) {
+  if (size() == next)
+    return;
+  setFixedSize(next);
+  selectLayout();
+  reflow();
+  panel->setGeometry(rect());
+  for (auto *label : labels)
+    placeLabel(label);
+  renderArt();
+  applyStyle();
+}
+
 void Plugin::place(QRect r) {
   if (resizeMode == ResizeMode::Proportional &&
       qAbs(r.height() -
@@ -596,16 +612,7 @@ void Plugin::place(QRect r) {
                   .scaled(r.size(), Qt::KeepAspectRatio)
                   .expandedTo({1, 1}));
   placed = r;
-  if (size() != r.size()) {
-    setFixedSize(r.size());
-    selectLayout();
-    reflow();
-    panel->setGeometry(rect());
-    for (auto *label : labels)
-      placeLabel(label);
-    renderArt();
-    applyStyle();
-  }
+  resizeContent(r.size());
   if (parentWidget())
     move(r.topLeft());
   else
@@ -670,18 +677,8 @@ bool Plugin::deliver(const QString &event, const QJsonObject &payload,
   return changed;
 }
 
-QMap<QString, QString> Plugin::complete(const QString &name,
-                                        const QString &args) {
-  if (!error.isEmpty() || !completions.contains(name))
-    return {};
-  resetBudget(vm);
-  lua_rawgeti(vm, LUA_REGISTRYINDEX, completions.value(name));
-  push(vm, args);
-  if (lua_pcall(vm, 1, 1, 0)) {
-    qWarning() << id << name << "completion failed" << lua_tostring(vm, -1);
-    lua_pop(vm, 1);
-    return {};
-  }
+// Reset button labels use the same argument keys as console completions.
+static QMap<QString, QString> argumentMap(lua_State *vm) {
   QMap<QString, QString> result;
   if (lua_istable(vm, -1)) {
     lua_pushnil(vm);
@@ -694,6 +691,27 @@ QMap<QString, QString> Plugin::complete(const QString &name,
       lua_pop(vm, 1);
     }
   }
+  return result;
+}
+
+QString Plugin::resetButton(const QString &argument) const {
+  const auto text = resetButtons.value(argument).trimmed();
+  return text.isEmpty() ? "Reset" : text;
+}
+
+QMap<QString, QString> Plugin::complete(const QString &name,
+                                        const QString &args) {
+  if (!error.isEmpty() || !completions.contains(name))
+    return {};
+  resetBudget(vm);
+  lua_rawgeti(vm, LUA_REGISTRYINDEX, completions.value(name));
+  push(vm, args);
+  if (lua_pcall(vm, 1, 1, 0)) {
+    qWarning() << id << name << "completion failed" << lua_tostring(vm, -1);
+    lua_pop(vm, 1);
+    return {};
+  }
+  const auto result = argumentMap(vm);
   lua_pop(vm, 1);
   return result;
 }
@@ -940,6 +958,18 @@ void Plugin::bindApi() {
       luaL_checktype(l, 4, LUA_TFUNCTION);
       lua_pushvalue(l, 4);
       p->completions.insert(name, luaL_ref(l, LUA_REGISTRYINDEX));
+    }
+    if (!lua_isnoneornil(l, 5)) {
+      if (QString::fromUtf8(name) != "reset")
+        return luaL_error(l, "Button labels are only for reset commands");
+      if (lua_type(l, 5) == LUA_TSTRING) {
+        p->resetButtons[QString()] = QString::fromUtf8(lua_tostring(l, 5));
+      } else {
+        luaL_checktype(l, 5, LUA_TTABLE);
+        lua_pushvalue(l, 5);
+        p->resetButtons = argumentMap(l);
+        lua_pop(l, 1);
+      }
     }
     p->consoleCommands.insert(name, help);
     lua_pushvalue(l, 3);

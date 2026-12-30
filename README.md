@@ -74,9 +74,9 @@ bind reset
 
 Use F1–F24, Grave or the vertical bar alone or with modifiers. On a standard Norwegian keyboard the key left of 1 is `|`. The aliases `Bar` and `Pipe` work too. The saved binding appears as `Bar`. For letters and digits, include Ctrl, Alt or Super so normal typing and gameplay remain available. Shift can be added to any combination. Grave refers to the backtick key and depends on keyboard layout. Use `off` to disable an action and `bind reset` to restore all defaults. Invalid combinations and duplicate assignments leave your settings unchanged. The desktop may reserve a requested shortcut. Check `status` for registration errors. If the console key is unavailable, launch with `--console` and run `bind reset`.
 
-Windows and native X11 register the enabled shortcuts when the game gains focus and release them when you switch away. Native Wayland on Lua-based Hyprland uses the [global shortcuts protocol](https://wiki.hypr.land/configuring/core/binds/globals/) and `hyprctl eval` to add temporary bindings. It checks existing key combinations first, leaves conflicts alone, and removes its own binding handles on normal shutdown, including Ctrl+C. No dotfiles are changed. While tracking game focus, RLOverlay rechecks conflicts and restores its temporary bindings after a Hyprland configuration reload. Standalone previews skip the focus watcher, so restart a preview after reloading Hyprland. After a forced kill, restarting and quitting normally clears leftover handles.
+In normal play, shortcuts are registered only while the game or overlay has focus. Switching to another app releases them, even if the HUD remains visible on a different monitor. Standalone developer and preview modes bypass game focus. Use `--no-shortcuts` in those modes to leave desktop shortcuts free. Native Wayland on Lua-based Hyprland uses the [global shortcuts protocol](https://wiki.hypr.land/configuring/core/binds/globals/) and `hyprctl eval` to add temporary bindings. It checks existing key combinations first, leaves conflicts alone, and removes its own binding handles on normal shutdown, including Ctrl+C. No dotfiles are changed. While tracking game focus, RLOverlay rechecks conflicts and restores its temporary bindings after a Hyprland configuration reload. Standalone previews skip the focus watcher, so restart a preview after reloading Hyprland. After a forced kill, restarting and quitting normally clears leftover handles.
 
-Other Wayland sessions request the shortcuts through the desktop GlobalShortcuts portal. The desktop can prompt, change, or decline the proposed keys. Check the startup output or console `status` for registration results. Hyprland should report `3/3 confirmed` when all defaults are available. Use `--no-shortcuts` to opt out. The benchmark runner disables registration during trials. If the desktop does not support automatic assignment, the signal commands above still work and affect all running instances.
+Other Wayland sessions request the shortcuts through the desktop GlobalShortcuts portal. The session closes on focus loss. The desktop can prompt again on return, change, or decline the proposed keys. Check the startup output or console `status` for registration results. Hyprland should report `3/3 confirmed` when all defaults are available. Use `--no-shortcuts` to opt out. The benchmark runner disables registration during trials. If the desktop does not support automatic assignment, the signal commands above still work and affect all running instances.
 
 The console requests focus while open. Escape closes it. Up and Down recall commands. Try `status`, `plugin.list`, `plugin.reload`, `overlay.toggle`, `clear`, `help` and `quit`. Start with `--console` if a shortcut is unavailable. For a first test use training and check focus before playing online.
 
@@ -89,9 +89,11 @@ Open the console with F2 and click **Settings** or enter `settings`. Press Ctrl+
 ```
 
 - **Plugins** shows the selected widget with sample data, even when disabled. Click **Replay animation** with Balanced or Quality selected. Enable Session Tracker to try the recent results slider, summary dropdown and wins color picker. Restoring defaults keeps your results.
-- **HUD layout** lets you create and switch layouts, customize the HUD and set the animation profile. Widget positions are saved per monitor and layout. The selection lasts for this run. Use `--layout NAME` to start with a saved layout.
+- **HUD layout** shows presets for the game monitor. Each thumbnail maps the enabled widgets that you have left visible. The selected name follows the game between monitors for this run. Each monitor saves its own positions, sizes and visibility. If that name is missing on another monitor, widgets use their original positions until you save. Use `--layout NAME` to start with a saved preset.
+  - **Copy from another monitor** appears when another monitor has saved presets. Copying keeps relative positions, widget scales and visibility. The copy is independent. Replacing a local preset requires confirmation.
+  - **Delete** removes a custom preset from the displayed monitor after confirmation. Deleting the active preset switches to `default`. The default preset is protected. Animation profiles apply across all monitors and presets.
 - **Shortcuts** accepts the same keys as `bind`. Click **Record** and press a combination, or type it directly. Escape cancels recording and Delete enters `off`. Press Enter or click **Apply** to save. A key reserved by the desktop may need to be typed manually.
-- **Player** shows the Stats API connection and updates the roster automatically. The first time you open Settings in live mode without a selected account, this page opens first. See [Select your player](#select-your-player).
+- **Player** shows the Stats API connection and updates the roster automatically. The first time you open Settings in live mode without a selected account, this page opens first. See [Select your account](#select-your-account).
 - **Saved data** separates the selected player’s records from plugin storage across all accounts. Enabled plugins can offer individual resets, such as clearing your best demolition combo.
 
 Demo mode uses test plugin preferences and storage and a temporary player profile. **Layouts, animation profiles and shortcuts are shared with live play.** Use `--layout-file` in a separate directory to isolate those files too. Developer mode has its own single-widget console workflow.
@@ -360,7 +362,7 @@ The optional [Déjà Vu widget](plugins/rivals) groups up to eight players by te
 
 For identified opponents, **NEW** means your selected account has no recorded meetings with them. **×3** means three previous matches. The current match counts only once, even if someone leaves and rejoins. Gold highlights the single most frequent opponent when you have met at least twice.
 
-Your row appears first, followed by your teammates and then the opposing team. Turn on **Hide myself** in Settings → Plugins → Déjà Vu or run `plugin.set rivals hideSelf true` to omit your selected account. The header still counts both full teams.
+Déjà Vu hides while you are alone and returns when another player or bot joins. Your row appears first, followed by your teammates and then the opposing team. Turn on **Hide myself** in Settings → Plugins → Déjà Vu or run `plugin.set rivals hideSelf true` to omit your selected account. The header still counts both full teams.
 
 Joins, departures and substitutions appear on the next live roster snapshot. Empty rows disappear. The layout editor shows faint placeholders for unused slots so you can position the full eight-player roster. To opt in, set `"editorPlaceholder":true` on the repeated SVG background. The editor draws placeholders only in empty slots, including the last slot of a partially filled row. Try a full 4v4 in Settings → Plugins → Déjà Vu or run `plugin.preview rivals` in developer mode.
 
@@ -472,6 +474,24 @@ end, function(previous)
 end)
 ```
 
+#### Player records in Settings
+
+Register a command named `reset` to appear under **Settings → Saved data** for the selected player. RLOverlay supplies the plugin heading, confirmation and a **Reset** button. Your handler is responsible for clearing only the selected player's records. The optional fifth argument sets the button text.
+
+```lua
+rl.registerCommand("reset", "Clear your best time", function(args)
+    if args ~= "" then return "Use reset without arguments" end
+    local id = rl.player_id()
+    if not id then return "Select your account first" end
+    rl.store.set(id .. "/best", nil)
+    return "Best time cleared"
+end, nil, "Reset best time")
+```
+
+For multiple actions, return the choices from your completion callback and pass a table of labels such as `{best="Reset best time", all="Reset all times"}` as the fifth argument. Settings uses each choice's description, places `all` last and defaults missing labels to **Reset**. See [Demolition Derby](plugins/demos/main.lua) for a working example.
+
+#### Storage
+
 To make persistence optional, set `"persistStorageWhen": "keepResults"` in the plugin manifest and define `keepResults` as a boolean setting that defaults to false. With the setting off, the host keeps the plugin’s storage in memory across reloads and omits it from disk. Plugin settings are always saved.
 
 Storage supports the same scalar types as settings. A missing key returns `nil`. Use `rl.store.set(key, nil)` to delete it. Use `rl.store.clearPrefix(prefix)` to delete keys starting with a nonempty prefix and return the number removed. For account-specific keys, include the separator after the full player ID. The host batches writes for up to 750 ms and flushes pending changes on reload and normal shutdown. Preferences and storage are scoped to the absolute plugin directory and plugin ID. They are saved as **unencrypted JSON** in `plugins.json` for live play and `plugins-preview.json` for test sources, beside the layout file. Avoid storing secrets.
@@ -557,12 +577,12 @@ python tools/frametimes.py --hz 240 --column frametime baseline.csv listener.csv
 
 The report shows nearest-rank tail percentiles, p99 change and the fraction exceeding two refresh intervals. Compare repeated runs against baseline variation. These numbers cannot establish input latency or guarantee stutter-free play.
 
-## Select your player
+## Select your account
 
 1. Launch `./build/rloverlay --settings` and focus Rocket League. You can also press F2 and open **Settings → Player**. Settings only opens when requested.
-2. Once connected, **Set up your player** shows three steps and the console shortcut. The footer shows the connection and port. If the connection fails, the page shows the [Stats API settings](#live-data) for your configured WebPort. Restart Rocket League after editing its configuration.
+2. Once connected, **Choose your account** shows three steps and the console shortcut. The footer shows the connection and port. If the connection fails, the page shows the [Stats API settings](#live-data) for your configured WebPort. Restart Rocket League after editing its configuration.
 3. Choose **Back to game** and enter **Free Play**. You can also start a private match with bots or join a regular match. When RLOverlay detects a player, a notification appears in the top right for 10 seconds. You can keep driving. If there’s one account, you’ll see its name and platform. With several accounts, you’ll see the player count.
-4. While the notification is visible, press your console shortcut (F2 by default) to go straight to **Player**. If you missed it or closed Settings with Escape, use the same shortcut to open the console and choose **Settings → Player**. Check your name and full account ID, then choose **This is me**. The overlay never selects a player automatically.
+4. While the notification is visible, press your console shortcut (F2 by default) to go straight to **Player**. If you missed it or closed Settings with Escape, use the same shortcut to open the console and choose **Settings → Player**. Check your name and platform (hover for the full account ID), then choose **This is me**. The overlay never selects a player automatically.
 5. Select **Choose plugins** to enable personal stats. Return to **Player** to switch accounts or clear the selection. Clearing keeps your saved records.
 
 The roster updates while the page is open. Selection pauses during goal replays and saved replays. Bot placeholders, players marked as bots and IDs shared by multiple rows are excluded. To try the picker without Rocket League, run `./build/rloverlay --mode demo --preview --settings` and open **Player**.

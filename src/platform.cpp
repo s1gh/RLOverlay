@@ -182,7 +182,13 @@ void positionWindow(QWidget &widget, QPoint origin, bool interactive) {
       surface->setLayer(Layer::LayerOverlay);
     surface->setAnchors(Layer::Anchors(Layer::AnchorLeft) | Layer::AnchorTop);
     surface->setExclusiveZone(-1);
-    surface->setMargins({origin.x(), origin.y(), 0, 0});
+    const QMargins margins(origin.x(), origin.y(), 0, 0);
+    if (surface->margins() != margins) {
+      surface->setMargins(margins);
+      // A position-only layout change needs a surface commit even when
+      // the widget's content stays unchanged.
+      widget.update();
+    }
     surface->setKeyboardInteractivity(interactive
                                           ? Layer::KeyboardInteractivityOnDemand
                                           : Layer::KeyboardInteractivityNone);

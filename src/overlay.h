@@ -30,7 +30,6 @@ private:
   const bool live, listener, dev, noMotion;
   const QString file, configDir;
   QPointer<QScreen> target;
-  QString layoutName;
   LayoutStore store;
   std::unique_ptr<QWidget> panelSurface;
   Console console;
@@ -54,6 +53,7 @@ private:
   QString previewId;
   bool reloadPending = false;
   Editor *editor = nullptr;
+  QPointer<Editor> closingEditor;
   std::map<QScreen *, std::unique_ptr<Editor>> drafts;
   Focus::Gate focus;
   ShortcutSwitch enableShortcuts;

@@ -47,7 +47,7 @@ QRect Placement::rect(QSize screen, QSize base) const {
 }
 
 LayoutStore::LayoutStore(QString file, QString monitor, QString name)
-    : path(file), group(monitor + "/" + name) {
+    : path(file), monitor(monitor), preset(name) {
   QFile f(path);
   if (!f.exists())
     return;
@@ -61,7 +61,7 @@ LayoutStore::LayoutStore(QString file, QString monitor, QString name)
 }
 Placement LayoutStore::get(QString id, QRect original, QSize screen,
                            ResizeMode mode) const {
-  auto widgets = data.value(group).toObject();
+  auto widgets = data.value(key()).toObject();
   if (!widgets.contains(id))
     renameBundledWidgets(widgets);
   auto saved = widgets.value(id).toObject();
@@ -75,32 +75,65 @@ Placement LayoutStore::get(QString id, QRect original, QSize screen,
               : qBound(.5, saved["scaleY"].toDouble(scale), 3.),
           saved["hidden"].toBool()};
 }
-QStringList LayoutStore::names(const QString &monitor) const {
-  QStringList result{"default"};
-  const auto prefix = monitor + "/";
+QMap<QString, QStringList> LayoutStore::presets() const {
+  QMap<QString, QStringList> result;
   for (auto it = data.begin(); it != data.end(); ++it) {
-    if (it.key().startsWith(prefix) && it.value().isObject())
-      result << it.key().mid(prefix.size());
+    const auto split = it.key().lastIndexOf('/');
+    if (split >= 0 && it.value().isObject())
+      result[it.key().left(split)] << it.key().mid(split + 1);
   }
-  result.removeDuplicates();
   return result;
+}
+
+// Browsing another preset shares the JSON snapshot until a write succeeds.
+LayoutStore LayoutStore::forPreset(const QString &name) const {
+  auto next = *this;
+  next.preset = name;
+  return next;
+}
+
+bool LayoutStore::copyFrom(const QString &sourceMonitor) {
+  const auto source = data.value(sourceMonitor + "/" + preset);
+  if (sourceMonitor == monitor || !source.isObject())
+    return false;
+  auto next = data;
+  next[key()] = source;
+  return write(next);
+}
+
+bool LayoutStore::removePreset() {
+  if (preset == "default" || !data.contains(key()))
+    return false;
+  auto next = data;
+  next.remove(key());
+  return write(next);
+}
+
+bool LayoutStore::write(const QJsonObject &next) {
+  if (!valid || !saveJson(path, next))
+    return false;
+  data = next;
+  return true;
 }
 
 QString LayoutStore::profile() const {
   auto p = data["profile"].toString();
   return animationProfiles.contains(p) ? p : "balanced";
 }
+// Changing global motion settings must not create a monitor preset.
+bool LayoutStore::saveProfile(const QString &name) {
+  auto next = data;
+  next["version"] = 1;
+  next["profile"] = name;
+  return write(next);
+}
+
 bool LayoutStore::resetAll() {
-  if (!valid || !saveJson(path, {{"version", 1}}))
-    return false;
-  data = {};
-  return true;
+  return write({{"version", 1}});
 }
 bool LayoutStore::save(const QList<Item> &items, QString profile) {
-  if (!valid)
-    return false;
   auto copy = data;
-  auto widgets = copy[group].toObject();
+  auto widgets = copy[key()].toObject();
   for (const auto &item : items) {
     auto p = item.place;
     widgets[item.id] = QJsonObject{{"x", p.x},
@@ -109,13 +142,10 @@ bool LayoutStore::save(const QList<Item> &items, QString profile) {
                                    {"scaleY", p.scaleY},
                                    {"hidden", p.hidden}};
   }
-  copy[group] = widgets;
+  copy[key()] = widgets;
   copy["version"] = 1;
   copy["profile"] = profile;
-  if (!saveJson(path, copy))
-    return false;
-  data = copy;
-  return true;
+  return write(copy);
 }
 static QList<QPoint> corners(QRect r) {
   return {r.topLeft(), r.topRight(), r.bottomLeft(), r.bottomRight()};
@@ -345,15 +375,55 @@ void Editor::suspend() {
   positionControls();
 }
 void Editor::finish(bool commit) {
+  if (!isEnabled())
+    return;
   if (commit && save && !save(items, profile)) {
     warning = "Could not write layout. Check file permissions or cancel.";
     update();
     return;
   }
-  hide();
-  if (done)
-    done();
+  if (!done) {
+    hide();
+    return;
+  }
+  // Freeze the last frame while the live windows take over underneath it.
+  setUpdatesEnabled(false);
+  setEnabled(false);
+  done();
 }
+
+void Editor::dismiss() {
+  hide();
+  deleteLater();
+}
+
+void Editor::waitForHud(const QList<QWidget *> &widgets) {
+  if (widgets.isEmpty() || !windowHandle()->isExposed()) {
+    dismiss();
+    return;
+  }
+  for (auto *widget : widgets) {
+    pendingPaints.insert(widget);
+    widget->installEventFilter(this);
+    widget->update();
+  }
+  // A compositor can withhold exposure from an obscured surface.
+  QTimer::singleShot(150, this, &Editor::dismiss);
+}
+
+bool Editor::eventFilter(QObject *object, QEvent *event) {
+  if (pendingPaints.contains(object) &&
+      (event->type() == QEvent::Paint || event->type() == QEvent::Hide ||
+       event->type() == QEvent::Destroy)) {
+    object->removeEventFilter(this);
+    pendingPaints.remove(object);
+    // Paint events arrive before Qt flushes the backing store.
+    if (pendingPaints.isEmpty())
+      QTimer::singleShot(0, this, &Editor::dismiss);
+  }
+  return QWidget::eventFilter(object, event);
+}
+
 void Editor::closeEvent(QCloseEvent *event) {
   event->accept();
   finish(false);

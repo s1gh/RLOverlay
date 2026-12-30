@@ -188,7 +188,9 @@ end)
 rl.registerCommand("stats", "Show lifetime demolitions and current rivals", function()
     local id = rl.player_id()
     if not id then return "Select your account with player.select" end
-    local result = string.format("%d demolitions   Best ×%d", rl.store.get(id .. "/total") or 0, best())
+    local lifetime = rl.store.get(id .. "/total") or 0
+    local noun = lifetime == 1 and "demolition" or "demolitions"
+    local result = string.format("%d %s   Best ×%d", lifetime, noun, best())
     for _, p in ipairs(rl.opponents()) do
         if p.id then
             local count = rl.store.get(id .. "/rival/" .. p.id) or 0
@@ -199,9 +201,9 @@ rl.registerCommand("stats", "Show lifetime demolitions and current rivals", func
 end)
 
 local resets = {
-    best="Clear your best combo",
-    total="Clear your lifetime demolition count",
-    all="Clear best, lifetime, per-opponent and current match counts"
+    best="Clear your best combo and keep all demolition counts",
+    total="Clear your lifetime total and keep your best combo",
+    all="Clear your best combo, lifetime, per-opponent and match counts"
 }
 rl.registerCommand("reset", "Reset best, total or all demolition records", function(args)
     if not resets[args] then return "Use demos.reset best, total or all" end
@@ -215,4 +217,4 @@ rl.registerCommand("reset", "Reset best, total or all demolition records", funct
     return args == "best" and "Best combo cleared" or "Lifetime count cleared", render()
 end, function(args)
     if args == "" then return resets end
-end)
+end, {best="Reset best combo", total="Reset lifetime total", all="Reset all demo stats"})

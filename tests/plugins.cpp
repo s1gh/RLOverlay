@@ -291,6 +291,9 @@ int main(int argc, char **argv) {
   {
     api.phase = "live";
     Plugin demos("plugins/demos", api, false, motion, {{"enabled", true}});
+    CHECK(demos.resetButton("best") == "Reset best combo");
+    CHECK(demos.resetButton("all") == "Reset all demo stats");
+    CHECK(demos.complete("reset", "").value("best").startsWith("Clear"));
     CHECK(demos.error.isEmpty());
     auto label = [&](QString name) { return demos.findChild<QLabel *>(name); };
     auto tick = [&](int seconds, QString phase = "live",
@@ -322,7 +325,9 @@ int main(int argc, char **argv) {
     const auto idleBest = label("best")->y();
     const auto rail = label("rail")->geometry();
     const auto comboBox = label("combo")->geometry();
+    CHECK(demos.runCommand("stats", "").startsWith("0 demolitions   Best ×0"));
     hit(true);
+    CHECK(demos.runCommand("stats", "").startsWith("1 demolition   Best ×1"));
     demos.grab();
     CHECK(label("last")->text() == "River");
     CHECK(label("best")->y() < idleBest);
@@ -479,6 +484,7 @@ int main(int argc, char **argv) {
     CHECK(session.complete("preview", "").contains("off"));
     CHECK(session.complete("preview", "WW").isEmpty());
     CHECK(session.complete("reset", "").isEmpty());
+    CHECK(session.resetButton("") == "Reset session");
     CHECK(session.error.isEmpty());
     session.show();
     auto field = [&](QString id) { return session.findChild<QLabel *>(id); };
@@ -627,6 +633,7 @@ int main(int argc, char **argv) {
         id + "/plugin.json",
         R"({"api":1,"width":120,"height":30,"settings":{"count":1,"name":"test"},"labels":[{"id":"title","w":120,"h":30,"visible":false}]})");
     write(id + "/main.lua", R"(
+      rl.registerCommand("reset","Clear records",function() end)
       rl.registerCommand("impact","Animate label",function()
         return {title={text="Impact",visible=true,impact=99}}
       end)
@@ -649,6 +656,7 @@ int main(int argc, char **argv) {
   CHECK(m.load().isEmpty());
   {
     auto &widget = *m.active.front();
+    CHECK(widget.resetButton("") == "Reset");
     CHECK(widget.findChild<QLabel *>("title")->isHidden());
     auto *panel = widget.findChild<QWidget *>("panel");
     const auto original = panel->styleSheet();

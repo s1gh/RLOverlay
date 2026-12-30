@@ -78,14 +78,18 @@ bool Binding::parse(QString value) {
   return true;
 }
 
-static QString validate(const Bindings &keys) {
-  QStringList used;
+static QString validate(const Bindings &keys, const QString &changed = {}) {
+  QMap<QString, QString> used;
   for (const auto &binding : keys) {
     if (binding.key.isEmpty())
       continue;
-    if (used.contains(binding.text()))
-      return binding.text() + " is already assigned.";
-    used << binding.text();
+    const auto shortcut = binding.text();
+    if (used.contains(shortcut)) {
+      const auto owner = binding.name == changed ? used.value(shortcut)
+                                                 : binding.description;
+      return shortcut + " is already assigned to “" + owner + "”.";
+    }
+    used.insert(shortcut, binding.description);
   }
   return {};
 }
@@ -151,7 +155,7 @@ QString ShortcutSettings::change(const QString &args) {
     if (!it->parse(args.section(' ', 1)))
       return "Use a combination like Alt+K, Alt+1, F2, Grave, | or off.";
   }
-  auto error = validate(next);
+  auto error = validate(next, args.section(' ', 0, 0));
   if (!error.isEmpty())
     return error;
   QJsonObject data;

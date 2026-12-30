@@ -1,6 +1,6 @@
 -- The host counts prior matches. This widget only stores personal notes.
 local listed, matchId = {}, nil
-local hasRows = false
+local hasOtherPlayers = false
 
 local function noteKey(player)
     return rl.player_id() .. "/" .. player.id
@@ -65,7 +65,9 @@ local function render(roster)
         end
     end
 
-    hasRows = #players > 0
+    -- A solo player has nobody to look up, even with their own row enabled.
+    hasOtherPlayers = #players > 1 or (#players == 1 and not players[1].isMe)
+    local hasRows = #players > 0
     local view = {
         emptyRow={visible=not hasRows}, empty=hasRows and "" or "Waiting for players",
         blue=blue, orange=orange
@@ -103,7 +105,7 @@ end
 rl.visibleWhen(function(m)
     return m.mode == "match" and m.phase ~= "lobby" and not m.isSpectating
         and m.isOnTeam ~= false
-        and (hasRows or not rl.setting("returningOnly"))
+        and hasOtherPlayers
 end)
 
 -- A join packet has no team. The next live roster tells us who is an opponent.
@@ -188,5 +190,5 @@ rl.registerCommand("reset", "Clear all notes for the selected account", function
     local count = rl.store.clearPrefix(id .. "/")
     return string.format("Cleared %d notes", count), refresh()
 end, function(args)
-    if args == "" then return {notes="Clear your notes and keep encounter history"} end
-end)
+    if args == "" then return {notes="Delete all opponent notes and keep encounter history"} end
+end, {notes="Delete notes"})

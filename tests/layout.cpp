@@ -50,7 +50,7 @@ int main(int argc, char **argv) {
   LayoutStore restored(path, "DP-2", "game");
   auto place = restored.get("test", rect, canvas);
   CHECK(place.hidden && restored.profile() == "quality");
-  CHECK(restored.save({}, "competitive"));
+  CHECK(restored.saveProfile("competitive"));
   LayoutStore changed(path, "DP-2", "game");
   CHECK(changed.profile() == "competitive" &&
         changed.get("test", rect, canvas) == place);
@@ -59,6 +59,24 @@ int main(int argc, char **argv) {
         item.place);
   CHECK(LayoutStore(path, "DP-2", "other").get("test", rect, canvas) ==
         item.place);
+  // Copying adapts the relative position and keeps sizes, visibility and
+  // animation preferences. Deletion only affects the destination monitor.
+  LayoutStore other(path, "DP-3", "game");
+  CHECK(other.saveProfile("balanced"));
+  CHECK(!LayoutStore(path, "DP-3", "game").presets().contains("DP-3"));
+  CHECK(other.copyFrom("DP-2"));
+  CHECK(other.get("test", rect, canvas) == place);
+  CHECK(other.profile() == "balanced");
+  CHECK(other.get("test", rect, canvas).rect({1700, 1250}, rect.size()) ==
+        QRect(600, 600, 300, 150));
+  CHECK(!other.copyFrom("missing"));
+  CHECK(other.removePreset());
+  CHECK(!other.removePreset());
+  CHECK(!LayoutStore(path, "DP-3", "game").presets().contains("DP-3"));
+  CHECK(LayoutStore(path, "DP-2", "game").get("test", rect, canvas) == place);
+  auto fallback = other.forPreset("default");
+  CHECK(fallback.save({}, "competitive"));
+  CHECK(!fallback.removePreset());
   edit.show();
   edit.finish(false);
   CHECK(saved == 1);

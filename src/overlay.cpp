@@ -11,7 +11,7 @@ Overlay::Overlay(const QCommandLineParser &options, Profile &player,
       listener(mode == "listener"), dev(mode == "dev"),
       noMotion(mode == "static" || cli.isSet("no-motion")), file(layoutPath),
       configDir(QFileInfo(file).absolutePath()), target(screen),
-      layoutName(cli.value("layout")), store(file, screen->name(), layoutName),
+      store(file, screen->name(), cli.value("layout")),
       panelSurface(!dev && !listener && !cli.isSet("preview") &&
                            QGuiApplication::platformName().startsWith("wayland")
                        ? std::make_unique<QWidget>()
@@ -89,6 +89,8 @@ bool Overlay::enabled(const Plugin &plugin) const {
 }
 
 QWidget *Overlay::openPanel() {
+  if (closingEditor && closingEditor->isVisible())
+    return closingEditor;
   if (settings && settings->isVisible())
     return settings.get();
   return console.isVisible() ? &console : nullptr;
@@ -147,8 +149,10 @@ void Overlay::send(const QString &event, const QJsonObject &data) {
   const auto start = metrics.beginDispatch(event);
   if (listener)
     return;
-  if (event != "UpdateState" && event != "ClockUpdatedSeconds" &&
-      event != "BallHit" && event != "BoostPickup" && event != "Disconnected")
+  // Connection changes already have a status message in the console.
+  if (event != "Connected" && event != "Disconnected" &&
+      event != "UpdateState" && event != "ClockUpdatedSeconds" &&
+      event != "BallHit" && event != "BoostPickup")
     console.write(event, Console::Event);
   const auto oldPhase = profile.api.phase;
   const auto oldMode = profile.api.mode;
@@ -273,8 +277,7 @@ void Overlay::edit() {
       auto place = store.get(p->id, p->original, target->size(), p->resizeMode);
       items.append({p->id, p->original, place, p->editorImage(), p->title,
                     [widget = p.get()](QRect bounds) {
-                      widget->place(bounds);
-                      return widget->editorImage();
+                      return widget->editorImage(bounds.size());
                     },
                     p->resizeMode});
     }
@@ -296,7 +299,7 @@ void Overlay::edit() {
     return true;
   };
   editor->done = [this] {
-    editor->deleteLater();
+    closingEditor = editor;
     editor = nullptr;
     if (reloadPending) {
       reloadPending = false;
@@ -304,6 +307,11 @@ void Overlay::edit() {
     }
     if (target)
       arrange();
+    QList<QWidget *> visibleWidgets;
+    for (const auto &widget : manager.active)
+      if (widget->isVisible())
+        visibleWidgets.append(widget.get());
+    closingEditor->waitForHud(visibleWidgets);
   };
   editor->show();
   editor->raise();
@@ -314,6 +322,8 @@ void Overlay::edit() {
 void Overlay::action(int id) {
   if (!focus.active)
     return;
+  if (closingEditor)
+    closingEditor->dismiss();
   if (settings && settings->isVisible() && settings->captureShortcut(id))
     return;
   if (id == 1 && settings && settings->playerNoticeVisible())
@@ -370,7 +380,7 @@ QString Overlay::stats() const {
                        .arg(invalid);
   if (qApp->property("shortcutStatus").isValid())
     result += "\nShortcuts: " + qApp->property("shortcutStatus").toString();
-  result += "\nProfile " + rendering + "   Layout " + layoutName;
+  result += "\nProfile " + rendering + "   Layout " + store.name();
   if (target)
     result += "\nMonitor " + target->name() +
               (cli.isSet("monitor") ? " (pinned)" : " (automatic)");
@@ -517,6 +527,8 @@ int Overlay::run() {
     };
     // The game can stay visible while another monitor has keyboard focus.
     focus.redraw = [this, pendingAction]() mutable {
+      if (!focus.hudVisible && closingEditor)
+        closingEditor->dismiss();
       if (!focus.hudVisible && editor) {
         pendingAction = 3; // Resume the draft before showing the saved HUD.
         suspendEditor();
@@ -593,5 +605,6 @@ int Overlay::run() {
                        [] { QCoreApplication::exit(0); });
   int result = qApp->exec();
   delete editor;
+  delete closingEditor.data();
   return result ? result : previewResult;
 }

@@ -145,10 +145,15 @@ int main(int argc, char **argv) {
   std::jthread thread([&] { wl_display_run(server); });
   QList<int> actions;
   QObject owner;
-  WaylandKeys::start(owner, defaultBindings(),
-                     [&](int id) { actions.append(id); });
+  auto enable = WaylandKeys::start(owner, defaultBindings(),
+                                   [&](int id) { actions.append(id); });
   QObject::connect(&app, &QCoreApplication::aboutToQuit,
                    [&] { qDeleteAll(owner.children()); });
+  CHECK(enable);
+  enable(true);
+  enable(false);
+  WaylandKeys::reload(); // A config reload while away must leave keys free.
+  enable(true);
   WaylandKeys::reload();
   QTimer::singleShot(50, &app, &QCoreApplication::quit);
   app.exec();
@@ -159,8 +164,12 @@ int main(int argc, char **argv) {
   CHECK(actions == QList<int>({1, 2, 3}));
   QFile calls(dir.filePath("calls"));
   CHECK(calls.open(QIODevice::ReadOnly));
+  auto cleanup = WaylandKeys::cleanupScript().trimmed().toUtf8();
+  CHECK(calls.readLine().trimmed() == cleanup);
+  CHECK(calls.readLine().contains("hl.bind"));
+  CHECK(calls.readLine().trimmed() == cleanup);
   CHECK(calls.readLine().contains("hl.bind"));
   CHECK(calls.readLine().contains("hl.bind"));
-  CHECK(calls.readLine().trimmed() ==
-        WaylandKeys::cleanupScript().trimmed().toUtf8());
+  CHECK(calls.readLine().trimmed() == cleanup);
+  CHECK(calls.atEnd());
 }

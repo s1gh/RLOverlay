@@ -6,10 +6,9 @@
 #include <QApplication>
 #include <QButtonGroup>
 #include <QFontDatabase>
-#include <QGridLayout>
 #include <QIcon>
-#include <QJsonDocument>
 #include <QKeyEvent>
+#include <QPainter>
 #include <QRegularExpression>
 #include <QScrollArea>
 #include <QScrollBar>
@@ -273,7 +272,7 @@ std::unique_ptr<QWidget> makePlayerNotice(const QString &shortcut) {
   box->addSpacing(5);
   auto *hint = row(box);
   hint->addWidget(label(shortcut, "noticeKey"));
-  hint->addWidget(label("Choose your player", "review"), 1);
+  hint->addWidget(label("Choose your account", "review"), 1);
   for (auto *text : card->findChildren<QLabel *>())
     text->setWordWrap(false);
   notice->ensurePolished();
@@ -296,10 +295,20 @@ Settings::Settings(Overlay &session)
     #settings {background:#101a2a;border:1px solid #425571;border-radius:15px;}
     QWidget {background:transparent;color:#eaf1fc;font-size:14px;}
     QLabel {color:#a3b5ce;}
+    #playerCard {background:qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #1a3348,stop:1 #132139);border:1px solid #314760;border-radius:14px;}
+    #switchTitle {font-size:23px;font-weight:700;color:#f3f7ff;}
+    #switchDetail {font-size:16px;color:#b5c5d9;}
+    #playerBadge {background:#223750;border-radius:10px;}
+    #playerCard #playerName {font-size:28px;}
+    #playerName {font-size:19px;font-weight:700;color:#f3f7ff;}
     #brand, #title {font-size:21px;font-weight:700;color:#f3f7ff;}
     #mark {color:#79ebce;font-size:23px;font-weight:800;}
     #section {font-weight:600;font-size:12px;letter-spacing:1px;color:#91a6c3;}
     #rowTitle {font-weight:600;color:#e3edfc;}
+    #preset, #activePreset {background:#152338;border:1px solid #2b3c54;border-radius:9px;}
+    #activePreset {background:#153036;border-color:#38776e;}
+    QPushButton[kind="removePreset"] {background:transparent;border-color:transparent;color:#ffa9ad;padding:8px 6px;}
+    QPushButton[kind="removePreset"]:hover {background:#462738;color:#ffdadd;}
     #separator {background:#2c3b52;}
     #connected {color:#7ceacf;font-weight:600;}
     #waiting {color:#ffcf89;font-weight:600;}
@@ -366,6 +375,7 @@ Settings::Settings(Overlay &session)
     auto *tab = button(
         names[i], "page-" + QString::number(i),
         [this, i] {
+          allAccounts = false;
           page = Page(i);
           refresh();
         },
@@ -428,6 +438,7 @@ Settings::Settings(Overlay &session)
 }
 
 void Settings::open() {
+  allAccounts = false;
   waitingForPlayer = false;
   playerNotice.reset();
   auto size = app.target->size();
@@ -614,14 +625,14 @@ void Settings::pluginPage(QVBoxLayout *body) {
   if (info.requiresPlayer && app.profile.api.player.isEmpty()) {
     auto *notice = row(details);
     notice->addWidget(
-        label("Select your player to track personal stats.", "waiting"), 1);
+        label("Select your account to track personal stats.", "waiting"), 1);
     notice->addWidget(button(
-        "Choose player", "choosePlayer",
+        "Choose account", "choosePlayer",
         [this] { tabs->findChild<QPushButton *>("page-3")->click(); },
         "quiet"));
   } else {
     auto *description = label(info.description);
-    // Match the vertical padding and border of the Choose player button.
+    // Match the vertical padding and border of the Choose account button.
     description->setContentsMargins(0, 5, 0, 5);
     details->addWidget(description);
   }
@@ -679,57 +690,208 @@ void Settings::pluginPage(QVBoxLayout *body) {
   details->addStretch();
 }
 
-void Settings::layoutPage(QVBoxLayout *body) {
-  auto *head = row(body);
-  head->addWidget(label("Widget layout", "title"), 1);
-  auto *edit =
-      button("Customize HUD", "customize", [this] { app.edit(); }, "primary");
-  edit->setEnabled(!app.manager.active.empty());
-  head->addWidget(edit);
-  auto screen = app.target->name();
-  body->addWidget(label(QString("%1   ·   %2 × %3")
-                            .arg(screen.isEmpty() ? "Primary display" : screen)
-                            .arg(app.target->size().width())
-                            .arg(app.target->size().height())));
-  auto useLayout = [this, screen](QString name) {
-    name = name.trimmed();
-    if (name.isEmpty() || name.contains('/')) {
-      message->setText("Enter a layout name without slashes.");
-      return;
-    }
-    LayoutStore next(app.file, screen, name);
-    if (!next.save({}, app.store.profile())) {
-      message->setText("Could not save the layout.");
-      return;
-    }
-    app.drafts.clear();
-    app.store = std::move(next);
-    app.layoutName = name;
-    app.arrange();
-    refresh("Using " + name + " for this session.");
-    raise();
-  };
-  auto names = app.store.names(screen);
-  if (!names.contains(app.layoutName))
-    names << app.layoutName;
-  for (const auto &name : names) {
-    auto *line = row(body, name);
-    if (name == app.layoutName)
-      line->addWidget(label("Current"));
-    else
-      line->addWidget(button("Use layout", "layout-" + name,
-                             [useLayout, name] { useLayout(name); }));
+static QLabel *presetMap(const LayoutStore &preset, const Plugins &plugins,
+                         QSize screen, bool active) {
+  // Draw saved bounds only. Opening Settings never runs extra plugin instances.
+  QPixmap map(84, 48);
+  map.fill(Qt::transparent);
+  QPainter painter(&map);
+  const QColor accent(active ? "#7ceacf" : "#94b2d6");
+  painter.setPen(active ? QColor("#41867f") : QColor("#405572"));
+  painter.setBrush(QColor("#0b1422"));
+  painter.drawRoundedRect(map.rect().adjusted(0, 0, -1, -1), 4, 4);
+  painter.setPen(Qt::NoPen);
+  painter.setBrush(accent);
+  for (const auto &widget : plugins.active) {
+    auto placement =
+        preset.get(widget->id, widget->original, screen, widget->resizeMode);
+    if (placement.hidden || !widget->error.isEmpty())
+      continue;
+    auto bounds = placement.rect(screen, widget->original.size());
+    const int w = qMax(4, bounds.width() * 76 / screen.width());
+    const int h = qMax(2, bounds.height() * 40 / screen.height());
+    painter.drawRect(4 + qRound(placement.x * (76 - w)),
+                     4 + qRound(placement.y * (40 - h)), w, h);
   }
-  field(row(body, "New layout"), {}, "layoutName", "Create",
-        [this, useLayout, names](QString name) {
-          if (names.contains(name.trimmed()))
-            message->setText("This layout already exists.");
-          else
-            useLayout(name);
-        })
-      ->setMaxLength(48);
+  painter.end();
+  auto *preview = label({});
+  preview->setPixmap(map);
+  return preview;
+}
+
+static QString displayName(const QString &name) {
+  return name.isEmpty() ? QString("Primary display") : name;
+}
+
+void Settings::activatePreset(LayoutStore next, const QString &notice) {
+  app.drafts.clear();
+  app.store = std::move(next);
+  app.arrange();
+  refresh(notice);
+  raise();
+}
+
+void Settings::deletePreset(const QString &name) {
+  const auto current = app.store.name();
+  auto question = QString("Delete “%1” from %2?")
+                      .arg(name, displayName(app.target->name()));
+  if (current == name)
+    question += " This will switch to default.";
+  ask(question, [this, current, name] {
+    auto next = app.store.forPreset(name);
+    if (!next.removePreset()) {
+      message->setText("Could not delete the preset.");
+      return;
+    }
+    const auto notice = "Deleted “" + name + "”.";
+    if (current == name)
+      activatePreset(next.forPreset("default"), notice);
+    else {
+      app.store = next.forPreset(current);
+      refresh(notice);
+    }
+  });
+}
+
+void Settings::copyPreset(const QString &source, const QString &name) {
+  auto next = app.store.forPreset(name);
+  if (!next.copyFrom(source)) {
+    message->setText("Could not copy the preset.");
+    return;
+  }
+  activatePreset(next, "Copied “" + name + "” to this monitor.");
+}
+
+void Settings::layoutPage(QVBoxLayout *body) {
+  const auto screen = app.target->name();
+  const auto display = displayName(screen);
+  const auto size = app.target->size();
+  const auto current = app.store.name();
+  auto sources = app.store.presets();
+  const auto saved = sources.take(screen);
+  auto names = saved;
+  names.removeAll("default");
+  names.prepend("default");
+  if (!names.contains(current))
+    names << current;
+
+  auto *head = row(body);
+  head->addWidget(label("HUD presets", "title"), 1);
+  head->addWidget(label(display, "connected"));
+  head->addWidget(
+      label(QString("%1 × %2").arg(size.width()).arg(size.height())));
+  body->addWidget(
+      label("Moving the game keeps the preset name. Widget positions, sizes "
+            "and visibility are saved per monitor."));
+
+  for (const auto &name : names) {
+    const bool active = name == current;
+    auto *entry = new QFrame;
+    entry->setObjectName(active ? "activePreset" : "preset");
+    auto *line = new QHBoxLayout(entry);
+    line->setContentsMargins(12, 9, 12, 9);
+    line->setSpacing(14);
+    line->addWidget(
+        presetMap(app.store.forPreset(name), app.manager, size, active));
+    auto *title = label(name, "stepTitle");
+    title->setMinimumWidth(0);
+    title->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    title->setToolTip(name);
+    line->addWidget(title, 1);
+    if (active) {
+      line->addWidget(label(name != "default" && !saved.contains(name)
+                                ? "Using default positions"
+                                : "Active",
+                            "connected"));
+      auto *edit = button(
+          "Customize HUD", "customize", [this] { app.edit(); }, "primary");
+      edit->setEnabled(!app.manager.active.empty());
+      line->addWidget(edit);
+    } else {
+      line->addWidget(button("Use preset", "layout-" + name, [this, name] {
+        activatePreset(app.store.forPreset(name),
+                       "Using “" + name + "” for this session.");
+      }));
+    }
+    if (name != "default" && saved.contains(name)) {
+      auto *remove = button(
+          "Delete", "deleteLayout-" + name,
+          [this, name] { deletePreset(name); }, "removePreset");
+      remove->setAccessibleName("Delete preset " + name);
+      line->addWidget(remove);
+    }
+    body->addWidget(entry);
+  }
+
+  auto *create = row(body);
+  auto *input = field(
+      create, {}, "layoutName", "Create preset", [this, names](QString name) {
+        name = name.trimmed();
+        if (name.isEmpty() || name.contains('/')) {
+          message->setText("Enter a preset name without slashes.");
+          return;
+        }
+        if (names.contains(name)) {
+          message->setText("This preset already exists.");
+          return;
+        }
+        auto next = app.store.forPreset(name);
+        if (!next.save({}, app.store.profile())) {
+          message->setText("Could not save the preset.");
+          return;
+        }
+        activatePreset(next,
+                       "Created “" + name + "” with default widget positions.");
+      });
+  input->setPlaceholderText("New preset name");
+  input->setAccessibleName("New preset name");
+  input->setMaxLength(48);
+  create->addStretch();
+
+  if (!sources.isEmpty()) {
+    auto *list = new QWidget;
+    auto *options = new QVBoxLayout(list);
+    options->setContentsMargins(0, 0, 0, 0);
+    auto *toggle =
+        button("Copy from another monitor ▾", "copyLayouts", {}, "quiet");
+    toggle->setCheckable(true);
+    create->addWidget(toggle);
+    connect(toggle, &QPushButton::toggled, list, [list, toggle](bool open) {
+      toggle->setText(open ? "Copy from another monitor ▴"
+                           : "Copy from another monitor ▾");
+      list->setVisible(open);
+    });
+    body->addWidget(list);
+    list->hide();
+    for (auto [source, presets] : sources.asKeyValueRange()) {
+      for (const auto &name : presets) {
+        const auto from = displayName(source);
+        auto *line = row(options);
+        line->addWidget(label(from, "hint"));
+        line->addWidget(label(name, "rowTitle"), 1);
+        const bool replace = saved.contains(name);
+        line->addWidget(button(
+            replace ? "Replace…" : "Copy and use",
+            "copyLayout-" + source + "/" + name,
+            [this, display, from, source, name, replace] {
+              auto copy = [this, source, name] { copyPreset(source, name); };
+              if (replace)
+                ask(QString("Replace “%1” on %2 with the copy from %3?")
+                        .arg(name, display, from),
+                    copy);
+              else
+                copy();
+            }));
+      }
+    }
+  }
+  body->addSpacing(4);
   separator(body);
-  body->addWidget(label("Widget animations", "title"));
+  auto *animations = row(body);
+  animations->addWidget(label("Widget animations", "stepTitle"), 1);
+  auto *scope = label("All monitors and presets", "hint");
+  scope->setWordWrap(false);
+  animations->addWidget(scope);
   auto *modes = row(body);
   for (const auto &name : animationProfiles) {
     int fps = profileFps(name);
@@ -762,20 +924,31 @@ void Settings::shortcutPage(QVBoxLayout *body) {
                         "field. Apply saves one shortcut."));
   body->addSpacing(6);
   auto *status = label(qApp->property("shortcutStatus").toString());
+  auto *warning = label({}, "waiting");
+  warning->setMinimumHeight(warning->fontMetrics().height());
   for (const auto &binding : app.shortcuts.bindings()) {
     auto *line = row(body, binding.description);
     auto *input =
         field(line, binding.text(), "key-" + binding.name, "Apply",
-              [this, status, name = binding.name](const QString &value) {
-                const auto error = app.applyShortcut(name + " " + value);
-                message->setText(error.isEmpty() ? "Shortcut saved." : error);
+              [this, status, warning, &binding](const QString &value) {
+                const auto error =
+                    app.applyShortcut(binding.name + " " + value);
+                // Always show the saved shortcut, even when Apply rejects a
+                // draft.
+                findChild<QLineEdit *>("key-" + binding.name)
+                    ->setText(binding.text());
+                warning->setText(error);
+                message->setText(error.isEmpty() ? "Shortcut saved."
+                                                 : "Shortcut unchanged.");
                 status->setText(qApp->property("shortcutStatus").toString());
               });
+    connect(input, &QLineEdit::textChanged, warning, &QLabel::clear);
     auto *record = new ShortcutRecorder(input, message);
     record->setObjectName("record-" + binding.name);
     record->setAccessibleName("Record shortcut for " + binding.description);
     line->insertWidget(2, record);
   }
+  body->addWidget(warning);
   separator(body);
   body->addWidget(button("Restore default shortcuts", "resetKeys",
                          [this] {
@@ -849,7 +1022,7 @@ void Settings::updatePlayerNotice(bool reposition) {
     account->setText(account->fontMetrics().elidedText(
         text, Qt::ElideRight, playerNotice->width() - 38));
     playerNotice->findChild<QLabel *>("review")->setText(
-        single ? "Review account" : "Choose your player");
+        single ? "Review account" : "Choose your account");
   }
 
   if (reposition || !playerNoticeVisible()) {
@@ -870,7 +1043,7 @@ void Settings::playerSetup(QVBoxLayout *body) {
   body->setContentsMargins(0, 0, 0, 0);
   auto *steps = playerIntro(body, width());
   steps->setSpacing(0);
-  auto *title = label("Set up your player", "setupTitle");
+  auto *title = label("Choose your account", "setupTitle");
   title->setWordWrap(false);
   steps->addWidget(title);
   auto step = [steps](int number, const QString &heading,
@@ -907,6 +1080,220 @@ void Settings::playerSetup(QVBoxLayout *body) {
   }
 }
 
+// Use the same platform marks as Déjà Vu, even when that plugin is disabled.
+struct PlayerPlatform {
+  QString brand;
+  QIcon icon;
+};
+
+static PlayerPlatform playerPlatform(const QString &id) {
+  const auto platform = id.section('|', 0, 0);
+  static const QMap<QString, QString> aliases{
+      {"psn", "playstation"},      {"ps4", "playstation"},
+      {"ps5", "playstation"},      {"sony", "playstation"},
+      {"xboxone", "xbox"},         {"xbl", "xbox"},
+      {"xboxseries", "xbox"},      {"xsx", "xbox"},
+      {"nswitch", "switch"},       {"nintendo", "switch"},
+      {"nintendoswitch", "switch"}};
+  static const QMap<QString, QString> names{{"steam", "Steam"},
+                                            {"epic", "Epic Games"},
+                                            {"switch", "Nintendo Switch"},
+                                            {"playstation", "PlayStation"},
+                                            {"xbox", "Xbox"}};
+  const auto key = aliases.value(platform.toLower(), platform.toLower());
+  return {names.value(key, platform),
+          names.contains(key) ? QIcon(":/plugins/rivals/" + key + ".svg")
+                              : QIcon()};
+}
+
+static QWidget *playerBadge(const QString &id, const QString &name,
+                            bool large) {
+  const auto [brand, mark] = playerPlatform(id);
+  auto *badge = new QWidget;
+  badge->setToolTip(id);
+  auto *line = new QHBoxLayout(badge);
+  line->setContentsMargins(0, 0, 0, 0);
+  line->setSpacing(large ? 14 : 10);
+  const int size = large ? 54 : 34;
+  auto *icon = label({}, "playerBadge");
+  icon->setFixedSize(size, size);
+  icon->setAlignment(Qt::AlignCenter);
+  icon->setAccessibleName(brand);
+  if (!mark.isNull())
+    icon->setPixmap(mark.pixmap(size - 14, size - 14));
+  else
+    icon->setText(brand.left(1).toUpper());
+  line->addWidget(icon);
+  auto *details = new QVBoxLayout;
+  details->setSpacing(2);
+  const auto title = name.isEmpty() ? brand + " account" : name;
+  auto *heading = label(title, large ? "playerName" : "rowTitle");
+  heading->setMinimumWidth(0);
+  heading->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+  details->addWidget(heading);
+  if (!name.isEmpty())
+    details->addWidget(label(brand, "hint"));
+  line->addLayout(details, 1);
+  return badge;
+}
+
+// Render the emblem once when the selected account changes.
+static QPixmap accountEmblem(const PlayerPlatform &platform, int width,
+                             qreal scale) {
+  QPixmap art(QSize(width, 190) * scale);
+  art.setDevicePixelRatio(scale);
+  art.fill(Qt::transparent);
+  QPainter painter(&art);
+  painter.setPen(QColor("#37526a"));
+  for (int x = 14; x < width - 8; x += 14)
+    for (int y = 14; y < 190; y += 14)
+      painter.drawPoint(x, y);
+  painter.setRenderHint(QPainter::Antialiasing);
+  painter.translate(width / 2, 106);
+  painter.setBrush(QColor("#101e32"));
+  painter.setPen(QPen(QColor("#36536a"), 1.3));
+  painter.drawEllipse(QPoint(), 66, 66);
+  painter.setPen(QPen(QColor("#7ceacf"), 3));
+  painter.drawArc(QRect(-66, -66, 132, 132), 36 * 16, 72 * 16);
+  const QRect mark(-45, -45, 90, 90);
+  if (!platform.icon.isNull())
+    platform.icon.paint(&painter, mark);
+  else {
+    painter.setFont(QFont("Fira Sans", 32, QFont::Bold));
+    painter.drawText(mark, Qt::AlignCenter, platform.brand.left(1).toUpper());
+  }
+  return art;
+}
+
+static QWidget *accountCard(const QString &id, const QString &name, int width,
+                            QPushButton *plugins, QPushButton *clear) {
+  const auto platform = playerPlatform(id);
+  auto *card = new QFrame;
+  card->setObjectName("playerCard");
+  card->setFixedSize(width, 430);
+  card->setToolTip(id);
+  auto *box = new QVBoxLayout(card);
+  box->setContentsMargins(6, 4, 6, 40);
+  box->setSpacing(0);
+  auto *icon = label({}, "accountEmblem");
+  icon->setPixmap(
+      accountEmblem(platform, width - 16, card->devicePixelRatioF()));
+  icon->setAccessibleName(platform.brand);
+  box->addWidget(icon, 0, Qt::AlignHCenter);
+  const auto title = name.isEmpty() ? platform.brand + " account" : name;
+  auto *heading = label({}, "playerName");
+  auto font = heading->font();
+  font.setPixelSize(28);
+  font.setBold(true);
+  heading->setFont(font);
+  heading->setText(
+      heading->fontMetrics().elidedText(title, Qt::ElideRight, width - 32));
+  heading->setToolTip(title + "\n" + id);
+  heading->setWordWrap(false);
+  box->addSpacing(6);
+  box->addWidget(heading, 0, Qt::AlignHCenter);
+  box->addSpacing(6);
+  box->addWidget(label("Selected account", "connected"), 0, Qt::AlignHCenter);
+  box->addStretch();
+  for (auto *control : {plugins, clear}) {
+    control->setFixedSize(qMin(245, width - 32), 38);
+    box->addWidget(control, 0, Qt::AlignHCenter);
+    box->addSpacing(6);
+  }
+  return card;
+}
+
+void Settings::selectPlayer(const QString &id) {
+  const auto current = app.profile.api.player;
+  const auto error = app.profile.selectAccount(id);
+  if (!error.isEmpty())
+    return refresh(error);
+  app.identityChanged(current);
+  refresh(id.isEmpty() ? "Selection cleared. Saved records are unchanged."
+          : app.live   ? "Account saved on this device."
+                       : "Player selected for this test session.");
+}
+
+void Settings::connectionStatus(QHBoxLayout *head) {
+  const bool online = displayed.connected;
+  const auto port = app.cli.value("port");
+  head->addWidget(label(online ? "●  Connected" : "●  Connecting",
+                        online ? "connected" : "waiting"));
+  head->addWidget(label("Port " + port, "hint"));
+  if (online && displayed.inMatch) {
+    // A silent connection must also update its age. Stop with the page.
+    auto *status = label({}, "hint");
+    status->setWordWrap(false);
+    head->addWidget(status);
+    auto *timer = new QTimer(status);
+    auto updateRate = [this, status] {
+      const auto text = app.rate.description(app.metrics.elapsed());
+      if (text != status->text())
+        status->setText(text);
+    };
+    connect(timer, &QTimer::timeout, status, updateRate);
+    timer->start(1000);
+    updateRate();
+  }
+}
+
+void Settings::connectionHelp(QVBoxLayout *body) {
+  body->addWidget(label("Check your Stats API settings", "rowTitle"));
+  body->addWidget(
+      label("Close Rocket League. In the installation folder, open "
+            "TAGame/Config/TAStatsAPI.ini. "
+            "If it’s missing, open DefaultStatsAPI.ini in the same folder."));
+  body->addWidget(
+      label("Try 60 Hz for live widgets and match WebPort to the overlay. "
+            "Keep Port and WebPort different."));
+  auto *config =
+      label("[TAGame.MatchStatsExporter_TA]\nPacketSendRate=60\nWebPort=" +
+                app.cli.value("port"),
+            "config");
+  config->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+  config->setTextInteractionFlags(Qt::TextSelectableByMouse);
+  body->addWidget(config);
+  body->addWidget(label("Restart Rocket League after editing. RLOverlay "
+                        "retries every two seconds."));
+}
+
+// Return the space beside the account card for the roster or setup guidance.
+QVBoxLayout *Settings::selectedAccount(QVBoxLayout *body) {
+  const auto current = app.profile.api.player;
+  auto *clear = button(
+      "Clear selection", "clearPlayer",
+      [this] {
+        ask("Clear the selected account? Saved records will be kept.",
+            [this] { selectPlayer({}); });
+      },
+      "quiet");
+  auto *plugins = button(
+      "Choose plugins", "choosePlugins",
+      [this] { tabs->findChild<QPushButton *>("page-0")->click(); }, "primary");
+  auto *split = new QBoxLayout(width() >= 760 ? QBoxLayout::LeftToRight
+                                              : QBoxLayout::TopToBottom);
+  body->addLayout(split);
+  split->setSpacing(width() >= 900 ? 44 : 24);
+  const int cardWidth = qBound(270, width() * 37 / 100, 346);
+  split->addWidget(
+      accountCard(current, app.profile.playerName(), cardWidth, plugins, clear),
+      0, Qt::AlignTop | Qt::AlignHCenter);
+  auto *right = new QVBoxLayout;
+  right->setSpacing(12);
+  split->addLayout(right, 1);
+  // Keep connection details below the instructions or the live roster.
+  auto *content = new QVBoxLayout;
+  content->setSpacing(12);
+  right->addLayout(content);
+  right->addStretch();
+  if (app.live) {
+    separator(right);
+    connectionStatus(row(right, "Stats API"));
+    right->addSpacing(16);
+  }
+  return content;
+}
+
 void Settings::playerPage(QVBoxLayout *body) {
   displayed = roster();
   const auto current = app.profile.api.player;
@@ -914,107 +1301,58 @@ void Settings::playerPage(QVBoxLayout *body) {
   if (setup && displayed.connected && !displayed.inMatch && !displayed.replay)
     return playerSetup(body);
 
-  auto select = [this, current](const QString &id) {
-    const auto error = app.profile.selectAccount(id);
-    if (!error.isEmpty())
-      return refresh(error);
-    app.identityChanged(current);
-    refresh(id.isEmpty() ? "Selection cleared. Saved records are unchanged."
-            : app.live   ? "Account saved on this device."
-                         : "Player selected for this test session.");
-  };
-
-  auto *head = row(body);
-  head->addWidget(label(setup ? "Choose your player" : "Your player", "title"),
-                  1);
-  if (app.live) {
-    const bool online = displayed.connected;
-    const auto port = app.cli.value("port");
-    head->addWidget(label(online ? "●  Connected" : "●  Connecting",
-                          online ? "connected" : "waiting"));
-    head->addWidget(label("Port " + port, "hint"));
-    if (online && displayed.inMatch) {
-      // A silent connection must also update its age. Stop with the page.
-      auto *status = label({}, "hint");
-      status->setWordWrap(false);
-      head->addWidget(status);
-      auto *timer = new QTimer(status);
-      auto updateRate = [this, status] {
-        const auto text = app.rate.description(app.metrics.elapsed());
-        if (text != status->text())
-          status->setText(text);
-      };
-      connect(timer, &QTimer::timeout, status, updateRate);
-      timer->start(1000);
-      updateRate();
-    }
-  }
-  auto addControls = [this, &select](QBoxLayout *line) {
-    line->addWidget(button("Clear selection", "clearPlayer", [this, select] {
-      ask("Clear your player selection? Saved records will be kept.",
-          [select] { select({}); });
-    }));
-    line->addWidget(button(
-        "Choose plugins", "choosePlugins",
-        [this] { tabs->findChild<QPushButton *>("page-0")->click(); },
-        "primary"));
-  };
   const bool single = displayed.connected && !displayed.replay &&
                       displayed.accounts.size() == 1 &&
                       (setup || displayed.accounts.first().first == current);
   if (setup) {
+    auto *head = row(body);
+    head->addWidget(label("Choose your account", "title"), 1);
+    if (app.live)
+      connectionStatus(head);
     body->addWidget(label(app.live
                               ? "Track your results, personal bests and "
                                 "previous opponents on this device."
                               : "Choose a sample player to try personal stats. "
                                 "Your live account stays unchanged."));
-  } else if (!single) {
-    auto *line = row(body);
-    auto *identity = new QVBoxLayout;
-    identity->setSpacing(4);
-    const auto name = app.profile.api.me.value("Name").toString();
-    identity->addWidget(
-        label(name.isEmpty() ? "Selected account" : name, "rowTitle"));
-    identity->addWidget(label(current, "hint"));
-    line->addLayout(identity, 1);
-    addControls(line);
+    separator(body);
+  } else {
+    body = selectedAccount(body);
   }
-  separator(body);
-  if (!displayed.connected) {
-    body->addWidget(label("Check your Stats API settings", "rowTitle"));
-    body->addWidget(
-        label("Close Rocket League. In the installation folder, open "
-              "TAGame/Config/TAStatsAPI.ini. "
-              "If it’s missing, open DefaultStatsAPI.ini in the same folder."));
-    body->addWidget(
-        label("Try 60 Hz for live widgets and match WebPort to the overlay. "
-              "Keep Port and WebPort different."));
-    auto *config =
-        label("[TAGame.MatchStatsExporter_TA]\nPacketSendRate=60\nWebPort=" +
-                  app.cli.value("port"),
-              "config");
-    config->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
-    config->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    body->addWidget(config);
-    body->addWidget(label("Restart Rocket League after editing. RLOverlay "
-                          "retries every two seconds."));
+  if (!displayed.connected)
+    return connectionHelp(body);
+  const bool showIntro =
+      single || displayed.accounts.isEmpty() || displayed.replay;
+  if (!setup && showIntro) {
+    auto *pitch = label({}, "playerField");
+    const int w = qBound(250, width() * 36 / 100, 337);
+    pitch->setPixmap(
+        QIcon(":/assets/player-field.svg").pixmap(w, w * 230 / 360));
+    body->addWidget(pitch, 0, Qt::AlignHCenter);
+    body->addWidget(label("Switch accounts", "switchTitle"));
+    const auto hint =
+        displayed.replay ? "You can switch accounts when live play resumes."
+        : displayed.inMatch
+            ? "Other accounts will appear here when they join the match."
+            : "Enter Free Play or join a match, then return here to select a "
+              "different player.";
+    body->addWidget(label(hint, "switchDetail"));
     return;
   }
-  auto choose = [select, setup, current, single](const QString &id,
-                                                 const QString &name) {
+  auto choose = [this, setup, current, single](const QString &id,
+                                               const QString &name) {
     const bool isCurrent = id == current;
     auto *pick = button(
         isCurrent ? "Selected"
         : setup   ? "This is me"
                   : "Switch",
-        "player-" + id, [select, id] { select(id); },
+        "player-" + id, [this, id] { selectPlayer(id); },
         single && setup ? "primary" : "");
     pick->setAccessibleName(pick->text() + " " + name + " " + id);
     pick->setMinimumWidth(118);
     pick->setEnabled(!isCurrent);
     return pick;
   };
-  if (single || displayed.replay || displayed.accounts.isEmpty()) {
+  if (showIntro) {
     auto *copy = playerIntro(body, width());
     if (displayed.replay) {
       copy->addWidget(label("Replay in progress", "waitingTitle"));
@@ -1022,134 +1360,163 @@ void Settings::playerPage(QVBoxLayout *body) {
                             "waitingText"));
     } else if (single) {
       const auto &[id, name] = displayed.accounts.first();
-      copy->addWidget(
-          label(setup ? "IS THIS YOU?" : "YOUR ACCOUNT", "section"));
-      copy->addWidget(
-          label(name.isEmpty() ? "Unnamed player" : name, "waitingTitle"));
-      copy->addWidget(label(id, "waitingText"));
+      copy->addWidget(label("IS THIS YOU?", "section"));
+      copy->addWidget(playerBadge(id, name, true));
       auto *actions = row(copy);
-      if (setup) {
-        actions->addWidget(choose(id, name));
-      } else {
-        addControls(actions);
-      }
+      actions->addWidget(choose(id, name));
       actions->addStretch();
-    } else if (displayed.inMatch) {
-      copy->addWidget(label("Waiting for player IDs", "waitingTitle"));
-      copy->addWidget(label(
-          "Players will appear when Rocket League sends a unique account ID.",
-          "waitingText"));
     } else {
-      copy->addWidget(label("Account saved", "waitingTitle"));
-      copy->addWidget(
-          label("Enter Free Play or join a match to see available players "
-                "or switch accounts.",
-                "waitingText"));
-      const auto &shortcut = app.shortcuts.bindings().front();
-      if (!shortcut.key.isEmpty() && !app.cli.isSet("no-shortcuts")) {
-        copy->addSpacing(8);
-        auto *keys = row(copy);
-        keys->addWidget(label("Reopen", "hint"));
-        keys->addWidget(label(shortcut.text(), "consoleKey"));
-        keys->addWidget(label("→   Settings   →   Player", "rowTitle"));
-        keys->addStretch();
-      }
+      copy->addWidget(label("Waiting for players", "waitingTitle"));
+      copy->addWidget(label(
+          "Players will appear when Rocket League sends their account details.",
+          "waitingText"));
     }
     copy->addStretch();
     return;
   }
-  auto *table = new QGridLayout;
-  table->setHorizontalSpacing(16);
-  table->setVerticalSpacing(6);
-  table->setColumnStretch(0, 1);
-  table->setColumnStretch(1, 2);
-  body->addLayout(table);
-  table->addWidget(label("PLAYER", "section"), 0, 0);
-  table->addWidget(label("ACCOUNT ID", "section"), 0, 1);
-  int index = 1;
+  body->addWidget(label("PLAYERS IN THIS MATCH", "section"));
   for (const auto &[id, name] : displayed.accounts) {
-    table->addWidget(label(name.isEmpty() ? "Unnamed player" : name,
-                           id == current ? "connected" : "rowTitle"),
-                     index, 0);
-    table->addWidget(label(id, "hint"), index, 1);
-    table->addWidget(choose(id, name), index++, 2);
+    auto *line = row(body);
+    line->addWidget(playerBadge(id, name, false), 1);
+    line->addWidget(choose(id, name));
   }
 }
 
 void Settings::dataPage(QVBoxLayout *body) {
-  body->addWidget(label("Player records", "title"));
-  auto *history = row(body, "Encounter history");
-  auto account = app.profile.api.player;
-  history->addWidget(
-      label(account.isEmpty() ? "No account selected" : account));
-  auto *clearHistory = button(
-      "Clear history", "clearHistory",
-      [this, account] {
-        ask(app.confirmation("player.history.reset"), [this, account] {
-          refresh(account == app.profile.api.player && app.clearHistory()
-                      ? "History cleared. Notes were kept."
-                      : "Could not clear history.");
-        });
-      },
-      "danger");
-  clearHistory->setEnabled(!account.isEmpty());
-  history->addWidget(clearHistory);
-  if (!account.isEmpty()) {
-    // Plugin reset commands already describe their choices for the console.
-    const auto commands = app.manager.commands();
-    for (auto [command, description] : commands.asKeyValueRange()) {
-      if (!command.endsWith(".reset"))
-        continue;
-      auto choices = app.manager.arguments({command});
-      if (choices.isEmpty())
-        choices.insert({}, description);
-      for (auto [arg, title] : choices.asKeyValueRange()) {
-        const auto cmd = (command + " " + arg).trimmed();
-        row(body, title)
-            ->addWidget(button(
-                "Reset", "reset-" + cmd,
+  auto *head = row(body);
+  head->addWidget(
+      label(allAccounts ? "All accounts" : "Player records", "title"));
+  const auto account = app.profile.api.player;
+  if (!allAccounts && !account.isEmpty()) {
+    const auto name = app.profile.playerName();
+    auto *player =
+        label(name.isEmpty() ? account.section('|', 0, 0) + " account"
+                             : name + "  ·  " + account.section('|', 0, 0),
+              "connected");
+    player->setToolTip(account);
+    head->addWidget(player);
+  }
+  head->addStretch();
+  head->addWidget(
+      button(allAccounts ? "Back to player records" : "Manage all accounts",
+             "dataScope", [this] {
+               allAccounts = !allAccounts;
+               refresh();
+             }));
+  if (allAccounts)
+    return pluginStoragePage(body);
+  if (account.isEmpty()) {
+    body->addWidget(
+        label("Choose your account on the Player tab to manage your records."));
+    return;
+  }
+  body->addWidget(label(app.live ? "Only this player’s records will change. "
+                                   "Your HUD and plugin settings stay the same."
+                                 : "These are test records for this player. "
+                                   "Your live data stays the same."));
+
+  // Keep each plugin's actions together, with the broadest reset last.
+  auto section = [body](const QString &name) {
+    separator(body);
+    auto *line = row(body);
+    auto *heading = label(name, "stepTitle");
+    heading->setFixedWidth(186);
+    heading->setMinimumHeight(35);
+    line->addWidget(heading, 0, Qt::AlignTop);
+    auto *actions = new QVBoxLayout;
+    actions->setSpacing(7);
+    line->addLayout(actions, 1);
+    return actions;
+  };
+  auto addAction = [](QVBoxLayout *group, const QString &detail,
+                      QPushButton *action) {
+    auto *line = row(group);
+    line->addWidget(label(detail), 1);
+    action->setMinimumWidth(174);
+    line->addWidget(action);
+  };
+  addAction(
+      section("Encounter history"), "Forget past opponents. Keep your notes.",
+      button(
+          "Clear history", "clearHistory",
+          [this, account] {
+            ask("Clear encounter history for this player? Opponent notes will "
+                "be kept.",
+                [this, account] {
+                  refresh(account == app.profile.api.player &&
+                                  app.clearHistory()
+                              ? "History cleared. Notes were kept."
+                              : "Could not clear history.");
+                });
+          },
+          "danger"));
+
+  for (const auto &plugin : app.manager.active) {
+    if (!plugin->error.isEmpty() || !plugin->consoleCommands.contains("reset"))
+      continue;
+    const auto command = plugin->id + ".reset";
+    const auto title = plugin->title;
+    const auto description = plugin->consoleCommands.value("reset");
+    auto choices = plugin->complete("reset", {});
+    choices.remove(""); // Console hints aren't reset actions.
+    auto *group = section(title);
+    auto args = choices.keys();
+    if (args.isEmpty())
+      args << QString();
+    if (args.removeOne("all"))
+      args << "all";
+    for (const auto &arg : args) {
+      const auto cmd = (command + " " + arg).trimmed();
+      const auto detail = choices.value(arg, description);
+      auto *reset = button(
+          plugin->resetButton(arg), "reset-" + cmd,
+          [this, cmd, title, detail, account] {
+            ask(title + "   /   " + detail + "? This can’t be undone.",
                 [this, cmd, account] {
-                  ask(app.confirmation(cmd), [this, cmd, account] {
-                    if (app.profile.api.player == account) {
-                      auto reply = app.manager.execute(cmd);
-                      app.updatePluginCommands();
-                      refresh(reply);
-                    }
-                  });
-                },
-                "danger"));
-      }
+                  if (app.profile.api.player != account)
+                    return refresh("Player changed. Nothing was cleared.");
+                  auto reply = app.manager.execute(cmd);
+                  app.updatePluginCommands();
+                  refresh(reply);
+                });
+          },
+          "danger");
+      addAction(group, detail + ".", reset);
     }
   }
+}
+
+void Settings::pluginStoragePage(QVBoxLayout *body) {
+  body->addWidget(label(app.live ? "Clearing a plugin deletes its saved data "
+                                   "for every player on this device."
+                                 : "Clearing a plugin deletes test data for "
+                                   "every player. Live records stay the same.",
+                        "waiting"));
+  body->addWidget(label("Player selection, encounter history, plugin settings "
+                        "and HUD presets are kept."));
   separator(body);
-  body->addWidget(label("Plugin storage", "title"));
-  body->addWidget(label(app.live ? "Clearing a plugin removes its data for all "
-                                   "accounts. Settings and positions are kept."
-                                 : "Clearing a plugin removes test data for "
-                                   "all accounts. Live records are kept."));
-  auto plugins = app.manager.catalog();
+  const auto plugins = app.manager.catalog();
   for (auto [id, info] : plugins.asKeyValueRange()) {
-    const auto storage = app.manager.storageFor(id);
-    auto *line = row(body, info.title.isEmpty() ? id : info.title);
-    line->addWidget(label(storage.isEmpty()
-                              ? "Empty"
-                              : QString("%1 %2   ·   %3 bytes")
-                                    .arg(storage.size())
-                                    .arg(storage.size() == 1 ? "key" : "keys")
-                                    .arg(QJsonDocument(storage)
-                                             .toJson(QJsonDocument::Compact)
-                                             .size())));
+    const auto title = info.title.isEmpty() ? id : info.title;
+    const bool empty = app.manager.storageFor(id).isEmpty();
+    auto *line = row(body, title);
+    line->addWidget(label(empty ? "No saved data" : "Saved data", "hint"));
     auto *clear = button(
         "Clear data", "clear-" + id,
-        [this, id] {
-          ask(app.confirmation("plugin.data.reset " + id), [this, id] {
-            auto error = app.manager.load(id, {}, true);
-            refresh(error.isEmpty() ? "Plugin data cleared." : error);
-            raise();
-          });
+        [this, id, title] {
+          const auto scope = app.live ? " data" : " test data";
+          ask("Delete " + title + scope +
+                  " for all accounts? This can’t be undone.",
+              [this, id, title] {
+                auto error = app.manager.load(id, {}, true);
+                refresh(error.isEmpty()
+                            ? title + " data cleared for all accounts."
+                            : error);
+                raise();
+              });
         },
         "danger");
-    clear->setEnabled(!storage.isEmpty());
+    clear->setEnabled(!empty);
     line->addWidget(clear);
   }
 }

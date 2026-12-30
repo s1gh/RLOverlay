@@ -4,6 +4,8 @@
 #include <memory>
 
 class Overlay;
+class LayoutStore;
+class QHBoxLayout;
 class QLabel;
 class QPushButton;
 class QScrollArea;
@@ -41,6 +43,9 @@ private:
   void refreshPluginOptions(const QString &notice);
   void pluginPage(QVBoxLayout *body);
   void layoutPage(QVBoxLayout *body);
+  void activatePreset(LayoutStore next, const QString &notice);
+  void deletePreset(const QString &name);
+  void copyPreset(const QString &source, const QString &name);
   void shortcutPage(QVBoxLayout *body);
   struct Roster {
     bool connected, replay, inMatch;
@@ -53,5 +58,11 @@ private:
   std::unique_ptr<QWidget> playerNotice;
   void playerSetup(QVBoxLayout *body);
   void playerPage(QVBoxLayout *body);
+  void connectionStatus(QHBoxLayout *line);
+  void connectionHelp(QVBoxLayout *body);
+  void selectPlayer(const QString &id);
+  QVBoxLayout *selectedAccount(QVBoxLayout *body);
+  bool allAccounts = false;
   void dataPage(QVBoxLayout *body);
+  void pluginStoragePage(QVBoxLayout *body);
 };

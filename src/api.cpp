@@ -184,6 +184,10 @@ void Profile::refresh() {
       api.me = p;
     }
   }
+  // Keep the last known name in menus, without treating it as a live player.
+  const auto name = api.me.value("Name").toString();
+  if (!name.isEmpty() && name != lastName && !inReplay())
+    lastName = name;
   int team = api.me.value("TeamNum").toInt(-1);
   if (api.historyReplay || (team != 0 && team != 1) || guid.isEmpty() ||
       api.state.value("Game").toObject().value("bReplay").toBool())
@@ -274,6 +278,7 @@ bool Profile::resetAll() {
   }
   api.finishedId.clear();
   api.player.clear();
+  lastName.clear();
   reported = Detection::Waiting;
   choices.clear();
   counts = {};
@@ -394,6 +399,7 @@ QString Profile::selectAccount(const QString &id) {
   q.addBindValue(id.isEmpty() ? QStringLiteral("") : id);
   if (!q.exec())
     return "Cannot save profile.";
+  lastName.clear();
   api.player = id;
   reported = Detection::Waiting;
   counts = {};

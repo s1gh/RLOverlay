@@ -66,7 +66,7 @@ void Overlay::selectScreen(QScreen *screen) {
   suspendEditor();
   target = screen;
   qApp->setProperty("targetMonitor", screen->name());
-  store = LayoutStore(file, screen->name(), layoutName);
+  store = LayoutStore(file, screen->name(), store.name());
   profile.api.display = screenInfo(screen);
   arrange(!editing);
   console.fit(screen->size());

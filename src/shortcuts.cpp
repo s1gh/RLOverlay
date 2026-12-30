@@ -89,10 +89,8 @@ ShortcutSwitch registerKeys(QObject &owner, const Bindings &keys,
   qApp->installNativeEventFilter(hook);
   return [hook](bool active) { hook->enable(active); };
 #else
-  if (QGuiApplication::platformName().startsWith("wayland")) {
-    WaylandKeys::start(owner, keys, std::move(action));
-    return {};
-  }
+  if (QGuiApplication::platformName().startsWith("wayland"))
+    return WaylandKeys::start(owner, keys, std::move(action));
   if (QGuiApplication::platformName() != "xcb")
     return {};
   int screen = 0;

@@ -153,10 +153,19 @@ struct Hypr : QObject {
   std::array<hyprland_global_shortcut_v1 *, std::tuple_size_v<Bindings>>
       handles{};
   std::function<void(int)> action;
-  bool installed = false;
-  ~Hypr() override {
-    if (installed)
+  bool ready = false, installed = false;
+  // The protocol handles can stay connected. Only the Lua bindings grab keys.
+  void enable(bool active) {
+    if ((!ready && active) || active == installed)
+      return;
+    installed = active;
+    if (active)
+      assignHypr(keys);
+    else
       ctl({"eval", cleanupScript()});
+  }
+  ~Hypr() override {
+    enable(false);
     for (auto *h : handles)
       if (h)
         hyprland_global_shortcut_v1_destroy(h);
@@ -221,12 +230,15 @@ struct Hypr : QObject {
     connect(watch, &QSocketNotifier::activated, this, [this, watch] {
       if (wl_display_dispatch(display) < 0) {
         watch->setEnabled(false);
+        ready = false;
+        enable(false);
         status("Hyprland shortcut connection lost");
       } else
         wl_display_flush(display);
     });
-    installed = true;
-    assignHypr(keys);
+    ready = true;
+    // Drop stale temporary bindings left by a previously killed instance.
+    ctl({"eval", cleanupScript()});
     return true;
   }
 };
@@ -364,8 +376,8 @@ struct Portal : QObject {
   }
 };
 
-void start(QObject &owner, const Bindings &keys,
-           std::function<void(int)> action) {
+std::function<void(bool)> start(QObject &owner, const Bindings &keys,
+                                std::function<void(int)> action) {
   if (qEnvironmentVariableIsSet("HYPRLAND_INSTANCE_SIGNATURE")) {
     auto *hypr = new Hypr;
     hypr->keys = keys;
@@ -373,14 +385,22 @@ void start(QObject &owner, const Bindings &keys,
     if (hypr->open()) {
       hypr->setParent(&owner);
       currentHypr = hypr;
-      return;
+      return [hypr](bool active) { hypr->enable(active); };
     }
     delete hypr;
   }
-  auto *portal = new Portal;
-  portal->setParent(&owner);
-  portal->keys = keys;
-  portal->action = std::move(action);
-  portal->open();
+  // Closing the portal session releases the keys to other applications.
+  return [&owner, keys, action = std::move(action),
+          portal = QPointer<Portal>()](bool active) mutable {
+    if (!active) {
+      delete portal.data();
+    } else if (!portal) {
+      portal = new Portal;
+      portal->setParent(&owner);
+      portal->keys = keys;
+      portal->action = action;
+      portal->open();
+    }
+  };
 }
 } // namespace WaylandKeys

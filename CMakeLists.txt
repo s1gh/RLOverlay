@@ -17,7 +17,9 @@ target_include_directories(overlay_widgets PUBLIC src PRIVATE ${LUA_INCLUDE_DIR}
 target_link_libraries(overlay_widgets PUBLIC keybindings Qt6::Sql Qt6::Widgets PRIVATE Qt6::Svg ${LUA_LIBRARIES})
 
 qt_add_resources(overlay_widgets hudassets PREFIX "/" FILES
-  fonts/FiraSansCondensed-HeavyItalic.ttf fonts/FiraSans-SemiBold.ttf assets/player-field.svg)
+  fonts/FiraSansCondensed-HeavyItalic.ttf fonts/FiraSans-SemiBold.ttf assets/player-field.svg
+  plugins/rivals/steam.svg plugins/rivals/epic.svg plugins/rivals/switch.svg
+  plugins/rivals/xbox.svg plugins/rivals/playstation.svg)
 add_library(overlay_app OBJECT src/main.cpp src/overlay.cpp src/commands.cpp
   src/monitors.cpp src/settings.cpp src/widgetpreview.cpp src/shortcutrecorder.cpp
   src/feed.cpp src/preview.cpp)
