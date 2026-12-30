@@ -395,6 +395,8 @@ void Console::fit(QSize screen) {
   panel->findChild<QLabel *>("subtitle")->setVisible(w >= 945);
   plugins->setVisible(w >= 855);
   state->setVisible(w >= 755);
+  // Resolve font metrics and child sizes before the first shortcut press.
+  panel->layout()->activate();
   panelInput.place(screen, {(screen.width() - w) / 2, 0});
   if (shown && !isVisible())
     panelInput.open(input);

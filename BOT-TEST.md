@@ -38,7 +38,7 @@
 
 ### Follow-up
 
-- [ ] Investigate occasional lag when opening the console. It occurred several times in one match and has not been reproduced since. Keep this separate from the extended benchmark.
+- [ ] If console lag recurs after the layout and logging changes, note whether it was the first open and capture frame times. The original in-game hitch remains unconfirmed.
 - [ ] Check real opponent history, notes and human substitutions in multiplayer. See [Save for human matches](#save-for-human-matches).
 
 ## Repeat a targeted check

@@ -18,6 +18,9 @@ static void testSharedSurface(const QString &file) {
   const auto screen = qApp->primaryScreen()->size();
   qApp->setProperty("targetMonitor", qApp->primaryScreen()->name());
   console.fit(screen);
+  auto *log = console.findChild<QPlainTextEdit *>("log");
+  CHECK(!surface.isVisible() && !console.isVisible());
+  CHECK(log->width() > console.width() / 2);
   console.toggle(false);
   CHECK(QTest::qWaitForWindowActive(&surface));
   CHECK(surface.size() == screen && console.isVisible() &&
