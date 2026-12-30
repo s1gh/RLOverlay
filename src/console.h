@@ -8,6 +8,7 @@
 #include <QPropertyAnimation>
 #include <QPushButton>
 #include <QSettings>
+#include <QTime>
 #include <functional>
 
 class Console final : public QWidget {
@@ -59,14 +60,16 @@ private:
   QString draft, pendingCommand;
   QElapsedTimer requested;
   struct Entry {
-    QString time, text;
+    QTime time;
+    QString text;
     Level level;
   };
   QList<Entry> pending;
   void flushLog();
   void append(QTextCursor &cursor, const Entry &entry);
   void submit();
-  QString lastEvent;
+  QString lastMessage;
+  Level lastLevel = Info;
   int repeats = 0;
   QString argumentPrefix;
   QMap<QString, QString> argumentChoices;

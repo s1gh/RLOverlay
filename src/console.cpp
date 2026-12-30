@@ -10,7 +10,6 @@
 #include <QSignalBlocker>
 #include <QStyledItemDelegate>
 #include <QTextBlock>
-#include <QTime>
 #include <algorithm>
 #include <cmath>
 
@@ -240,7 +239,7 @@ Console::Console(const QString &file, QWidget *surface)
   findBar->hide();
   log = new QPlainTextEdit;
   log->setReadOnly(true);
-  log->setMaximumBlockCount(500);
+  log->setMaximumBlockCount(100);
   log->setUndoRedoEnabled(false);
   log->setObjectName("log");
   log->setFocusPolicy(Qt::ClickFocus);
@@ -476,10 +475,9 @@ void Console::slideTo(bool open) {
   slide.start();
 }
 void Console::write(QString message, Level level) {
-  Entry entry{QTime::currentTime().toString("HH:mm:ss"), message, level};
-  if (pending.size() >= 250)
+  if (pending.size() >= 20)
     pending.removeFirst();
-  pending.append(entry);
+  pending.append(Entry{QTime::currentTime(), std::move(message), level});
   if (isVisible())
     flushLog();
 }
@@ -503,11 +501,11 @@ void Console::flushLog() {
 }
 
 void Console::append(QTextCursor &cursor, const Entry &entry) {
-  // Fold only consecutive event names. Keep inspected payloads verbatim.
-  bool simple = entry.level == Event && !entry.text.contains(' ') &&
-                !entry.text.isEmpty();
-  if (simple && lastEvent == entry.text && !log->document()->isEmpty() &&
-      !search->isVisible()) {
+  // Keep commands and inspected JSON distinct, even when identical.
+  const bool fold = entry.level != Command && entry.level != Event &&
+                    !entry.text.isEmpty() && !entry.text.contains('\n');
+  if (fold && lastLevel == entry.level && lastMessage == entry.text &&
+      !log->document()->isEmpty() && !search->isVisible()) {
     cursor.movePosition(QTextCursor::StartOfBlock, QTextCursor::KeepAnchor);
     cursor.removeSelectedText();
     ++repeats;
@@ -516,14 +514,15 @@ void Console::append(QTextCursor &cursor, const Entry &entry) {
       cursor.insertBlock();
     repeats = 1;
   }
-  lastEvent = simple ? entry.text : QString();
+  lastLevel = entry.level;
+  lastMessage = fold ? entry.text : QString();
   QTextCharFormat time, body, code;
   time.setForeground(QColor("#8fa5c1"));
   time.setProperty(QTextFormat::FontPixelSize, qMax(11, pixels - 3));
   body.setFontFamilies(uiFont().families());
   body.setForeground(QColor("#e1e9f7"));
   code.setForeground(QColor("#80ead2"));
-  cursor.insertText(entry.time + "   ", time);
+  cursor.insertText(entry.time.toString("HH:mm:ss") + "   ", time);
   if (entry.level == Command)
     cursor.insertText("❯ " + entry.text, code);
   else if (entry.level == Event) {

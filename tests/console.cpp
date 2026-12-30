@@ -66,14 +66,18 @@ static void testBacklog(const QString &file) {
   QSignalSpy changes(log, &QPlainTextEdit::textChanged);
   for (int i = 0; i < 250; ++i)
     console.write(QString("Message %1").arg(i));
-  console.write("PlayerJoined", Console::Event);
-  console.write("PlayerJoined", Console::Event);
+  console.write("Plugin unavailable", Console::Warning);
+  console.write("Plugin unavailable", Console::Warning);
   CHECK(changes.isEmpty());
   console.toggle(false);
   CHECK(changes.size() == 1);
-  CHECK(log->blockCount() == 249);
-  CHECK(log->document()->firstBlock().text().endsWith("Message 2"));
-  CHECK(log->toPlainText().endsWith("PlayerJoined  ×2"));
+  CHECK(log->blockCount() == 19);
+  CHECK(log->document()->firstBlock().text().endsWith("Message 232"));
+  CHECK(log->toPlainText().endsWith("Plugin unavailable  ×2"));
+  for (int i = 0; i < 110; ++i)
+    console.write(QString("Line %1").arg(i));
+  CHECK(log->blockCount() == 100);
+  CHECK(log->document()->firstBlock().text().endsWith("Line 10"));
   auto *scroll = log->verticalScrollBar();
   CHECK(scroll->maximum() > 0 && scroll->value() == scroll->maximum());
 }
@@ -119,11 +123,10 @@ int main(int argc, char **argv) {
   const auto shortcuts = footer->text();
   const auto outputRect = log->geometry();
   const auto promptRect = input->geometry();
-  c.write("StatfeedEvent", Console::Event);
-  c.write("StatfeedEvent", Console::Event);
+  c.write("GoalScored {}", Console::Event);
+  c.write("GoalScored {}", Console::Event);
   CHECK(log->toPlainText().contains("MatchCreated\n"));
-  CHECK(log->toPlainText().count("StatfeedEvent") == 1);
-  CHECK(log->toPlainText().contains("×2"));
+  CHECK(log->toPlainText().count("GoalScored {}") == 2);
   input->setText("console.width");
   QTest::keyClick(input, Qt::Key_Tab);
   CHECK(input->text() == "console.width " && suggestions->isVisible());

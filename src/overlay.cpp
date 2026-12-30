@@ -149,11 +149,6 @@ void Overlay::send(const QString &event, const QJsonObject &data) {
   const auto start = metrics.beginDispatch(event);
   if (listener)
     return;
-  // Connection changes already have a status message in the console.
-  if (event != "Connected" && event != "Disconnected" &&
-      event != "UpdateState" && event != "ClockUpdatedSeconds" &&
-      event != "BallHit" && event != "BoostPickup")
-    console.write(event, Console::Event);
   const auto oldPhase = profile.api.phase;
   const auto oldMode = profile.api.mode;
   const bool wasSavedReplay = profile.api.historyReplay;

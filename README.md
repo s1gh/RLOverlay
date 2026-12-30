@@ -106,9 +106,10 @@ Select **Competitive**, **Balanced** or **Quality** in the console header to cha
 
 - The shortcut row stays fixed. A single matching command or argument appears inline in muted text. Press Tab or click the suggested ending to accept it. Multiple matches appear in a compact list above the prompt. Click a row to fill the input. Tab and Shift+Tab cycle through matches and keep the highlighted row in view. Space closes the list so you can type arguments. Enter runs the command. Up and Down recall up to 100 commands from this session.
 - After typing a full command, press Tab or Space to see arguments. For example, `plugin.enable` offers disabled plugins. With `plugin.set`, select a plugin, press Space, select a setting, then press Space for its values. Numeric ranges and free-form inputs show hints. For `player.select`, run `player.list` first to establish the row numbers.
-- Type `help` for commands grouped by category or `help player.select` for a single command. Consecutive identical event names share one row with a count and the latest timestamp. Inspected event payloads stay separate.
+- Type `help` for commands grouped by category or `help player.select` for a single command. Repeated single-line status messages and warnings share a row with a count and the latest timestamp. Commands and inspected event payloads stay separate.
 - Ctrl+F searches the log. Enter and Shift+Enter navigate results. Escape closes Find first, then the console. Ctrl+L clears the log. F11 switches between centered and full width.
-- The header shows the data source or connection state and active plugin count. The timestamped log includes match events, commands and plugin failures. Frequent state, clock, touch and boost packets are omitted. Up to 250 entries wait in memory while the console is hidden.
+- The header shows the data source or connection state and active plugin count. The console shows commands, replies, connection and player status, warnings and errors. It keeps the last 100 lines of output and a separate history of 100 commands. While closed, it queues only the latest 20 messages and formats them together when reopened.
+- Gameplay events stay out of the log by default. Use `events.list` to find an event, `events.watch GoalScored` to inspect it while the console is open, and `events.stop` to stop watching. Plugin subscriptions and diagnostics run independently.
 
 Preferences persist in console.ini alongside layouts.json. These commands restore the defaults.
 

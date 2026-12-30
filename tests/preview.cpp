@@ -67,8 +67,12 @@ static void testPreview() {
     CHECK(!log->toPlainText().contains("Developer mode"));
     enter("game.info");
     CHECK(log->toPlainText().contains("No current snapshot"));
+    enter("events.watch MatchCreated");
     enter("events.emit MatchCreated");
+    CHECK(log->toPlainText().contains("MatchCreated {"));
+    enter("events.stop");
     enter("events.emit MatchInitialized");
+    CHECK(log->toPlainText().count("MatchInitialized") == 1); // Command only.
     enter("events.emit RoundStarted");
     enter("events.emit RoundStarted");
     enter(R"(events.emit UpdateState {"MatchGuid":"private-guid","Players":[)"
