@@ -152,10 +152,12 @@ QRect Editor::box(int i) const {
   return items[i].place.rect(size(), items[i].original.size());
 }
 
-static QIcon toolIcon(const QByteArray &path) {
+static QIcon toolIcon(const QByteArray &path, const QString &accent) {
   QSvgRenderer svg(
       "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'>"
-      "<path fill='none' stroke='#96efda' stroke-width='2' "
+      "<path fill='none' stroke='" +
+      accent.toUtf8() +
+      "' stroke-width='2' "
       "stroke-linecap='round' stroke-linejoin='round' d='" +
       path + "'/></svg>");
   QPixmap image(40, 40);
@@ -167,7 +169,8 @@ static QIcon toolIcon(const QByteArray &path) {
   return QIcon(image);
 }
 
-Editor::Editor(QSize screen, QList<Item> widgets, QString mode)
+Editor::Editor(QSize screen, QList<Item> widgets, QString mode,
+               const Theme &colors)
     : items(std::move(widgets)), profile(mode) {
   setFixedSize(screen);
   setMouseTracking(true);
@@ -176,14 +179,6 @@ Editor::Editor(QSize screen, QList<Item> widgets, QString mode)
   bar = new QWidget(this);
   bar->setObjectName("tools");
   bar->setAttribute(Qt::WA_StyledBackground);
-  bar->setStyleSheet(R"(
-    #tools { background:#101928; border:1px solid #41526b; border-radius:12px; }
-    QPushButton { color:#dfe8fa; font-size:14px; font-weight:600; border:0; padding:9px 12px; border-radius:6px; }
-    QPushButton:hover {background:#26344a;}
-    QPushButton:checked {background:#21413f;color:#86f5da;}
-    #save {background:#7ceacf;color:#0c2124;}
-    #save:hover {background:#acffec;}
-  )");
   auto *row = new QHBoxLayout(bar);
   row->setContentsMargins(8, 8, 8, 8);
   row->setSpacing(3);
@@ -210,23 +205,8 @@ Editor::Editor(QSize screen, QList<Item> widgets, QString mode)
   button("Reset all", [this] { reset(); });
   button("Cancel", [this] { finish(false); });
   button("Done  ↵", [this] { finish(true); })->setObjectName("save");
-  if (bar->sizeHint().width() > screen.width() - 16) {
-    row->setSpacing(1);
-    for (auto *b : bar->findChildren<QPushButton *>())
-      b->setStyleSheet("padding:8px 4px; font-size:11px;");
-  }
-  bar->adjustSize();
-  bar->move((width() - bar->width()) / 2, 20);
-
   controls = new QWidget(this);
   controls->setObjectName("widgetTools");
-  controls->setStyleSheet(R"(
-    QLabel { color:#edf4ff; font-size:13px; font-weight:600; }
-    #dimensions { color:#afc3db; font-size:12px; font-weight:400; }
-    QPushButton { background:transparent; border:0; border-radius:5px; }
-    QPushButton:hover { background:#244044; }
-    QPushButton:pressed { background:#345859; }
-  )");
   auto *tools = new QHBoxLayout(controls);
   tools->setContentsMargins(12, 4, 10, 4);
   tools->setSpacing(2);
@@ -238,12 +218,11 @@ Editor::Editor(QSize screen, QList<Item> widgets, QString mode)
   tools->addWidget(title, 1);
   tools->addWidget(dimensions);
   tools->addSpacing(4);
-  auto action = [&](QString name, QString tip, QIcon icon, auto fn) {
+  auto action = [&](QString name, QString tip, auto fn) {
     auto *b = new QPushButton;
     b->setObjectName(name);
     b->setFixedSize(30, 28);
     b->setIconSize({18, 18});
-    b->setIcon(icon);
     b->setToolTip(tip);
     b->setAccessibleName(tip);
     b->setCursor(Qt::PointingHandCursor);
@@ -252,13 +231,48 @@ Editor::Editor(QSize screen, QList<Item> widgets, QString mode)
     tools->addWidget(b);
     return b;
   };
-  action("resetSize", "Reset size (R)",
-         toolIcon("M3 4v6h6 M3.5 10a9 9 0 1 1 2 8"),
-         [this] { resetSelected(false); });
+  action("resetSize", "Reset size (R)", [this] { resetSelected(false); });
   action("resetPosition", "Reset size and position (Shift+R)",
-         toolIcon("M3 10l9-8 9 8v11h-6v-7H9v7H3Z"),
          [this] { resetSelected(true); });
-  visibility = action("visibility", "", {}, [this] { toggleVisibility(); });
+  visibility = action("visibility", "", [this] { toggleVisibility(); });
+  setTheme(colors);
+  if (bar->sizeHint().width() > width() - 16) {
+    row->setSpacing(1);
+    for (auto *b : bar->findChildren<QPushButton *>())
+      b->setStyleSheet("padding:8px 4px; font-size:11px;");
+  }
+  bar->adjustSize();
+  bar->move((width() - bar->width()) / 2, 20);
+}
+
+void Editor::setTheme(const Theme &colors) {
+  theme = colors;
+  bar->setStyleSheet(theme.style(R"(
+    #tools { background:@base; border:1px solid @border; border-radius:12px; }
+    QPushButton { color:@text; font-size:14px; font-weight:600; border:0; padding:9px 12px; border-radius:6px; }
+    QPushButton:hover {background:@hover;}
+    QPushButton:checked {background:@selected;color:@accent;}
+    #save {background:@accent;color:@base;}
+    #save:hover {background:@text;}
+  )"));
+  controls->setStyleSheet(theme.style(R"(
+    QLabel { color:@text; font-size:13px; font-weight:600; }
+    #dimensions { color:@muted; font-size:12px; font-weight:400; }
+    QPushButton { background:transparent; border:0; border-radius:5px; }
+    QPushButton:hover { background:@hover; }
+    QPushButton:pressed { background:@selected; }
+  )"));
+  auto icon = [&](const QByteArray &path) {
+    return toolIcon(path, theme.accent);
+  };
+  controls->findChild<QPushButton *>("resetSize")
+      ->setIcon(icon("M3 4v6h6 M3.5 10a9 9 0 1 1 2 8"));
+  controls->findChild<QPushButton *>("resetPosition")
+      ->setIcon(icon("M3 10l9-8 9 8v11h-6v-7H9v7H3Z"));
+  eye =
+      icon("M2 12Q12 -3 22 12Q12 27 2 12Z M15 12a3 3 0 1 1 -6 0a3 3 0 1 1 6 0");
+  hidden = icon("M3 3l18 18 M9 5q8-2 13 7l-3 4 M5 8l-3 4q5 9 14 7");
+  update();
   positionControls();
 }
 void Editor::positionControls() {
@@ -275,10 +289,6 @@ void Editor::positionControls() {
                              .arg(pixels, scale)
                              .arg(r.x())
                              .arg(r.y()));
-  static const QIcon eye = toolIcon(
-      "M2 12Q12 -3 22 12Q12 27 2 12Z M15 12a3 3 0 1 1 -6 0a3 3 0 1 1 6 0");
-  static const QIcon hidden =
-      toolIcon("M3 3l18 18 M9 5q8-2 13 7l-3 4 M5 8l-3 4q5 9 14 7");
   visibility->setIcon(item.place.hidden ? hidden : eye);
   visibility->setToolTip(item.place.hidden ? "Show widget (H)"
                                            : "Hide widget (H)");
@@ -470,13 +480,16 @@ void Editor::paintEvent(QPaintEvent *) {
 
   QPainter p(this);
   p.setRenderHints(QPainter::Antialiasing | QPainter::SmoothPixmapTransform);
-  p.fillRect(rect(), QColor(5, 11, 23, 132));
-  QColor mint("#7ceacf");
-  p.setPen(QColor(180, 211, 243, 55));
+  QColor shade(theme.base), grid(theme.muted);
+  shade.setAlpha(132);
+  grid.setAlpha(55);
+  p.fillRect(rect(), shade);
+  const QColor accent(theme.accent);
+  p.setPen(grid);
   for (int x = width() / 2 % 32; x < width(); x += 32)
     for (int y = height() / 2 % 32; y < height(); y += 32)
       p.drawPoint(x, y);
-  p.setPen(QPen(mint, 1, Qt::DashLine));
+  p.setPen(QPen(accent, 1, Qt::DashLine));
   if (guideX >= 0)
     p.drawLine(guideX, 0, guideX, height());
   if (guideY >= 0)
@@ -491,7 +504,7 @@ void Editor::paintEvent(QPaintEvent *) {
     p.setOpacity(1);
     if (i == selected)
       continue;
-    p.setPen(QPen(QColor("#93a6c0"), 1, Qt::DashLine));
+    p.setPen(QPen(QColor(theme.muted), 1, Qt::DashLine));
     p.setBrush(Qt::NoBrush);
     p.drawRoundedRect(r.adjusted(-2, -2, 1, 1), 6, 6);
   }
@@ -502,14 +515,14 @@ void Editor::paintEvent(QPaintEvent *) {
     const auto strip = controls->geometry();
     QPainterPath edge;
     edge.addRoundedRect(strip.adjusted(-2, -2, 2, 2), 5, 5);
-    p.fillPath(edge, QColor("#101e2c"));
+    p.fillPath(edge, QColor(theme.surface));
     frame = frame.united(edge);
   }
-  p.setPen(QPen(mint, 2));
+  p.setPen(QPen(accent, 2));
   p.setBrush(Qt::NoBrush);
   p.drawPath(frame);
   for (auto pt : corners(r))
-    p.fillRect(QRect(pt - QPoint(4, 4), QSize(9, 9)), mint);
+    p.fillRect(QRect(pt - QPoint(4, 4), QSize(9, 9)), accent);
   auto caption = [&](QString text, int y, QColor color) {
     auto type = font();
     type.setPixelSize(14);
@@ -518,7 +531,7 @@ void Editor::paintEvent(QPaintEvent *) {
     int w = qMin(width() - 12, p.fontMetrics().horizontalAdvance(text) + 32);
     QRect area((width() - w) / 2, y, w, 32);
     p.setPen(Qt::NoPen);
-    p.setBrush(QColor("#101928"));
+    p.setBrush(QColor(theme.base));
     p.drawRoundedRect(area, 7, 7);
     p.setPen(color);
     p.drawText(area, Qt::AlignCenter,
@@ -526,7 +539,7 @@ void Editor::paintEvent(QPaintEvent *) {
   };
   bool top = bar->y() == 20;
   if (!warning.isEmpty()) {
-    caption(warning, top ? height() - 54 : 20, QColor("#ff927a"));
+    caption(warning, top ? height() - 54 : 20, QColor(theme.warning));
     return;
   }
   QString tips = "Drag to move    Drag a corner to resize";
@@ -534,7 +547,8 @@ void Editor::paintEvent(QPaintEvent *) {
     tips += "    Drag a side or Shift-drag a corner to resize freely";
   if (width() >= 900)
     tips += "    Tab to select    H to toggle visibility    T to move tools";
-  caption(tips + "    Esc to save", top ? height() - 54 : 20, Qt::white);
+  caption(tips + "    Esc to save", top ? height() - 54 : 20,
+          QColor(theme.text));
 }
 Qt::Edges Editor::handle(QPoint p) const {
   const auto r = box(selected);

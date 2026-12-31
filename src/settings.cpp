@@ -261,7 +261,7 @@ std::unique_ptr<QWidget> makePlayerNotice(const QString &shortcut,
       #card {background:@base;border:1px solid @border;border-radius:12px;}
       QLabel {color:@muted;font-size:14px;}
       #detected {color:@accent;font-size:13px;font-weight:700;}
-      #accountName {color:@text;font-size:19px;font-weight:700;}
+      #accountName {color:@text;font-size:17px;font-weight:700;}
       #noticeKey {background:@surface;border:1px solid @border;border-radius:5px;padding:4px 8px;color:@text;font-weight:600;}
     )"));
   auto *box = new QVBoxLayout(card);
@@ -293,31 +293,31 @@ void Settings::applyStyle() {
     QWidget {background:transparent;color:@text;font-size:14px;}
     QLabel {color:@muted;}
     #playerCard {background:qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 @surface,stop:1 @base);border:1px solid @border;border-radius:14px;}
-    #switchTitle {font-size:23px;font-weight:700;color:@text;}
+    #switchTitle {font-size:21px;font-weight:700;color:@text;}
     #switchDetail {font-size:16px;color:@muted;}
     #playerBadge {background:@hover;border-radius:10px;}
     #playerCard #playerName {font-size:28px;}
-    #playerName {font-size:19px;font-weight:700;color:@text;}
+    #playerName {font-size:17px;font-weight:700;color:@text;}
     #brand, #title {font-size:21px;font-weight:700;color:@text;}
-    #mark {color:@accent;font-size:23px;font-weight:800;}
+    #mark {color:@accent;font-size:21px;font-weight:800;}
     #section {font-weight:600;font-size:12px;letter-spacing:1px;color:@muted;}
     #rowTitle {font-weight:600;color:@text;}
     #preset, #activePreset {background:@surface;border:1px solid @border;border-radius:9px;}
     #activePreset {background:@selected;border-color:@border;}
     QPushButton[kind="removePreset"] {background:transparent;border-color:transparent;color:@error;padding:8px 6px;}
-    QPushButton[kind="removePreset"]:hover {background:#462738;color:@text;}
+    QPushButton[kind="removePreset"]:hover {background:@hover;color:@text;border-color:@error;}
     #separator {background:@border;}
     #connected {color:@accent;font-weight:600;}
     #waiting {color:@warning;font-weight:600;}
-    #setupTitle {font-size:29px;font-weight:700;color:@text;}
+    #setupTitle {font-size:28px;font-weight:700;color:@text;}
     #stepTitle {font-size:16px;font-weight:600;color:@text;}
     #stepDetail {color:@muted;}
     #stepNumber, #firstStep {background:@surface;color:@text;border-radius:14px;font-weight:700;}
     #firstStep {background:@accent;color:@base;}
     #setupStatus {font-size:13px;color:@accent;font-weight:600;}
-    #backToGame {font-size:15px;padding:11px 23px;border-radius:8px;}
-    #waitingTitle {font-size:25px;font-weight:700;color:@text;}
-    #waitingText {font-size:15px;color:@muted;}
+    #backToGame {font-size:14px;padding:11px 23px;border-radius:8px;}
+    #waitingTitle {font-size:21px;font-weight:700;color:@text;}
+    #waitingText {font-size:14px;color:@muted;}
     #consoleKey {background:@surface;border:1px solid @border;border-radius:5px;padding:4px 8px;color:@text;font-weight:600;}
     QScrollArea[kind="options"] {background:@surface;border:1px solid @border;border-radius:9px;}
     #config {background:@base;border-radius:8px;padding:12px 16px;color:@text;}
@@ -339,8 +339,9 @@ void Settings::applyStyle() {
     QPushButton:checked {background:@selected;border-color:@border;color:@accent;}
     QPushButton[kind="nav"]:checked {border-color:transparent;border-bottom:2px solid @accent;color:@accent;background:transparent;}
     QPushButton[kind="primary"] {background:@accent;color:@base;border-color:@accent;}
-    QPushButton[kind="primary"]:hover {background:@accent;}
+    QPushButton[kind="primary"]:hover, QPushButton[kind="primary"]:focus {background:@accent;border-color:@text;}
     QPushButton[kind="danger"] {color:@error;}
+    QPushButton[kind="danger"]:hover {color:@text;border-color:@error;}
     QPushButton:focus, QLineEdit:focus {border-color:@accent;}
     QPushButton:disabled {color:@muted;background:@surface;}
     QScrollBar:vertical {background:transparent;width:7px;margin:6px 0;}
@@ -370,7 +371,8 @@ Settings::Settings(Overlay &session)
   head->addWidget(label("RLOverlay", "brand"));
   head->addWidget(label("  /  Settings", "subtitle"));
   head->addStretch();
-  head->addWidget(label(app.live ? "LIVE" : "TEST MODE", "section"));
+  if (!app.live)
+    head->addWidget(label("TEST MODE", "section"));
   auto *closeButton = button("×", "closeSettings", [this] { done->click(); });
   closeButton->setAccessibleName("Close settings");
   closeButton->setStyleSheet("font-size:22px;padding:3px 9px;");
@@ -378,7 +380,7 @@ Settings::Settings(Overlay &session)
   tabs = new QWidget;
   auto *nav = new QHBoxLayout(tabs);
   nav->setContentsMargins(0, 4, 0, 0);
-  nav->setSpacing(6);
+  nav->setSpacing(4);
   auto *group = new QButtonGroup(tabs);
   QStringList names{"Plugins", "HUD layout", "Shortcuts",
                     "Player",  "Saved data", "Appearance"};
@@ -468,6 +470,8 @@ void Settings::open() {
   playerNotice.reset();
   auto size = app.target->size();
   setFixedSize(QSize(936, 660).boundedTo(size));
+  tabs->setStyleSheet(
+      width() < 900 ? "QPushButton[kind=nav] {padding:12px 7px;}" : "");
   panelInput.place(
       size, {(size.width() - width()) / 2, (size.height() - height()) / 2});
   refresh();
@@ -490,6 +494,7 @@ void Settings::hideEvent(QHideEvent *) {
 }
 
 void Settings::clearPage() {
+  shortcutUpdates = {};
   saveChat = {};
   // A button on this page may still be handling its click.
   if (auto *old = scroll->takeWidget()) {
@@ -546,7 +551,7 @@ void Settings::refresh(const QString &notice) {
   const int inset = height() < 630 ? 12 : 20;
   // Leave a gutter even on desktops that overlay the 7 px scrollbar.
   body->setContentsMargins(2, inset, 20, inset);
-  body->setSpacing(13);
+  body->setSpacing(12);
   switch (page) {
   case PluginsPage:
     pluginPage(body);
@@ -631,9 +636,9 @@ void Settings::appearancePage(QVBoxLayout *body) {
     choice->setIconSize(samples.size());
     choices->addWidget(choice, 1);
   }
-  body->addWidget(label(
-      "Themes change the console and Settings. Widgets keep their own colors.",
-      "hint"));
+  body->addWidget(label("Themes apply to Settings, the console and the HUD "
+                        "editor. Widgets keep their own colors.",
+                        "hint"));
   body->addSpacing(6);
   separator(body);
   body->addWidget(label("Opacity", "rowTitle"));
@@ -1111,6 +1116,10 @@ void Settings::chatPage(QVBoxLayout *body) {
     auto *line = row(body);
     auto *keyName = label(app.shortcuts.bindings()[3 + i].text(), "rowTitle");
     keyName->setFixedWidth(64);
+    if (keyName->text() == "off") {
+      keyName->setText(QString("Slot %1").arg(i + 1));
+      keyName->setToolTip("No shortcut assigned");
+    }
     line->addWidget(keyName);
     auto *input = new QLineEdit(config.messages.at(i));
     input->setObjectName(QString("chatMessage%1").arg(i + 1));
@@ -1172,20 +1181,29 @@ void Settings::chatPage(QVBoxLayout *body) {
 }
 
 void Settings::shortcutPage(QVBoxLayout *body) {
-  body->addWidget(label("Global shortcuts", "title"));
-  body->addWidget(label("Click Record and press a shortcut, or type it in the "
-                        "field. Apply saves one shortcut."));
-  body->addSpacing(6);
-  auto *status = label(qApp->property("shortcutStatus").toString());
+  auto *heading = row(body);
+  heading->addWidget(label("Global shortcuts", "title"), 1);
+  heading->addWidget(button("Restore defaults", "resetKeys", [this] {
+    ask(app.confirmation("bind reset"),
+        [this] { refresh(app.applyShortcut("reset")); });
+  }));
+  body->addWidget(
+      label("Record or type a shortcut, then select Apply to save it."));
+  body->setSpacing(10);
   auto *warning = label({}, "waiting");
-  warning->setMinimumHeight(warning->fontMetrics().height());
+  auto *status = label({}, "shortcutSummary");
+  warning->hide();
   for (const auto &binding : app.shortcuts.bindings()) {
     if (binding.name.startsWith("chat") && !app.chatEnabled())
       continue;
+    if (app.chatEnabled() &&
+        (binding.name == "console" || binding.name == "chat1"))
+      body->addWidget(
+          label(binding.name == "console" ? "OVERLAY" : "CHAT", "section"));
     auto *line = row(body, binding.description);
     auto *input =
         field(line, binding.text(), "key-" + binding.name, "Apply",
-              [this, status, warning, &binding](const QString &value) {
+              [this, warning, status, &binding](const QString &value) {
                 const auto error =
                     app.applyShortcut(binding.name + " " + value);
                 // Always show the saved shortcut, even when Apply rejects a
@@ -1193,25 +1211,37 @@ void Settings::shortcutPage(QVBoxLayout *body) {
                 findChild<QLineEdit *>("key-" + binding.name)
                     ->setText(binding.text());
                 warning->setText(error);
+                warning->setVisible(!error.isEmpty());
+                status->setVisible(error.isEmpty());
                 message->setText(error.isEmpty() ? "Shortcut saved."
                                                  : "Shortcut unchanged.");
-                status->setText(qApp->property("shortcutStatus").toString());
               });
-    connect(input, &QLineEdit::textChanged, warning, &QLabel::clear);
+    connect(input, &QLineEdit::textChanged, warning, [warning, status] {
+      warning->clear();
+      warning->hide();
+      status->show();
+    });
     auto *record = new ShortcutRecorder(input, message);
     record->setObjectName("record-" + binding.name);
     record->setAccessibleName("Record shortcut for " + binding.description);
     line->insertWidget(2, record);
   }
-  body->addWidget(warning);
   separator(body);
-  body->addWidget(button("Restore default shortcuts", "resetKeys",
-                         [this] {
-                           ask(app.confirmation("bind reset"),
-                               [this] { refresh(app.applyShortcut("reset")); });
-                         }),
-                  0, Qt::AlignLeft);
+  body->addWidget(warning);
   body->addWidget(status);
+  auto updateStatus = [this, status] {
+    const auto &report = shortcutStatus.value();
+    const auto &theme = *app.console.appearance().theme;
+    const auto color = report.state == ShortcutStatus::Active    ? theme.accent
+                       : report.state == ShortcutStatus::Warning ? theme.warning
+                                                                 : theme.muted;
+    status->setStyleSheet("font-weight:600;color:" + color);
+    status->setText(report.state == ShortcutStatus::Active
+                        ? "●  " + report.summary
+                        : report.summary);
+  };
+  shortcutUpdates = shortcutStatus.addNotifier(updateStatus);
+  updateStatus();
 }
 
 Settings::Roster Settings::roster() const {
@@ -1503,9 +1533,8 @@ void Settings::connectionHelp(QVBoxLayout *body) {
 #ifdef Q_OS_LINUX
   if (app.live) {
     body->addWidget(label("Waiting for Rocket League", "rowTitle"));
-    body->addWidget(
-        label("Start the game or check your configuration and WebPort in Game "
-              "setup. RLOverlay retries every two seconds."));
+    body->addWidget(label("Start Rocket League or check the port in Game "
+                          "setup. RLOverlay retries every two seconds."));
     body->addWidget(button(
                         "Open game setup", "openGameSetup",
                         [this] {

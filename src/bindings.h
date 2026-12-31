@@ -1,5 +1,6 @@
 #pragma once
 #include <QMap>
+#include <QProperty>
 #include <QStringList>
 #include <array>
 
@@ -16,6 +17,15 @@ struct Binding {
 
 using Bindings = std::array<Binding, 6>;
 Bindings defaultBindings();
+
+// Keep platform diagnostics in the console and show a brief result in Settings.
+struct ShortcutStatus {
+  QString detail, summary;
+  enum State { Neutral, Active, Warning } state = Neutral;
+  static ShortcutStatus registration(QString detail, int count,
+                                     const QStringList &failed);
+};
+extern QProperty<ShortcutStatus> shortcutStatus;
 
 class ShortcutSettings {
   QString path;

@@ -254,8 +254,8 @@ void Overlay::execute(const QString &cmd) {
     if (target)
       lines << "Monitor\t" + target->name() +
                    (cli.isSet("monitor") ? " (pinned)" : " (automatic)");
-    if (qApp->property("shortcutStatus").isValid())
-      lines << "Shortcuts\t" + qApp->property("shortcutStatus").toString();
+    if (!shortcutStatus.value().detail.isEmpty())
+      lines << "Shortcuts\t" + shortcutStatus.value().detail;
     for (const auto &p : manager.active)
       lines << p->title + "\t" +
                    (p->error.isEmpty() ? QString("%1 updates, %2 paints")
@@ -292,8 +292,8 @@ void Overlay::execute(const QString &cmd) {
       return;
     }
     console.write(shortcuts.list());
-    if (qApp->property("shortcutStatus").isValid())
-      console.write(qApp->property("shortcutStatus").toString());
+    if (!shortcutStatus.value().detail.isEmpty())
+      console.write(shortcutStatus.value().detail);
   } else if (cmd.startsWith("player.")) {
     auto old = profile.api.player;
     console.write(profile.console(cmd));

@@ -29,6 +29,13 @@ int main(int argc, char **argv) {
   };
   edit.show();
   QTest::qWait(20);
+  auto *toolbar = edit.findChild<QWidget *>("tools");
+  CHECK(toolbar && toolbar->styleSheet().contains(themes[0].accent));
+  edit.setTheme(themes[1]);
+  CHECK(toolbar->styleSheet().contains(themes[1].accent));
+  CHECK(edit.grab().toImage().pixelColor(rect.topLeft()) ==
+        QColor(themes[1].accent));
+  edit.setTheme(themes[0]);
   auto drag = [&](QPoint from, QPoint to) {
     QTest::mousePress(&edit, Qt::LeftButton, {}, from);
     QTest::mouseMove(&edit, to);

@@ -467,5 +467,8 @@ QString Plugins::saveSettings(Plugin &plugin, const QJsonObject &settings) {
   plugin.deliver("SettingsChanged", settings, false);
   if (visibilityChanged && wasVisible != plugin.visibleInMatch())
     visibilityChanged();
-  return plugin.error.isEmpty() ? "Settings saved for " + id : plugin.error;
+  return plugin.error.isEmpty()
+             ? "Settings saved for " +
+                   (plugin.title.isEmpty() ? id : plugin.title)
+             : plugin.error;
 }

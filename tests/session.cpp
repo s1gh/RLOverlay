@@ -405,6 +405,16 @@ static void testSettings(Focus::Gate &gate, Console *console) {
   click("confirm");
   CHECK(!panel->findChild<QPushButton *>("clearPlayer"));
   click("page-2");
+  auto *summary = panel->findChild<QLabel *>("shortcutSummary");
+  CHECK(summary);
+  shortcutStatus =
+      ShortcutStatus::registration("Hyprland 6/6 confirmed", 6, {});
+  CHECK(summary->text() == "●  All 6 shortcuts are active");
+  shortcutStatus =
+      ShortcutStatus::registration("Windows unavailable", 2, {"F2"});
+  CHECK(summary->text().contains("F2") && !summary->text().contains("Windows"));
+  shortcutStatus = ShortcutStatus::registration("Registered", 1, {});
+  CHECK(summary->text() == "●  1 shortcut is active");
   auto *draft = panel->findChild<QLineEdit *>("key-overlay");
   auto *record = panel->findChild<QPushButton *>("record-overlay");
   click("record-overlay");
@@ -434,7 +444,7 @@ static void testSettings(Focus::Gate &gate, Console *console) {
   text("key-overlay", "F8");
   CHECK(assigned[1].text() == "F3" && draft->text() == "F3");
   auto *warning = panel->findChild<QLabel *>("waiting");
-  CHECK(warning && warning->text().contains("Toggle RLOverlay console"));
+  CHECK(warning && warning->text().contains("Toggle console"));
   draft->setText("f7");
   click("apply-key-overlay");
   CHECK(assigned[1].text() == "F7" && draft->text() == "F7");

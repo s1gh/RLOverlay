@@ -1,4 +1,6 @@
 #pragma once
+#include "appearance.h"
+#include <QIcon>
 #include <QJsonObject>
 #include <QMap>
 #include <QRect>
@@ -55,7 +57,9 @@ public:
 
 class Editor : public QWidget {
 public:
-  Editor(QSize screen, QList<Item> items, QString profile);
+  Editor(QSize screen, QList<Item> items, QString profile,
+         const Theme &theme = themes[0]);
+  void setTheme(const Theme &theme);
   std::function<bool(const QList<Item> &, QString)> save;
   std::function<void()> firstFrame;
   std::function<void()> done;
@@ -77,6 +81,8 @@ protected:
   void closeEvent(QCloseEvent *) override;
 
 private:
+  Theme theme;
+  QIcon eye, hidden;
   QSet<QObject *> pendingPaints;
   QList<Item> items;
   int selected = 0;

@@ -288,6 +288,7 @@ void Overlay::edit() {
   auto draft = drafts.extract(target.data());
   if (!draft.empty()) {
     editor = draft.mapped().release();
+    editor->setTheme(*console.appearance().theme);
     for (auto &p : manager.active)
       if (p->error.isEmpty())
         editor->refreshWidget(p->id, p->editorImage());
@@ -306,7 +307,8 @@ void Overlay::edit() {
     }
     if (items.isEmpty())
       return;
-    editor = new Editor(target->size(), items, store.profile());
+    editor = new Editor(target->size(), items, store.profile(),
+                        *console.appearance().theme);
   }
   editor->firstFrame = [this, current = editor] {
     if (editor == current && !editor->firstFrame)
@@ -383,7 +385,8 @@ void Overlay::installShortcuts() {
   enableShortcuts = {};
   shortcutOwner.reset();
   if (cli.isSet("no-shortcuts")) {
-    qApp->setProperty("shortcutStatus", "Disabled by --no-shortcuts");
+    shortcutStatus = ShortcutStatus{"Disabled by --no-shortcuts",
+                                    "Shortcuts are disabled for this session"};
     return;
   }
   auto keys = shortcuts.bindings();
@@ -393,14 +396,20 @@ void Overlay::installShortcuts() {
         key.key.clear();
   if (std::all_of(keys.begin(), keys.end(),
                   [](const Binding &b) { return b.key.isEmpty(); })) {
-    qApp->setProperty("shortcutStatus", "All shortcuts disabled");
+    shortcutStatus =
+        ShortcutStatus{"All shortcuts disabled", "No shortcuts assigned"};
     return;
   }
-  qApp->setProperty("shortcutStatus", QVariant());
+  shortcutStatus = ShortcutStatus{};
   shortcutOwner = std::make_unique<QObject>();
   enableShortcuts =
       registerKeys(*shortcutOwner, keys, [this](int id) { action(id); });
-  if (enableShortcuts && focus.active)
+  if (!enableShortcuts)
+    shortcutStatus =
+        ShortcutStatus{"Shortcut registration unavailable",
+                       "Shortcuts unavailable. Check your desktop settings.",
+                       ShortcutStatus::Warning};
+  else if (focus.active)
     enableShortcuts(true);
 }
 
@@ -410,8 +419,8 @@ QString Overlay::stats() const {
                        .arg(metrics.elapsed())
                        .arg(packets)
                        .arg(invalid);
-  if (qApp->property("shortcutStatus").isValid())
-    result += "\nShortcuts: " + qApp->property("shortcutStatus").toString();
+  if (!shortcutStatus.value().detail.isEmpty())
+    result += "\nShortcuts: " + shortcutStatus.value().detail;
   result += "\nProfile " + rendering + "   Layout " + store.name();
   if (target)
     result += "\nMonitor " + target->name() +
@@ -556,8 +565,13 @@ int Overlay::run() {
     focus.changed = [this](bool active) {
       if (!active)
         chat.cancel();
-      if (enableShortcuts)
+      if (enableShortcuts) {
         enableShortcuts(active);
+        if (!active)
+          shortcutStatus = ShortcutStatus{
+              "Inactive outside the game",
+              "Shortcuts resume when you return to Rocket League."};
+      }
       if (!active) {
         metrics.lostFocus();
         if (console.isVisible())

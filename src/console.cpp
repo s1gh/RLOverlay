@@ -401,20 +401,20 @@ void Console::style() {
     #state {color:@accent;}
     #plugins {padding-right:10px;}
     QPushButton {padding:6px 9px;border-radius:5px;}
-    QPushButton:hover {background:@hover;color:white;}
+    QPushButton:hover {background:@hover;color:@text;}
     #profile {background:@selected;color:@accent;border:1px solid @border;padding:5px 10px;}
     #profile:hover {background:@hover;}
     #profile:disabled {background:@surface;color:@muted;border-color:@border;}
     #profiles {background:@surface;color:@text;border:1px solid @border;padding:4px;font-size:14px;font-weight:600;outline:none;}
     #close {font-size:19px;padding:2px 7px;}
-    QPlainTextEdit,QLineEdit {background:transparent;color:@text;border:none;selection-background-color:@hover;selection-color:white;}
+    QPlainTextEdit,QLineEdit {background:transparent;color:@text;border:none;selection-background-color:@hover;selection-color:@text;}
     #log {border-top:1px solid @border;border-bottom:1px solid @border;padding:10px 16px;}
     #suggestions {background:@surface;color:@muted;border:1px solid @border;border-radius:7px;outline:none;padding:4px;}
     #search {background:@surface;border-radius:5px;padding:5px 9px;}
     #command {padding:5px 0;}
     #hint {font-size:13px;font-weight:400;color:@muted;padding:0 20px 0 46px;}
     #stripe {background:@muted;border-radius:2px;}
-    QScrollBar:vertical {background:transparent;width:9px;}
+    QScrollBar:vertical {background:transparent;width:7px;}
     QScrollBar::handle:vertical {background:@border;min-height:25px;border-radius:4px;}
     QScrollBar::add-line:vertical,QScrollBar::sub-line:vertical {height:0;}
   )")

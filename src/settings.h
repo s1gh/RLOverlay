@@ -59,6 +59,7 @@ private:
   std::function<bool(bool enabled)> saveChat;
   bool commitChat();
   void chatPage(QVBoxLayout *body);
+  QPropertyNotifier shortcutUpdates;
   void shortcutPage(QVBoxLayout *body);
   struct Roster {
     bool connected, replay, inMatch;

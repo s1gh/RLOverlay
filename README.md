@@ -127,7 +127,7 @@ Select **Competitive**, **Balanced** or **Quality** in the console header to cha
 
 ### Appearance
 
-Open **Settings → Appearance** to choose RLOverlay, Rosé Pine or Catppuccin Mocha. The theme applies to Settings and the console. Plugins keep their own artwork and team colors.
+Open **Settings → Appearance** to choose RLOverlay, Rosé Pine or Catppuccin Mocha. The theme applies to Settings, the console and the HUD editor. Plugins keep their own artwork and team colors.
 
 - **Console background** and **Settings background** each accept 40–100% opacity. Text stays opaque. The console slider and `console.opacity` share one setting.
 - **HUD widgets** sets opacity for all widgets, including text and icons, from 10–100%. At 100% there is no additional opacity effect.

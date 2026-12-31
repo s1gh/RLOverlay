@@ -1,5 +1,6 @@
 #include "platform.h"
 #include <QApplication>
+#include <memory>
 #ifdef Q_OS_WIN
 #include <QAbstractNativeEventFilter>
 #include <windows.h>
@@ -68,9 +69,12 @@ struct Keys : QObject, QAbstractNativeEventFilter {
       else
         failed << b.text();
     }
-    qApp->setProperty("shortcutStatus",
-                      failed.isEmpty() ? QString("Registered")
-                                       : "Unavailable: " + failed.join(", "));
+    const auto detail =
+        failed.isEmpty()
+            ? QString("Windows registered %1 shortcuts").arg(registered.size())
+            : "Windows unavailable: " + failed.join(", ");
+    shortcutStatus =
+        ShortcutStatus::registration(detail, registered.size(), failed);
   }
   ~Keys() override {
     qApp->removeNativeEventFilter(this);
@@ -113,10 +117,13 @@ ShortcutSwitch registerKeys(QObject &owner, const Bindings &keys,
     int code, mods, id;
   };
   QList<Grab> grabs;
+  QStringList missing;
+  int configured = 0;
   for (int i = 0; i < int(keys.size()); ++i) {
     const auto &b = keys[i];
     if (b.key.isEmpty())
       continue;
+    ++configured;
     xcb_keysym_t symbol = b.key == "Bar"     ? '|'
                           : b.key == "Grave" ? '`'
                           : b.key.size() == 1
@@ -138,22 +145,29 @@ ShortcutSwitch registerKeys(QObject &owner, const Bindings &keys,
       }
     }
     if (grabs.size() == before)
-      qWarning() << "No X11 keycode for" << b.text();
+      missing << b.text();
     free(codes);
   }
   xcb_key_symbols_free(symbols);
   auto *watch = new QSocketNotifier(xcb_get_file_descriptor(c),
                                     QSocketNotifier::Read, &owner);
   QObject::connect(watch, &QObject::destroyed, [c] { xcb_disconnect(c); });
+  // X11 only reports failed grabs. Keep requests asynchronous on focus changes.
+  struct Requests {
+    QMap<unsigned, QString> keys;
+    QStringList failed;
+  };
+  auto requests = std::make_shared<Requests>();
   QObject::connect(watch, &QSocketNotifier::activated, watch, [=] {
     while (auto *event = xcb_poll_for_event(c)) {
       if (event->response_type == 0) {
-        qWarning()
-            << "X11 shortcut request failed"
-            << reinterpret_cast<xcb_generic_error_t *>(event)->error_code;
-        qApp->setProperty(
-            "shortcutStatus",
-            "X11 could not grab all shortcuts. Check for conflicts.");
+        const auto key = requests->keys.value(event->full_sequence);
+        if (!key.isEmpty() && !requests->failed.contains(key)) {
+          requests->failed << key;
+          shortcutStatus = ShortcutStatus::registration(
+              "X11 unavailable: " + requests->failed.join(", "), configured,
+              requests->failed);
+        }
       }
       if (event->response_type == XCB_KEY_PRESS) {
         auto *press = reinterpret_cast<xcb_key_press_event_t *>(event);
@@ -165,17 +179,36 @@ ShortcutSwitch registerKeys(QObject &owner, const Bindings &keys,
       }
       free(event);
     }
-    if (xcb_connection_has_error(c))
+    if (xcb_connection_has_error(c)) {
       watch->setEnabled(false);
+      shortcutStatus = ShortcutStatus{
+          "X11 connection lost", "Shortcuts disconnected. Restart RLOverlay.",
+          ShortcutStatus::Warning};
+    }
   });
-  return [c, root, grabs](bool active) {
+  return [=](bool active) {
+    requests->keys.clear();
+    requests->failed = missing;
     if (!active)
       xcb_ungrab_key(c, XCB_GRAB_ANY, root, XCB_MOD_MASK_ANY);
-    else
+    else {
       for (auto grab : grabs)
-        for (int locks : {0, 2, 16, 18})
-          xcb_grab_key(c, 0, root, grab.mods | locks, grab.code,
-                       XCB_GRAB_MODE_ASYNC, XCB_GRAB_MODE_ASYNC);
+        for (int locks : {0, 2, 16, 18}) {
+          const auto request =
+              xcb_grab_key(c, 0, root, grab.mods | locks, grab.code,
+                           XCB_GRAB_MODE_ASYNC, XCB_GRAB_MODE_ASYNC);
+          requests->keys.insert(request.sequence, keys[grab.id - 1].text());
+        }
+      if (!missing.isEmpty())
+        shortcutStatus = ShortcutStatus::registration(
+            "X11 missing keycodes: " + missing.join(", "), configured, missing);
+      else
+        shortcutStatus = ShortcutStatus{
+            QString("X11 requested %1 shortcuts").arg(configured),
+            configured == 1
+                ? QString("1 shortcut configured")
+                : QString("%1 shortcuts configured").arg(configured)};
+    }
     xcb_flush(c);
   };
 #endif

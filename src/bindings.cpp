@@ -5,10 +5,27 @@
 #include <QRegularExpression>
 #include <algorithm>
 
+QProperty<ShortcutStatus> shortcutStatus;
+
+ShortcutStatus ShortcutStatus::registration(QString detail, int count,
+                                            const QStringList &failed) {
+  if (!failed.isEmpty())
+    return {detail,
+            QString("Couldn’t activate %1. Try a different shortcut.")
+                .arg(failed.join(", ")),
+            Warning};
+  if (!count)
+    return {detail, "No shortcuts assigned"};
+  return {detail,
+          count == 1 ? QString("1 shortcut is active")
+                     : QString("All %1 shortcuts are active").arg(count),
+          Active};
+}
+
 Bindings defaultBindings() {
-  return {{{"console", "Toggle RLOverlay console", "F2"},
-           {"overlay", "Toggle RLOverlay visibility", "F3"},
-           {"edit", "Customize RLOverlay widgets", "F4"},
+  return {{{"console", "Toggle console", "F2"},
+           {"overlay", "Toggle HUD", "F3"},
+           {"edit", "Customize HUD", "F4"},
            {"chat1", "Chat message 1", {}},
            {"chat2", "Chat message 2", {}},
            {"chat3", "Chat message 3", {}}}};

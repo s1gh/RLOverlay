@@ -20,11 +20,11 @@ int actionId(const QString &name) {
   return 0;
 }
 
-static void status(QString text) {
+static void status(ShortcutStatus result) {
   if (!qApp || QCoreApplication::closingDown())
     return;
-  qApp->setProperty("shortcutStatus", text);
-  qInfo().noquote() << "Shortcuts:" << text;
+  shortcutStatus = result;
+  qInfo().noquote() << "Shortcuts:" << result.detail;
 }
 
 // Keep handles in the compositor's Lua environment. Removing by key would
@@ -112,25 +112,29 @@ bool disableLayerAnimations() {
 static void assignHypr(const Bindings &keys) {
   auto existing = QJsonDocument::fromJson(ctl({"-j", "binds"}));
   if (!existing.isArray()) {
-    status("Hyprland actions registered. Cannot check bindings, leaving keys "
-           "unchanged.");
+    status({"Hyprland actions registered. Cannot check bindings, leaving keys "
+            "unchanged.",
+            "Couldn’t verify shortcuts. Check your desktop settings.",
+            ShortcutStatus::Warning});
     return;
   }
   QStringList conflicts;
   auto code = installScript(existing.array(), conflicts, keys);
   ctl({"eval", code});
   auto current = QJsonDocument::fromJson(ctl({"-j", "binds"})).array();
-  QStringList bound;
+  QStringList bound, missing;
   int enabled = 0;
   for (const auto &key : keys) {
     if (key.key.isEmpty())
       continue;
     ++enabled;
+    missing << key.text();
     for (auto entry : current) {
       auto b = entry.toObject();
       if (b["description"].toString() ==
               QString("RLOverlay temporary %1").arg(key.name) &&
           matches(b, key)) {
+        missing.removeLast();
         bound.append(QString("%1 %2").arg(key.name, key.text()));
         break;
       }
@@ -143,7 +147,7 @@ static void assignHypr(const Bindings &keys) {
     message += " Already bound: " + conflicts.join(", ");
   if (bound.size() + conflicts.size() < enabled)
     message += " Check hyprctl binds. Temporary bindings require Hyprland Lua.";
-  status(message);
+  status(ShortcutStatus::registration(message, enabled, missing));
 }
 
 struct Hypr : QObject {
@@ -221,8 +225,11 @@ struct Hypr : QObject {
       hyprland_global_shortcut_v1_add_listener(handles[i], &callbacks, this);
     }
     if (wl_display_roundtrip(display) < 0) {
-      status("Hyprland rejected shortcut registration. Check for another "
-             "RLOverlay instance.");
+      status(
+          {"Hyprland rejected shortcut registration. Check for another "
+           "RLOverlay instance.",
+           "Couldn’t register shortcuts. Close any other copies of RLOverlay.",
+           ShortcutStatus::Warning});
       return true;
     }
     auto *watch = new QSocketNotifier(wl_display_get_fd(display),
@@ -232,7 +239,9 @@ struct Hypr : QObject {
         watch->setEnabled(false);
         ready = false;
         enable(false);
-        status("Hyprland shortcut connection lost");
+        status({"Hyprland shortcut connection lost",
+                "Shortcuts disconnected. Restart RLOverlay.",
+                ShortcutStatus::Warning});
       } else
         wl_display_flush(display);
     });
@@ -265,24 +274,41 @@ struct Portal : QObject {
     g_clear_object(&portal);
     g_object_unref(cancel);
   }
-  static void report(GPtrArray *list) {
-    QStringList assigned;
+  void report(GPtrArray *list) {
+    QStringList assigned, missing;
+    for (const auto &key : keys)
+      if (!key.key.isEmpty())
+        missing << key.text();
     for (guint i = 0; i < list->len; i++) {
       auto *entry = static_cast<XdpGlobalShortcutAssigned *>(list->pdata[i]);
       auto id = xdp_global_shortcut_assigned_get_shortcut_id(entry);
       auto trigger = QString::fromUtf8(
           xdp_global_shortcut_assigned_get_trigger_description(entry));
-      if (actionId(id))
-        assigned.append(
-            QString(id) + " " +
-            (trigger.isEmpty() ? "(no trigger reported)" : trigger));
+      const int index = actionId(id);
+      if (!index || keys[index - 1].key.isEmpty())
+        continue;
+      if (!trigger.isEmpty())
+        missing.removeOne(keys[index - 1].text());
+      assigned.append(QString(id) + " " +
+                      (trigger.isEmpty() ? "(no trigger reported)" : trigger));
     }
-    status(QString("Wayland portal %1 registered. ").arg(assigned.size()) +
-           assigned.join(", "));
+    const auto detail =
+        QString("Wayland portal %1 registered. ").arg(assigned.size()) +
+        assigned.join(", ");
+    if (!missing.isEmpty())
+      status({detail,
+              "Check shortcut assignments in your desktop settings for " +
+                  missing.join(", ") + ".",
+              ShortcutStatus::Warning});
+    else
+      status(ShortcutStatus::registration(detail, assigned.size(), {}));
   }
   static void failure(GError *error) {
-    status(QString("Wayland portal unavailable or declined. ") +
-           (error ? error->message : ""));
+    status({QString("Wayland portal unavailable or declined. ") +
+                (error ? error->message : ""),
+            "Shortcuts unavailable. Check shortcut permissions in your desktop "
+            "settings.",
+            ShortcutStatus::Warning});
     g_clear_error(&error);
   }
   void open() {
@@ -292,7 +318,8 @@ struct Portal : QObject {
       failure(error);
       return;
     }
-    status("Waiting for Wayland shortcut portal");
+    status({"Waiting for Wayland shortcut portal",
+            "Waiting for shortcut approval…"});
     xdp_portal_create_global_shortcuts_session(portal, cancel, sessionReady,
                                                new QPointer<Portal>(this));
   }
@@ -337,12 +364,12 @@ struct Portal : QObject {
                          self->action(index);
                      }),
                      this);
-    g_signal_connect(
-        session, "shortcuts-changed",
-        G_CALLBACK(+[](XdpGlobalShortcutsSession *, GPtrArray *list, gpointer) {
-          report(list);
-        }),
-        this);
+    g_signal_connect(session, "shortcuts-changed",
+                     G_CALLBACK(+[](XdpGlobalShortcutsSession *,
+                                    GPtrArray *list, gpointer context) {
+                       static_cast<Portal *>(context)->report(list);
+                     }),
+                     this);
 
     auto *requests = g_ptr_array_new_with_free_func([](gpointer p) {
       xdp_global_shortcut_free(static_cast<XdpGlobalShortcut *>(p));
@@ -370,7 +397,7 @@ struct Portal : QObject {
     else if (!assigned)
       failure(error);
     else
-      report(assigned);
+      owner->report(assigned);
     if (assigned)
       g_ptr_array_unref(assigned);
   }

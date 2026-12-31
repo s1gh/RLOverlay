@@ -5,6 +5,7 @@
 #include <QApplication>
 #include <QDir>
 #include <QFile>
+#include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
 #include <QTemporaryDir>
@@ -133,6 +134,10 @@ int main(int argc, char **argv) {
   emit port->editingFinished();
   applyGame->click();
   CHECK(inspect(saved.path, 50100).ready && !undo->isHidden());
+  CHECK(!applyGame->isEnabled());
+  CHECK(panel->findChild<QLabel *>("fileStatus")
+            ->text()
+            .contains("on port 50100."));
   port->setText("50101");
   emit port->editingFinished();
   applyGame->click();

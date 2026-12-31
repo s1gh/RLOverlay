@@ -47,13 +47,12 @@ static QListWidget *installations(QVBoxLayout *body, int port) {
       QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation),
       QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation));
   if (targets.isEmpty()) {
-    body->addWidget(label("No installations found. Enter the game folder or "
+    body->addWidget(label("Enter the Rocket League folder or "
                           "Stats API file below."));
     return nullptr;
   }
-  body->addWidget(
-      label("Choose the installation you play. Start with the game folder. "
-            "Prefix entries are separate Wine or Proton copies."));
+  body->addWidget(label("Select your Rocket League installation or enter a "
+                        "configuration path below."));
   auto *list = new QListWidget;
   list->setObjectName("gameFiles");
   for (const auto &target : targets) {
@@ -77,23 +76,26 @@ QWidget *view(const QString &file, Connection &connection,
   panel->setObjectName("gameSetup");
   panel->setStyleSheet(theme.style(R"(
     #gameSetup QLabel {color:@muted;font-size:14px;}
-    #gameSetup #setupHeading {color:@text;font-size:24px;font-weight:700;}
+    #gameSetup #setupHeading {color:@text;font-size:21px;font-weight:700;}
     #gameSetup #caption {color:@text;font-weight:600;}
     #gameSetup QListWidget, #gameSetup QLineEdit {color:@text;font-size:14px;background:@base;border:1px solid @border;border-radius:7px;padding:5px;}
     #gameSetup QListWidget::item {padding:6px 10px;border-radius:4px;}
     #gameSetup QListWidget::item:selected {background:@selected;color:@accent;}
+    #gameSetup QLineEdit {padding:8px 14px;}
+    #gameSetup #fileActions {background:@surface;border:1px solid @border;border-radius:9px;}
+    #gameSetup #fileStatus {color:@text;font-weight:600;}
     #gameSetup QLineEdit:focus {border-color:@accent;}
-    #gameSetup QPushButton {font-size:14px;font-weight:600;padding:9px 14px;color:@text;border:1px solid @border;background:@surface;border-radius:7px;}
+    #gameSetup QPushButton {font-size:14px;font-weight:600;padding:8px 14px;color:@text;border:1px solid @border;background:@surface;border-radius:7px;}
     #gameSetup #applyGame {background:@accent;color:@base;}
     #gameSetup QPushButton:hover, #gameSetup QPushButton:focus {border-color:@accent;}
-    #gameSetup #applyGame:hover {background:@accent;}
+    #gameSetup #applyGame:hover, #gameSetup #applyGame:focus {border-color:@text;}
     #gameSetup #applyGame:disabled {background:@surface;color:@muted;}
     #gameSetup #result {color:@accent;}
   )"));
   auto *body = new QVBoxLayout(panel);
   body->setContentsMargins(0, 0, 0, 0);
-  body->setSpacing(10);
-  body->addWidget(label("Connect Rocket League", "setupHeading"));
+  body->setSpacing(12);
+  body->addWidget(label("Game setup", "setupHeading"));
   auto *list = installations(body, connection.port);
 
   auto *fields = new QHBoxLayout;
@@ -128,12 +130,18 @@ QWidget *view(const QString &file, Connection &connection,
   port->setAccessibleName("WebSocket port");
   port->setValidator(new QIntValidator(1, 65535, port));
   port->setFixedWidth(110);
-  ports->addWidget(label("WebPort", "caption"));
+  ports->addWidget(label("Port", "caption"));
   ports->addWidget(port);
   fields->addLayout(ports);
   body->addLayout(fields);
-  auto *status = label({});
-  body->addWidget(status);
+  auto *group = new QFrame;
+  group->setObjectName("fileActions");
+  auto *fileActions = new QVBoxLayout(group);
+  fileActions->setContentsMargins(16, 14, 16, 14);
+  fileActions->setSpacing(12);
+  body->addWidget(group);
+  auto *status = label({}, "fileStatus");
+  fileActions->addWidget(status);
   auto *actions = new QHBoxLayout;
   auto *applyButton = new QPushButton("Apply to game");
   applyButton->setObjectName("applyGame");
@@ -146,12 +154,14 @@ QWidget *view(const QString &file, Connection &connection,
   actions->addWidget(saveOnly);
   actions->addStretch();
   actions->addWidget(undo);
-  body->addLayout(actions);
+  fileActions->addLayout(actions);
   auto *result = label({}, "result");
-  body->addWidget(result);
+  fileActions->addWidget(result);
+  result->hide();
   auto report = [result, theme](const QString &text, bool ok = false) {
     result->setStyleSheet("color:" + (ok ? theme.accent : theme.warning));
     result->setText(text);
+    result->show();
   };
   auto selected = [path] {
     auto text = path->text().trimmed();
@@ -165,7 +175,7 @@ QWidget *view(const QString &file, Connection &connection,
     undo->setChecked(false);
     undo->setText("Restore backup");
     undo->setVisible(plan.canRestore);
-    result->clear();
+    result->hide();
     if (number < 1 || number > 65535)
       status->setText("Enter a port from 1 to 65535.");
     else if (plan.file.isEmpty())
@@ -178,11 +188,11 @@ QWidget *view(const QString &file, Connection &connection,
       path->setCursorPosition(path->text().size());
       status->setText(
           plan.ready
-              ? QString("Ready  ·  %1 Hz on port %2. No game changes needed.")
+              ? QString("Rocket League is configured for %1 Hz on port %2.")
                     .arg(plan.rate)
                     .arg(plan.webPort)
-              : QString("Apply %1 Hz and WebPort %2 to this file. A backup is "
-                        "kept beside it. Restart Rocket League afterward.")
+              : QString("Apply %1 Hz on port %2 to Rocket League. We’ll back "
+                        "up the file first. Restart the game afterward.")
                     .arg(plan.rate ? plan.rate : 60)
                     .arg(port->text()));
     }
@@ -214,9 +224,9 @@ QWidget *view(const QString &file, Connection &connection,
     undo->setChecked(false);
     undo->hide();
     applyButton->setEnabled(true);
-    result->clear();
-    status->setText("Apply updates the game file and overlay. Save overlay "
-                    "only leaves the game file unchanged.");
+    result->hide();
+    status->setText("Apply to game updates both Rocket League and RLOverlay. "
+                    "Save overlay only leaves the game file unchanged.");
   };
   QObject::connect(path, &QLineEdit::textEdited, panel, editing);
   QObject::connect(port, &QLineEdit::textEdited, panel, editing);
@@ -274,21 +284,24 @@ QWidget *view(const QString &file, Connection &connection,
 bool welcome(const QString &file, Connection &connection) {
   QDialog dialog;
   dialog.setWindowTitle("RLOverlay · Game setup");
-  dialog.setStyleSheet("QDialog {background:#101a2a;color:#edf4ff;}");
+  const auto &theme = themes[0];
+  dialog.setStyleSheet(theme.style("QDialog {background:@base;color:@text;}"));
   auto *body = new QVBoxLayout(&dialog);
   body->setContentsMargins(26, 22, 26, 22);
   body->setSpacing(16);
-  auto *brand = label("❯❯   RLOverlay     /     Game setup");
-  brand->setStyleSheet("color:#7ceacf;font-size:16px;font-weight:700;");
+  auto *brand = label("❯❯   RLOverlay");
+  brand->setStyleSheet(
+      theme.style("color:@accent;font-size:21px;font-weight:700;"));
   body->addWidget(brand);
   body->addWidget(view(file, connection));
   auto *next = label("Next, open Rocket League and enter Free Play. Choose "
                      "“This is me” next to your name in Settings → Player.");
-  next->setStyleSheet("color:#b3c4da;font-size:14px;");
+  next->setStyleSheet(theme.style("color:@muted;font-size:14px;"));
   body->addWidget(next);
   auto *start = new QPushButton("Continue to overlay");
-  start->setStyleSheet("background:#7ceacf;color:#102134;padding:10px "
-                       "18px;border-radius:7px;font-weight:700;");
+  start->setStyleSheet(
+      theme.style("background:@accent;color:@base;padding:8px "
+                  "14px;font-size:14px;border-radius:7px;font-weight:600;"));
   body->addWidget(start, 0, Qt::AlignRight);
   QObject::connect(start, &QPushButton::clicked, &dialog, &QDialog::accept);
   for (auto *button : dialog.findChildren<QPushButton *>())
