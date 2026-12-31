@@ -6,6 +6,7 @@ Keep the native event API tied to game packets and observable state changes. Put
 
 ## Implemented
 
+- Optional [Chat](README.md#chat) plugin with three message shortcuts, All and Team destinations and opt-in Auto GG.
 - Optional [Velocity](plugins/velocity) widget with live ball speed, match records and switchable units.
 - [Linux game setup](README.md#first-launch-on-linux) with launcher detection, manual config path and WebPort, automatic reconnect, backup and restore.
 - [Player setup](README.md#select-your-account) with connection guidance, measured snapshot rate, automatic roster updates and explicit account selection.
@@ -34,6 +35,7 @@ Keep the native event API tied to game packets and observable state changes. Put
 
 **2026-12-31 checkpoint** · The [private match checklist](BOT-TEST.md#current-test-progress) records the completed Hyprland run, including restart recovery, overtime, spectating, team changes, presets, shortcut conflicts, plugin reloads and data resets. Repeat affected checks after changes.
 
+- Explore optional controller bindings alongside Chat’s keyboard shortcuts. Check for duplicate sends, conflicts with game controls and held buttons across focus changes. Verify with Steam Input enabled and disabled.
 - If console lag recurs, capture game frame times around opening and distinguish the first open from later opens. In 2560 × 1440 offscreen tests, preparing the layout at startup reduced the first toggle from about 13 ms to 1 ms. A full 20-message queue took about 0.4 ms to reopen. These timings exclude presentation and game frames. Hyprland shortcut registration still runs synchronous hyprctl calls on focus changes. Check for focus transitions if a stall recurs.
 - Verify live setup on Heroic and Lutris. Steam and Heroic detection were checked locally. Custom Lutris locations and INI edits were tested with temporary fixtures.
 - Verify returning opponents, notes, platform IDs, human substitutions, reconnects and rare awards in online matches. Bot matches cannot confirm those cases.
