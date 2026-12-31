@@ -140,15 +140,13 @@ void Settings::pluginPage(QVBoxLayout *body) {
       enabled ? "" : "primary"));
   auto *notice = row(details);
   if (info.requiresPlayer && app.profile.api.player.isEmpty()) {
-    notice->addWidget(
-        label("Select your account to track personal stats.", "waiting"), 1);
+    notice->addWidget(label("Personal stats need an account.", "waiting"), 1);
     notice->addWidget(button(
         "Choose account", "choosePlayer",
         [this] { tabs->findChild<QPushButton *>("page-3")->click(); },
         "quiet"));
   } else {
-    // Match the account button's padding and border. Qt styles can reset the
-    // label's own contents margins when the page is polished.
+    // Match the account button's padding and border.
     notice->setContentsMargins(0, 5, 0, 5);
     notice->addWidget(label(info.description), 1);
   }
