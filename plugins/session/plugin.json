@@ -59,8 +59,8 @@
                     "gap": 3,
                     "group": "headingPair",
                     "children": [
-                      {"id": "flag", "svg": "flag.svg", "w": 20, "h": 18},
-                      {"id": "heading", "text": "SESSION"}
+                      { "id": "flag", "svg": "flag.svg", "w": 20, "h": 18 },
+                      { "id": "heading", "text": "SESSION" }
                     ]
                   },
                   {
@@ -68,13 +68,13 @@
                     "gap": 3,
                     "group": "bestPair",
                     "children": [
-                      {"id": "cup", "svg": "cup.svg", "w": 21, "h": 18},
-                      {"id": "best", "text": "BEST   —"}
+                      { "id": "cup", "svg": "cup.svg", "w": 21, "h": 18 },
+                      { "id": "best", "text": "BEST   —" }
                     ]
                   }
                 ]
               },
-              {"id": "line", "h": 1},
+              { "id": "line", "h": 1 },
               {
                 "direction": "row",
                 "group": "stats",
@@ -83,24 +83,24 @@
                     "direction": "column",
                     "grow": 3,
                     "children": [
-                      {"id": "wins", "center": true, "text": "0", "h": 38},
-                      {"id": "winsLabel", "center": true, "text": "WINS", "h": 15}
+                      { "id": "wins", "center": true, "text": "0", "h": 38 },
+                      { "id": "winsLabel", "center": true, "text": "WINS", "h": 15 }
                     ]
                   },
                   {
                     "direction": "column",
                     "grow": 3,
                     "children": [
-                      {"id": "losses", "center": true, "text": "0", "h": 38},
-                      {"id": "lossesLabel", "center": true, "text": "LOSSES", "h": 15}
+                      { "id": "losses", "center": true, "text": "0", "h": 38 },
+                      { "id": "lossesLabel", "center": true, "text": "LOSSES", "h": 15 }
                     ]
                   },
                   {
                     "direction": "column",
                     "grow": 4,
                     "children": [
-                      {"id": "rate", "center": true, "text": "—", "h": 38},
-                      {"id": "rateLabel", "center": true, "text": "WIN RATE", "h": 15}
+                      { "id": "rate", "center": true, "text": "—", "h": 38 },
+                      { "id": "rateLabel", "center": true, "text": "WIN RATE", "h": 15 }
                     ]
                   }
                 ]
@@ -119,15 +119,15 @@
                 "group": "badge",
                 "children": [
                   "glow",
-                  {"id": "shield", "svg": "shield.svg"},
-                  {"id": "wings", "svg": "wings.svg", "visible": false},
-                  {"id": "storm", "svg": "storm.svg", "visible": false},
-                  {"id": "flame", "svg": "flame.svg", "visible": false},
-                  {"id": "crown", "svg": "crown.svg", "visible": false},
-                  {"id": "streak", "center": true, "text": "—"}
+                  { "id": "shield", "svg": "shield.svg" },
+                  { "id": "wings", "svg": "wings.svg", "visible": false },
+                  { "id": "storm", "svg": "storm.svg", "visible": false },
+                  { "id": "flame", "svg": "flame.svg", "visible": false },
+                  { "id": "crown", "svg": "crown.svg", "visible": false },
+                  { "id": "streak", "center": true, "text": "—" }
                 ]
               },
-              {"id": "caption", "center": true, "text": "NO STREAK", "h": 17}
+              { "id": "caption", "center": true, "text": "NO STREAK", "h": 17 }
             ]
           }
         ]
@@ -143,14 +143,14 @@
             "gap": 4,
             "padding": 4,
             "children": [
-              {"id": "r1", "center": true},
-              {"id": "r2", "center": true},
-              {"id": "r3", "center": true},
-              {"id": "r4", "center": true},
-              {"id": "r5", "center": true},
-              {"id": "r6", "center": true},
-              {"id": "r7", "center": true},
-              {"id": "r8", "center": true}
+              { "id": "r1", "center": true },
+              { "id": "r2", "center": true },
+              { "id": "r3", "center": true },
+              { "id": "r4", "center": true },
+              { "id": "r5", "center": true },
+              { "id": "r6", "center": true },
+              { "id": "r7", "center": true },
+              { "id": "r8", "center": true }
             ]
           }
         ]
@@ -165,11 +165,11 @@
       "direction": "column",
       "gap": 1,
       "children": [
-        {"use": "header"},
-        {"id": "line", "h": 1},
-        {"use": "stats"},
-        {"use": "streakGroup", "h": 82},
-        {"use": "history"}
+        { "use": "header" },
+        { "id": "line", "h": 1 },
+        { "use": "stats" },
+        { "use": "streakGroup", "h": 82 },
+        { "use": "history" }
       ]
     }
   },
@@ -180,19 +180,19 @@
     "layout": {
       "direction": "column",
       "children": [
-        {"use": "headingPair", "w": 106, "h": 30, "gap": 6},
-        {"use": "bestPair", "w": 82, "h": 19},
-        {"id": "line", "h": 1},
+        { "use": "headingPair", "w": 106, "h": 30, "gap": 6 },
+        { "use": "bestPair", "w": 82, "h": 19 },
+        { "id": "line", "h": 1 },
         {
           "direction": "column",
           "children": [
-            {"children": ["winsLabel", "wins"]},
-            {"children": ["lossesLabel", "losses"]},
-            {"children": ["rateLabel", "rate"]}
+            { "children": ["winsLabel", "wins"] },
+            { "children": ["lossesLabel", "losses"] },
+            { "children": ["rateLabel", "rate"] }
           ]
         },
-        {"use": "badge", "w": 142, "h": 78},
-        {"id": "caption", "h": 20},
+        { "use": "badge", "w": 142, "h": 78 },
+        { "id": "caption", "h": 20 },
         {
           "direction": "stack",
           "h": 48,
@@ -203,8 +203,8 @@
               "gap": 4,
               "padding": 4,
               "children": [
-                {"direction": "row", "gap": 4, "children": ["r1", "r2", "r3", "r4"]},
-                {"direction": "row", "gap": 4, "children": ["r5", "r6", "r7", "r8"]}
+                { "direction": "row", "gap": 4, "children": ["r1", "r2", "r3", "r4"] },
+                { "direction": "row", "gap": 4, "children": ["r5", "r6", "r7", "r8"] }
               ]
             }
           ]
@@ -225,14 +225,14 @@
           "w": 124,
           "padding": 12,
           "gap": 4,
-          "children": [{"use": "headingPair", "h": 19}, {"use": "bestPair", "h": 19}]
+          "children": [{ "use": "headingPair", "h": 19 }, { "use": "bestPair", "h": 19 }]
         },
-        {"id": "line", "w": 1},
-        {"use": "stats", "grow": 3},
+        { "id": "line", "w": 1 },
+        { "use": "stats", "grow": 3 },
         {
           "direction": "column",
           "grow": 2,
-          "children": [{"use": "badge", "w": 88, "h": 49}, {"id": "caption", "h": 17}]
+          "children": [{ "use": "badge", "w": 88, "h": 49 }, { "id": "caption", "h": 17 }]
         },
         {
           "direction": "stack",
@@ -244,8 +244,8 @@
               "gap": 4,
               "padding": 4,
               "children": [
-                {"direction": "row", "gap": 4, "children": ["r1", "r2", "r3", "r4"]},
-                {"direction": "row", "gap": 4, "children": ["r5", "r6", "r7", "r8"]}
+                { "direction": "row", "gap": 4, "children": ["r1", "r2", "r3", "r4"] },
+                { "direction": "row", "gap": 4, "children": ["r5", "r6", "r7", "r8"] }
               ]
             }
           ],

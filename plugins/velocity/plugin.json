@@ -9,7 +9,7 @@
   "height": 96,
   "background": "panel.svg",
   "fadeMs": 0,
-  "settings": {"units": {"label": "Speed units", "default": "km/h", "choices": ["km/h", "mph"]}},
+  "settings": { "units": { "label": "Speed units", "default": "km/h", "choices": ["km/h", "mph"] } },
   "resizeMode": "responsive",
   "layout": {
     "direction": "row",
@@ -24,20 +24,20 @@
             "direction": "row",
             "group": "live",
             "children": [
-              {"id": "ball", "svg": "ball.svg", "w": 68, "h": 65},
+              { "id": "ball", "svg": "ball.svg", "w": 68, "h": 65 },
               {
                 "direction": "column",
                 "group": "reading",
                 "w": 126,
                 "children": [
-                  {"id": "heading", "center": true, "text": "VELOCITY", "h": 17},
+                  { "id": "heading", "center": true, "text": "VELOCITY", "h": 17 },
                   {
                     "direction": "row",
                     "align": "end",
                     "h": 53,
                     "children": [
-                      {"id": "speed", "center": true, "text": "—", "w": 86},
-                      {"id": "unit", "text": "KM/H", "w": 40, "h": 31}
+                      { "id": "speed", "center": true, "text": "—", "w": 86 },
+                      { "id": "unit", "text": "KM/H", "w": 40, "h": 31 }
                     ]
                   }
                 ]
@@ -48,7 +48,7 @@
             "direction": "stack",
             "h": 8,
             "group": "bar",
-            "children": ["track", "meter", {"id": "ticks", "svg": "ticks.svg", "wideSvg": "ticks-wide.svg"}]
+            "children": ["track", "meter", { "id": "ticks", "svg": "ticks.svg", "wideSvg": "ticks-wide.svg" }]
           }
         ]
       },
@@ -62,20 +62,20 @@
             "gap": 4,
             "group": "peakRow",
             "children": [
-              {"id": "bolt", "svg": "bolt.svg", "w": 17, "h": 23},
-              {"id": "peakTitle", "text": "PEAK"},
-              {"id": "peak", "center": true, "text": "—", "w": 45}
+              { "id": "bolt", "svg": "bolt.svg", "w": 17, "h": 23 },
+              { "id": "peakTitle", "text": "PEAK" },
+              { "id": "peak", "center": true, "text": "—", "w": 45 }
             ]
           },
-          {"id": "rule", "h": 1},
+          { "id": "rule", "h": 1 },
           {
             "direction": "row",
             "gap": 2,
             "group": "goalRow",
             "children": [
-              {"id": "target", "svg": "target.svg", "size": 22},
-              {"id": "goalTitle", "text": "GOAL"},
-              {"id": "goal", "center": true, "text": "—", "w": 44}
+              { "id": "target", "svg": "target.svg", "size": 22 },
+              { "id": "goalTitle", "text": "GOAL" },
+              { "id": "goal", "center": true, "text": "—", "w": 44 }
             ]
           }
         ]
@@ -90,13 +90,13 @@
       "direction": "column",
       "gap": 5,
       "children": [
-        {"use": "live"},
-        {"use": "bar"},
+        { "use": "live" },
+        { "use": "bar" },
         {
           "direction": "row",
           "gap": 4,
           "h": 39,
-          "children": [{"use": "peakRow"}, {"id": "rule", "w": 1}, {"use": "goalRow"}]
+          "children": [{ "use": "peakRow" }, { "id": "rule", "w": 1 }, { "use": "goalRow" }]
         }
       ]
     }
@@ -109,10 +109,10 @@
       "direction": "column",
       "gap": 2,
       "children": [
-        {"id": "ball", "w": 102, "h": 97},
-        {"use": "reading", "h": 70},
-        {"use": "bar"},
-        {"use": "records", "w": 136}
+        { "id": "ball", "w": 102, "h": 97 },
+        { "use": "reading", "h": 70 },
+        { "use": "bar" },
+        { "use": "records", "w": 136 }
       ]
     }
   },
@@ -122,44 +122,47 @@
     "height": 48,
     "layout": {
       "direction": "column",
-      "padding": 0, "gap": 0,
+      "padding": 0,
+      "gap": 0,
       "children": [
         {
           "children": [
             {
-              "w": 254, "grow": 1, "gap": 5,
+              "w": 254,
+              "grow": 1,
+              "gap": 5,
               "children": [
-                {"id": "ball", "size": 41},
-                {"id": "heading", "w": 83},
-                {"id": "speed", "w": 59},
-                {"id": "unit", "w": 32}
+                { "id": "ball", "size": 41 },
+                { "id": "heading", "w": 83 },
+                { "id": "speed", "w": 59 },
+                { "id": "unit", "w": 32 }
               ]
             },
             {
-              "direction": "stack", "w": 149, "grow": 1,
+              "direction": "stack",
+              "w": 149,
+              "grow": 1,
               "children": [
-                {"id": "rule", "h": 25},
+                { "id": "rule", "h": 25 },
                 {
                   "gap": 6,
                   "children": [
-                    {"id": "bolt", "w": 17, "h": 23},
-                    {"id": "peakTitle", "w": 41},
-                    {"id": "peak", "w": 49}
+                    { "id": "bolt", "w": 17, "h": 23 },
+                    { "id": "peakTitle", "w": 41 },
+                    { "id": "peak", "w": 49 }
                   ]
                 }
               ]
             },
             {
-              "w": 149, "grow": 1, "gap": 6,
-              "children": [
-                {"id": "target", "size": 22},
-                {"id": "goalTitle", "w": 41},
-                {"id": "goal", "w": 49}
-              ]
+              "w": 149,
+              "grow": 1,
+              "gap": 6,
+              "children": [{ "id": "target", "size": 22 }, { "id": "goalTitle", "w": 41 }, { "id": "goal", "w": 49 }]
             }
           ]
         },
-        {"use": "bar", "h": 5}
+        { "use": "bar", "h": 5 }
       ]
     }
   }

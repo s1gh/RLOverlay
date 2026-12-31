@@ -2,12 +2,12 @@
 
 import json
 import os
-from pathlib import Path
 import re
 import shutil
 import subprocess
 import sys
 import tempfile
+from pathlib import Path
 
 
 def run(*args, expected=0, preview=True):
@@ -88,10 +88,13 @@ end)
 """)
     packets = [first, first]
     for event, shown, shots in [
-        ("GoalReplayStart", True, False), ("GoalReplayEnd", False, True),
-        ("RoundStarted", False, True), ("MatchPaused", False, True),
-        ("MatchUnpaused", False, True), ("MatchDestroyed", False, False),
-        ("ReplayCreated", False, False)
+        ("GoalReplayStart", True, False),
+        ("GoalReplayEnd", False, True),
+        ("RoundStarted", False, True),
+        ("MatchPaused", False, True),
+        ("MatchUnpaused", False, True),
+        ("MatchDestroyed", False, False),
+        ("ReplayCreated", False, False),
     ]:
         packets.append(json.dumps(dict(Event=event, Data={})))
         feed.write_text("\n".join(packets))
@@ -186,12 +189,14 @@ end)
     orange = {"Name": "Orange", "PrimaryId": "Epic|456|0", "TeamNum": 1}
 
     def snapshot(points):
-        return {"Players": [blue, orange], "Game": {"Teams": [
-            {"TeamNum": 0, "Score": points}, {"TeamNum": 1, "Score": 0}
-        ]}}
+        return {
+            "Players": [blue, orange],
+            "Game": {"Teams": [{"TeamNum": 0, "Score": points}, {"TeamNum": 1, "Score": 0}]},
+        }
 
     sequence = [
-        ("MatchInitialized", {}), ("RoundStarted", {}),
+        ("MatchInitialized", {}),
+        ("RoundStarted", {}),
         ("UpdateState", snapshot(0)),
         ("BallHit", {"Players": [blue], "Ball": {"PostHitSpeed": 54}}),
         ("StatfeedEvent", {"EventName": "Shot", "MainTarget": blue}),
@@ -201,14 +206,14 @@ end)
         ("MatchEnded", {"WinnerTeamNum": 0}),
         ("MatchEnded", {"WinnerTeamNum": 0}),
     ]
-    feed.write_text("\n".join(json.dumps({"Event": name, "Data": dict(data, MatchGuid="one")})
-                              for name, data in sequence))
+    feed.write_text(
+        "\n".join(json.dumps({"Event": name, "Data": dict(data, MatchGuid="one")}) for name, data in sequence)
+    )
     report = run("--plugins", plugins, "--replay", feed, "--player-id", "Steam|123|0")
     assert "scoreboard updates=3" in report and "assertion failed" not in report, report
 
     # A reopened match is still one result in the optional session plugin.
-    sequence += [("MatchDestroyed", {}), ("UpdateState", snapshot(1)),
-                 ("MatchEnded", {"WinnerTeamNum": 0})]
+    sequence += [("MatchDestroyed", {}), ("UpdateState", snapshot(1)), ("MatchEnded", {"WinnerTeamNum": 0})]
     packets = [dict(Event=name, Data=dict(data, MatchGuid="one")) for name, data in sequence]
     for guid, winner in [("two", 0), ("three", 1)]:
         packets.append(dict(Event="UpdateState", Data=dict(snapshot(1), MatchGuid=guid)))
@@ -225,13 +230,24 @@ end)
     run("--layout-file", tmp / "layouts.json", "--replay", feed, "--player-id", "Steam|123|0")
     assert json.loads(prefs.read_text())[root]["session"]["storage"]["Steam|123|0"] == "Wone\nWtwo\nLthree\n"
     # Once effects settle, the exact same labels should appear in both profiles.
-    demo = dict(Event="StatfeedEvent", Data=dict(MatchGuid="one", EventName="Demolish",
-                                                MainTarget=blue, SecondaryTarget=orange))
+    demo = dict(
+        Event="StatfeedEvent", Data=dict(MatchGuid="one", EventName="Demolish", MainTarget=blue, SecondaryTarget=orange)
+    )
     feed.write_text("\n".join(map(json.dumps, packets[:3] + [demo] * 5)))
     for mode in ("balanced", "competitive"):
         prefs.write_text(json.dumps({root: {"demos": {"enabled": True}}}))
-        report = run("--layout-file", tmp / "layouts.json", "--profile", mode, "--replay", feed,
-                     "--player-id", "Steam|123|0", "--snapshot", tmp / (mode + ".png"))
+        report = run(
+            "--layout-file",
+            tmp / "layouts.json",
+            "--profile",
+            mode,
+            "--replay",
+            feed,
+            "--player-id",
+            "Steam|123|0",
+            "--snapshot",
+            tmp / (mode + ".png"),
+        )
         assert "demos updates=6" in report and "error:" not in report, report
     assert (tmp / "balanced.png").read_bytes() == (tmp / "competitive.png").read_bytes()
     prefs.unlink()

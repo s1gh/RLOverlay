@@ -138,8 +138,9 @@ void optionRow(QVBoxLayout *box, QScrollArea *scroll, const QString &key,
     QObject::connect(slider, &QSlider::valueChanged, slider,
                      [change](int n) { change(QString::number(n)); });
   } else if (option.choices.size() == 2 &&
-             std::all_of(option.choices.begin(), option.choices.end(),
-                         [](const QString &text) { return text.size() <= 5; })) {
+             std::all_of(
+                 option.choices.begin(), option.choices.end(),
+                 [](const QString &text) { return text.size() <= 5; })) {
     // Short pairs fit in the same space as a closed picker.
     auto *group = new QButtonGroup(line);
     auto *pair = new QHBoxLayout;
@@ -1347,8 +1348,10 @@ void Settings::connectionStatus(QHBoxLayout *head) {
     // A silent connection must also update its age. Stop with the page.
     auto *status = label({}, "hint");
     status->setWordWrap(false);
-    // Reserve three digits and a decimal, but let longer connection messages grow.
-    status->setMinimumWidth(status->fontMetrics().horizontalAdvance("888.8 Hz"));
+    // Reserve three digits and a decimal, but let longer connection messages
+    // grow.
+    status->setMinimumWidth(
+        status->fontMetrics().horizontalAdvance("888.8 Hz"));
     status->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
     head->addWidget(status);
     auto *timer = new QTimer(status);
@@ -1367,10 +1370,18 @@ void Settings::connectionHelp(QVBoxLayout *body) {
 #ifdef Q_OS_LINUX
   if (app.live) {
     body->addWidget(label("Waiting for Rocket League", "rowTitle"));
-    body->addWidget(label("Start the game or check your configuration and WebPort in Game setup. RLOverlay retries every two seconds."));
-    body->addWidget(button("Open game setup", "openGameSetup", [this] {
-      tabs->findChild<QPushButton *>("page-" + QString::number(GamePage))->click();
-    }, "primary"),0,Qt::AlignLeft);
+    body->addWidget(
+        label("Start the game or check your configuration and WebPort in Game "
+              "setup. RLOverlay retries every two seconds."));
+    body->addWidget(button(
+                        "Open game setup", "openGameSetup",
+                        [this] {
+                          tabs->findChild<QPushButton *>(
+                                  "page-" + QString::number(GamePage))
+                              ->click();
+                        },
+                        "primary"),
+                    0, Qt::AlignLeft);
     return;
   }
 #endif

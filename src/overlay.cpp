@@ -521,11 +521,11 @@ int Overlay::run() {
 
   if (!listener) {
     watchMonitors();
-    int pendingAction = dev                     ? 1
+    int pendingAction = dev                                     ? 1
                         : (onboarding || cli.isSet("settings")) ? 4
-                        : cli.isSet("edit")     ? 3
-                        : cli.isSet("console")  ? 1
-                                                : 0;
+                        : cli.isSet("edit")                     ? 3
+                        : cli.isSet("console")                  ? 1
+                                                                : 0;
     installShortcuts();
     focus.changed = [this](bool active) {
       if (enableShortcuts)

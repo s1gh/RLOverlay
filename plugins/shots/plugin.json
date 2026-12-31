@@ -11,7 +11,7 @@
   "layout": {
     "direction": "stack",
     "children": [
-      {"id": "plate", "svg": "panel.svg", "wideSvg": "wide.svg"},
+      { "id": "plate", "svg": "panel.svg", "wideSvg": "wide.svg" },
       {
         "direction": "column",
         "padding": 7,
@@ -21,21 +21,21 @@
             "direction": "row",
             "gap": 3,
             "children": [
-              {"id": "left", "center": true, "text": "0"},
+              { "id": "left", "center": true, "text": "0" },
               {
                 "direction": "row",
                 "w": 109,
                 "gap": 3,
                 "group": "heading",
                 "children": [
-                  {"id": "target", "svg": "target.svg", "size": 16},
-                  {"id": "title", "text": "TEAM SHOTS", "center": true, "w": 90}
+                  { "id": "target", "svg": "target.svg", "size": 16 },
+                  { "id": "title", "text": "TEAM SHOTS", "center": true, "w": 90 }
                 ]
               },
-              {"id": "right", "center": true, "text": "0"}
+              { "id": "right", "center": true, "text": "0" }
             ]
           },
-          {"direction": "stack", "h": 4, "children": ["rail", "track", "share"], "group": "bar"}
+          { "direction": "stack", "h": 4, "children": ["rail", "track", "share"], "group": "bar" }
         ]
       }
     ]
@@ -54,9 +54,12 @@
           "children": [
             {
               "direction": "column",
-              "children": [{"use": "heading", "h": 22}, {"direction": "row", "h": 36, "children": ["left", "right"]}]
+              "children": [
+                { "use": "heading", "h": 22 },
+                { "direction": "row", "h": 36, "children": ["left", "right"] }
+              ]
             },
-            {"use": "bar", "h": 6}
+            { "use": "bar", "h": 6 }
           ]
         }
       ]
@@ -78,12 +81,12 @@
                 {
                   "w": 124,
                   "gap": 3,
-                  "children": [{"id": "target", "size": 16}, {"id": "title", "w": 105}]
+                  "children": [{ "id": "target", "size": 16 }, { "id": "title", "w": 105 }]
                 },
                 "right"
               ]
             },
-            {"use": "bar", "h": 5}
+            { "use": "bar", "h": 5 }
           ]
         }
       ]

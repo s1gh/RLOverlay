@@ -93,7 +93,8 @@ int main(int argc, char **argv) {
   CHECK(waiting == "Player profile loaded\tWaiting for game data.");
   CHECK(p.playerStatus(true).isEmpty());
   p.observe("UpdateState", {{"Players", QJsonArray{bot}}});
-  CHECK(p.playerStatus(true).isEmpty() && p.console("player.status") == waiting);
+  CHECK(p.playerStatus(true).isEmpty() &&
+        p.console("player.status") == waiting);
   p.observe("UpdateState", data);
   CHECK(p.playerStatus(true) == "Player detected\tTwin (Steam)");
   p.observe("UpdateState", data);

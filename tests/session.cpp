@@ -317,7 +317,8 @@ static void testSettings(Focus::Gate &gate, Console *console) {
   auto checkUnits = [&](QString choice, QString unit) {
     click("option-units-" + choice);
     CHECK(previewRect() == velocityPreview);
-    CHECK(panel->findChild<QPushButton *>("option-units-" + choice)->isChecked());
+    CHECK(
+        panel->findChild<QPushButton *>("option-units-" + choice)->isChecked());
     CHECK(stage()->findChild<QLabel *>("unit")->text() == unit);
     CHECK(plugin("velocity")->findChild<QLabel *>("unit")->text() == unit);
   };
@@ -375,7 +376,8 @@ static void testSettings(Focus::Gate &gate, Console *console) {
   click("clearHistory");
   click("confirm");
   CHECK(rivals->storage.size() == 1);
-  CHECK(panel->findChild<QPushButton *>("reset-plugin.rivals.reset notes")->text() == "Delete notes");
+  CHECK(panel->findChild<QPushButton *>("reset-plugin.rivals.reset notes")
+            ->text() == "Delete notes");
   click("reset-plugin.rivals.reset notes");
   CHECK(panel->findChild<QLabel *>("notice")->text().contains("Déjà Vu"));
   click("cancel");
@@ -502,18 +504,21 @@ static void testSettings(Focus::Gate &gate, Console *console) {
   QPointer<Editor> closing = editor;
   editor->finish(true);
   CHECK(closing && closing->isVisible() && shots->isVisible());
-  CHECK(QTest::qWaitFor([&closing] { return !closing || !closing->isVisible(); }));
+  CHECK(QTest::qWaitFor(
+      [&closing] { return !closing || !closing->isVisible(); }));
   CHECK(shots->paints > paintsBeforeSave);
   const auto saved = shots->placed;
   CHECK(saved.x() != original.x() && saved.size() != original.size());
   CHECK(shots->isVisible() && shots->geometry() == saved);
   editor = openEditor();
-  CHECK(editor->findChild<QWidget *>("widgetTools")->geometry() == draftGeometry);
+  CHECK(editor->findChild<QWidget *>("widgetTools")->geometry() ==
+        draftGeometry);
   QTest::keyClick(editor, Qt::Key_Left);
   closing = editor;
   editor->finish(false);
   CHECK(closing && closing->isVisible());
-  CHECK(QTest::qWaitFor([&closing] { return !closing || !closing->isVisible(); }));
+  CHECK(QTest::qWaitFor(
+      [&closing] { return !closing || !closing->isVisible(); }));
   CHECK(shots->geometry() == saved);
 
   // Moving without resizing should also survive a layout switch.
@@ -832,7 +837,8 @@ void Focus::watch(QObject &owner, Gate &gate) {
     gate.update(Window::Passive);
     CHECK(!registered && hud->isVisible() && console->isOpen());
     gate.update(Window::Game);
-    CHECK(registered && visibility.isEmpty() && input->text() == "plugin.rivals.");
+    CHECK(registered && visibility.isEmpty() &&
+          input->text() == "plugin.rivals.");
     enter("confirm");
     CHECK(assigned[0].text() == "F6");
     enter("bind reset");

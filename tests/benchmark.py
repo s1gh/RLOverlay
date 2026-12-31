@@ -1,10 +1,10 @@
 """Exercise the report, file adapters and invalid-run checks without a display."""
 
 import json
-from pathlib import Path
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from tools import benchmark as runner
@@ -13,9 +13,7 @@ from tools.frametimes import frame_stats, read_column
 
 class Benchmark(unittest.TestCase):
     def test_monitor(self):
-        listing = (
-            "DP-2  2560x1440 scale 1  164.998 Hz (primary)\nDP-3  1920x1080 scale 1  144.001 Hz\n"
-        )
+        listing = "DP-2  2560x1440 scale 1  164.998 Hz (primary)\nDP-3  1920x1080 scale 1  144.001 Hz\n"
         self.assertEqual(runner.display_rate(listing, None), 164.998)
         self.assertEqual(runner.display_rate(listing, "DP-3"), 144.001)
         with self.assertRaises(ValueError):
@@ -47,9 +45,7 @@ class Benchmark(unittest.TestCase):
             path.write_text("frametime,xid,skips\nnan,0x1,0\n")
             with self.assertRaises(ValueError):
                 runner.frames(path, 240)
-            path.write_text(
-                "ProcessID,SwapChainAddress,MsBetweenPresents\na,s,0\na,s,4\na,s,5\nb,y,30\n"
-            )
+            path.write_text("ProcessID,SwapChainAddress,MsBetweenPresents\na,s,0\na,s,4\na,s,5\nb,y,30\n")
             self.assertEqual(runner.frames(path, 240, True)["median"], 4.5)
 
     def test_custom_csv(self):
@@ -118,9 +114,7 @@ class Benchmark(unittest.TestCase):
             )
             rows.append(dict(case="updates", overlay=metrics))
         lines = runner.summarize(rows).splitlines()
-        self.assertEqual(
-            lines[2].split(), ["updates", "3", "120.0", "0.010", "0.400", "2.000", "2.0"]
-        )
+        self.assertEqual(lines[2].split(), ["updates", "3", "120.0", "0.010", "0.400", "2.000", "2.0"])
         self.assertIn("Offscreen only", lines[-1])
 
     def test_saved_capture(self):
@@ -131,9 +125,7 @@ class Benchmark(unittest.TestCase):
             rows = []
             for case in runner.CASES:
                 rows.append(dict(case=case, trial=f"01-{case}", round=1, game=dict(xid="0x1")))
-                (path / f"01-{case}.csv").write_text(
-                    "frametime,xid,skips\n6.06,0x1,0\n12.10,0x1,0\n"
-                )
+                (path / f"01-{case}.csv").write_text("frametime,xid,skips\n6.06,0x1,0\n12.10,0x1,0\n")
             original = json.dumps(rows)
             (path / "results.json").write_text(original)
             result = runner.load_results(path)

@@ -117,7 +117,8 @@ static void testPreview() {
         player["PrimaryId"] = "Steam|123|0";
       QJsonArray players{player};
       if (playlist == 6)
-        players.append(QJsonObject{{"TeamNum", 1}, {"Name", "Scout"}, {"bBot", true}});
+        players.append(
+            QJsonObject{{"TeamNum", 1}, {"Name", "Scout"}, {"bBot", true}});
       QJsonObject data{{"MatchGuid", playlist == 6 ? "private" : ""},
                        {"Game", game},
                        {"Players", players}};
@@ -126,7 +127,8 @@ static void testPreview() {
                 QJsonDocument(data).toJson(QJsonDocument::Compact)));
       CHECK(widget()->error.isEmpty());
     };
-    for (const auto *id : {"scoreboard", "shots", "demos", "rivals", "session"}) {
+    for (const auto *id :
+         {"scoreboard", "shots", "demos", "rivals", "session"}) {
       enter(QString("plugin.preview ") + id);
       enter("events.emit MatchCreated");
       enter("events.emit MatchInitialized");
@@ -167,7 +169,8 @@ static void testPreview() {
         enter("events.emit GoalReplayEnd");
         snapshot(6);
       }
-      enter(R"(events.emit UpdateState {"MatchGuid":"clip","Game":{"bReplay":true,"bHasWinner":true},"Players":[]})");
+      enter(
+          R"(events.emit UpdateState {"MatchGuid":"clip","Game":{"bReplay":true,"bHasWinner":true},"Players":[]})");
       CHECK(widget()->isVisible() == visible);
       CHECK(visibility.isEmpty());
       enter("events.emit MatchDestroyed");
@@ -196,7 +199,8 @@ static void testPreview() {
       CHECK(widget()->isVisible());
       snapshot(6, false, true);
       CHECK(widget()->isVisible() == spectatorWidgets.contains(id));
-      snapshot(6, false, false, false); // Team selection, with only other players on the field.
+      snapshot(6, false, false,
+               false); // Team selection, with only other players on the field.
       CHECK(widget()->isVisible() == spectatorWidgets.contains(id));
       snapshot(6, false, false, true);
       CHECK(widget()->isVisible());
@@ -234,7 +238,8 @@ static void testPreview() {
         R"(events.emit UpdateState {"MatchGuid":"next","Game":{"bReplay":false,"Ball":{"Speed":90}}})");
     CHECK(widget()->isVisible() && text("goal") == "90");
     enter("plugin.set velocity units mph");
-    CHECK(text("speed") == "56" && text("peak") == "98" && text("goal") == "56");
+    CHECK(text("speed") == "56" && text("peak") == "98" &&
+          text("goal") == "56");
     enter("plugin.set velocity units km/h");
     CHECK(text("speed") == "90" && text("peak") == "157" &&
           text("goal") == "90");
@@ -440,7 +445,8 @@ static void testPreview() {
     CHECK(text("count5") == "×1");
     enter("events.emit GoalReplayStart");
     CHECK(widget()->isVisible());
-    enter(R"(events.emit UpdateState {"MatchGuid":"second","Game":{"bReplay":true},"Players":[]})");
+    enter(
+        R"(events.emit UpdateState {"MatchGuid":"second","Game":{"bReplay":true},"Players":[]})");
     CHECK(widget()->isVisible() && text("name8") == "Kai");
     CHECK(text("count5") == "×1" && text("note5") == "Fast kickoffs");
     enter("events.emit GoalReplayEnd");

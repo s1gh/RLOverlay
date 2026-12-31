@@ -14,8 +14,8 @@
       "label": "Returning opponents only",
       "description": "Hide teammates and opponents you haven’t met before."
     },
-    "hideSelf": {"default": false, "label": "Hide myself", "description": "Show only other players."},
-    "showNotes": {"default": true, "label": "Opponent notes", "description": "Show your notes below player names."}
+    "hideSelf": { "default": false, "label": "Hide myself", "description": "Show only other players." },
+    "showNotes": { "default": true, "label": "Opponent notes", "description": "Show your notes below player names." }
   },
   "resizeMode": "responsive",
   "layout": {
@@ -27,17 +27,17 @@
         "group": "heading",
         "h": 26,
         "children": [
-          {"id": "banner", "svg": "banner.svg"},
+          { "id": "banner", "svg": "banner.svg" },
           {
             "direction": "row",
             "w": 310,
             "children": [
-              {"id": "mark", "svg": "mark.svg", "w": 25, "h": 24},
-              {"id": "title", "text": "DÉJÀ VU", "grow": 108},
-              {"id": "blue", "center": true, "w": 24},
-              {"id": "versus", "center": true, "text": "VS", "w": 20},
-              {"id": "orange", "center": true, "w": 24},
-              {"id": "header", "text": "PAST GAMES", "center": true, "grow": 100}
+              { "id": "mark", "svg": "mark.svg", "w": 25, "h": 24 },
+              { "id": "title", "text": "DÉJÀ VU", "grow": 108 },
+              { "id": "blue", "center": true, "w": 24 },
+              { "id": "versus", "center": true, "text": "VS", "w": 20 },
+              { "id": "orange", "center": true, "w": 24 },
+              { "id": "header", "text": "PAST GAMES", "center": true, "grow": 100 }
             ]
           }
         ]
@@ -51,8 +51,8 @@
             "group": "waiting",
             "h": 35,
             "children": [
-              {"id": "emptyRow", "svg": "row.svg"},
-              {"id": "empty", "text": "Waiting for players", "elide": true, "w": 294}
+              { "id": "emptyRow", "svg": "row.svg" },
+              { "id": "empty", "text": "Waiting for players", "elide": true, "w": 294 }
             ]
           },
           {
@@ -72,12 +72,12 @@
                     "portraitSvg": "row-tall.svg",
                     "editorPlaceholder": true
                   },
-                  {"id": "gold", "svg": "gold.svg", "visible": false, "portraitSvg": "gold-tall.svg"},
+                  { "id": "gold", "svg": "gold.svg", "visible": false, "portraitSvg": "gold-tall.svg" },
                   {
                     "direction": "row",
                     "gap": 4,
                     "children": [
-                      {"id": "team", "visible": false, "w": 4},
+                      { "id": "team", "visible": false, "w": 4 },
                       {
                         "direction": "stack",
                         "grow": 23,
@@ -90,20 +90,20 @@
                                 "direction": "stack",
                                 "w": 21,
                                 "children": [
-                                  {"id": "bot", "svg": "bot.svg", "visible": false, "size": 20},
-                                  {"id": "steam", "svg": "steam.svg", "visible": false, "size": 20},
-                                  {"id": "epic", "svg": "epic.svg", "visible": false, "size": 20},
+                                  { "id": "bot", "svg": "bot.svg", "visible": false, "size": 20 },
+                                  { "id": "steam", "svg": "steam.svg", "visible": false, "size": 20 },
+                                  { "id": "epic", "svg": "epic.svg", "visible": false, "size": 20 },
                                   {
                                     "id": "playstation",
                                     "svg": "playstation.svg",
                                     "visible": false,
                                     "size": 20
                                   },
-                                  {"id": "xbox", "svg": "xbox.svg", "visible": false, "size": 20},
-                                  {"id": "switch", "svg": "switch.svg", "visible": false, "size": 20}
+                                  { "id": "xbox", "svg": "xbox.svg", "visible": false, "size": 20 },
+                                  { "id": "switch", "svg": "switch.svg", "visible": false, "size": 20 }
                                 ]
                               },
-                              {"id": "platform", "center": true, "elide": true, "w": 48}
+                              { "id": "platform", "center": true, "elide": true, "w": 48 }
                             ]
                           }
                         ]
@@ -113,9 +113,9 @@
                         "align": "end",
                         "h": 32,
                         "grow": 50,
-                        "children": [{"id": "name", "elide": true, "h": 32}, {"id": "note", "elide": true, "h": 14}]
+                        "children": [{ "id": "name", "elide": true, "h": 32 }, { "id": "note", "elide": true, "h": 14 }]
                       },
-                      {"id": "count", "center": true, "grow": 18}
+                      { "id": "count", "center": true, "grow": 18 }
                     ]
                   }
                 ]
@@ -143,12 +143,12 @@
               "direction": "row",
               "w": 230,
               "children": [
-                {"id": "mark", "w": 22, "h": 22},
-                {"id": "title", "grow": 75},
-                {"id": "blue", "w": 18},
-                {"id": "versus", "w": 15},
-                {"id": "orange", "w": 18},
-                {"id": "header", "grow": 88}
+                { "id": "mark", "w": 22, "h": 22 },
+                { "id": "title", "grow": 75 },
+                { "id": "blue", "w": 18 },
+                { "id": "versus", "w": 15 },
+                { "id": "orange", "w": 18 },
+                { "id": "header", "grow": 88 }
               ]
             }
           ]
@@ -157,7 +157,7 @@
           "direction": "stack",
           "align": "start",
           "children": [
-            {"direction": "stack", "h": 35, "children": ["emptyRow", {"id": "empty", "w": 217}]},
+            { "direction": "stack", "h": 35, "children": ["emptyRow", { "id": "empty", "w": 217 }] },
             {
               "direction": "column",
               "h": 287,
@@ -173,7 +173,7 @@
                       "direction": "row",
                       "gap": 4,
                       "children": [
-                        {"id": "team", "w": 4},
+                        { "id": "team", "w": 4 },
                         {
                           "direction": "column",
                           "grow": 21,
@@ -182,15 +182,15 @@
                               "direction": "stack",
                               "h": 18,
                               "children": [
-                                {"id": "bot", "size": 18},
-                                {"id": "steam", "size": 18},
-                                {"id": "epic", "size": 18},
-                                {"id": "playstation", "size": 18},
-                                {"id": "xbox", "size": 18},
-                                {"id": "switch", "size": 18}
+                                { "id": "bot", "size": 18 },
+                                { "id": "steam", "size": 18 },
+                                { "id": "epic", "size": 18 },
+                                { "id": "playstation", "size": 18 },
+                                { "id": "xbox", "size": 18 },
+                                { "id": "switch", "size": 18 }
                               ]
                             },
-                            {"id": "platform", "h": 14}
+                            { "id": "platform", "h": 14 }
                           ]
                         },
                         {
@@ -198,9 +198,9 @@
                           "align": "end",
                           "h": 32,
                           "grow": 54,
-                          "children": [{"id": "name", "h": 32}, {"id": "note", "h": 14}]
+                          "children": [{ "id": "name", "h": 32 }, { "id": "note", "h": 14 }]
                         },
-                        {"id": "count", "grow": 18}
+                        { "id": "count", "grow": 18 }
                       ]
                     }
                   ]
@@ -232,16 +232,16 @@
                   "direction": "row",
                   "gap": 4,
                   "h": 23,
-                  "children": [{"id": "mark", "size": 22}, {"id": "title", "w": 90}]
+                  "children": [{ "id": "mark", "size": 22 }, { "id": "title", "w": 90 }]
                 },
                 {
                   "direction": "row",
                   "h": 21,
                   "children": [
-                    {"id": "blue", "w": 22},
-                    {"id": "versus", "w": 18},
-                    {"id": "orange", "w": 22},
-                    {"id": "header", "w": 89}
+                    { "id": "blue", "w": 22 },
+                    { "id": "versus", "w": 18 },
+                    { "id": "orange", "w": 22 },
+                    { "id": "header", "w": 89 }
                   ]
                 }
               ]
@@ -252,7 +252,7 @@
           "direction": "stack",
           "align": "start",
           "children": [
-            {"direction": "stack", "h": 40, "children": ["emptyRow", {"id": "empty", "w": 161}]},
+            { "direction": "stack", "h": 40, "children": ["emptyRow", { "id": "empty", "w": 161 }] },
             {
               "direction": "column",
               "h": 494,
@@ -268,7 +268,7 @@
                       "direction": "row",
                       "gap": 5,
                       "children": [
-                        {"id": "team", "w": 4},
+                        { "id": "team", "w": 4 },
                         {
                           "direction": "column",
                           "grow": 0.38,
@@ -278,15 +278,15 @@
                               "direction": "stack",
                               "h": 26,
                               "children": [
-                                {"id": "bot", "size": 25},
-                                {"id": "steam", "size": 25},
-                                {"id": "epic", "size": 25},
-                                {"id": "playstation", "size": 25},
-                                {"id": "xbox", "size": 25},
-                                {"id": "switch", "size": 25}
+                                { "id": "bot", "size": 25 },
+                                { "id": "steam", "size": 25 },
+                                { "id": "epic", "size": 25 },
+                                { "id": "playstation", "size": 25 },
+                                { "id": "xbox", "size": 25 },
+                                { "id": "switch", "size": 25 }
                               ]
                             },
-                            {"id": "platform", "h": 16}
+                            { "id": "platform", "h": 16 }
                           ]
                         },
                         {
@@ -296,9 +296,9 @@
                               "direction": "stack",
                               "h": 34,
                               "align": "end",
-                              "children": [{"id": "name", "h": 34}, {"id": "note", "h": 14}]
+                              "children": [{ "id": "name", "h": 34 }, { "id": "note", "h": 14 }]
                             },
-                            {"id": "count", "h": 21}
+                            { "id": "count", "h": 21 }
                           ]
                         }
                       ]
@@ -319,14 +319,11 @@
     "layout": {
       "gap": 2,
       "children": [
-        {"use": "heading"},
+        { "use": "heading" },
         {
           "direction": "stack",
           "align": "start",
-          "children": [
-            {"use": "waiting"},
-            {"use": "players", "columns": 2, "gap": 2, "h": 146}
-          ]
+          "children": [{ "use": "waiting" }, { "use": "players", "columns": 2, "gap": 2, "h": 146 }]
         }
       ]
     }

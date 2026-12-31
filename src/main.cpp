@@ -23,7 +23,8 @@ static void addOptions(QCommandLineParser &cli) {
       {"replay", "Play one Stats API JSON envelope per line at 60 Hz", "file"});
   cli.addOption({"preview", "Allow standalone UI without game focus"});
 #ifdef Q_OS_LINUX
-  cli.addOption({"setup", "Configure the game connection before starting the overlay"});
+  cli.addOption(
+      {"setup", "Configure the game connection before starting the overlay"});
 #endif
   cli.addOption({"settings", "Open settings on launch"});
   cli.addOption({"console", "Show developer console on launch"});

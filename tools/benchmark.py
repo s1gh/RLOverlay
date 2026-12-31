@@ -1,12 +1,11 @@
 """Run balanced overlay trials without game injection or changing game settings."""
 
 import argparse
-import csv
 import configparser
+import csv
 import json
 import math
 import os
-from pathlib import Path
 import random
 import re
 import shutil
@@ -14,6 +13,7 @@ import statistics
 import subprocess
 import sys
 import time
+from pathlib import Path
 
 if __package__:
     from .frametimes import frame_stats
@@ -27,9 +27,7 @@ CASES = ("baseline", "listener", "static", "updates", "animated")
 
 def display_rate(listing, monitor):
     for line in listing.splitlines():
-        match = re.fullmatch(
-            r"(.*?)  [0-9]+x[0-9]+ scale [0-9.]+  ([0-9.]+) Hz( \(primary\))?", line
-        )
+        match = re.fullmatch(r"(.*?)  [0-9]+x[0-9]+ scale [0-9.]+  ([0-9.]+) Hz( \(primary\))?", line)
         if match and (match[1] == monitor if monitor else match[3]):
             rate = float(match[2])
             if rate > 0 and math.isfinite(rate):
@@ -68,10 +66,7 @@ def preflight(args):
             cfg = configparser.ConfigParser(interpolation=None, strict=False)
             cfg.read(args.ini, encoding="utf-8-sig")
             section = cfg["TAGame.MatchStatsExporter_TA"]
-            if (
-                section.getfloat("PacketSendRate", 0) <= 0
-                or section.getint("WebPort", 49124) != args.port
-            ):
+            if section.getfloat("PacketSendRate", 0) <= 0 or section.getint("WebPort", 49124) != args.port:
                 raise ValueError("Check PacketSendRate and WebPort in " + str(args.ini))
         print("Checking live Stats API traffic. Keep a match or replay active.", flush=True)
         path = args.output / "preflight.json"
@@ -176,9 +171,7 @@ def validate(metrics, case, seconds):
         raise ValueError("Insufficient UpdateState coverage. Check PacketSendRate and WebPort.")
     if case != "listener" and not metrics["plugins"]:
         raise ValueError("No widgets enabled. Enable a widget before benchmarking.")
-    if case in ("updates", "animated") and not any(
-        p["updates"] for p in metrics["plugins"].values()
-    ):
+    if case in ("updates", "animated") and not any(p["updates"] for p in metrics["plugins"].values()):
         raise ValueError("No widget changes during dynamic trial")
     if metrics.get("focus_losses"):
         raise ValueError("Rocket League lost focus during measurement")
@@ -245,11 +238,7 @@ def trial(args, case, prefix):
 
 def display_changes(results):
     """Compare display fields independently, ignoring monitor enumeration order."""
-    snapshots = [
-        {m["name"]: m for m in row["monitors"]}
-        for row in results
-        if row.get("monitors") is not None
-    ]
+    snapshots = [{m["name"]: m for m in row["monitors"]} for row in results if row.get("monitors") is not None]
     if not snapshots:
         return []
     lines = []
@@ -291,15 +280,12 @@ def overlay_summary(results):
             return count * 1000 / m["measured_ms"]
 
         ticks = statistics.median(rate(m, m["ticks"]) for m in runs)
-        paints = statistics.median(
-            rate(m, sum(p["paints"] for p in m["plugins"].values())) for m in runs
-        )
+        paints = statistics.median(rate(m, sum(p["paints"] for p in m["plugins"].values())) for m in runs)
         decode = statistics.median(m["decode"]["p99_ms"] for m in runs)
         dispatch = statistics.median(m["dispatch"]["p99_ms"] for m in runs)
         peak = max(m["dispatch"]["max_ms"] for m in runs)
         lines.append(
-            f"{case:10} {len(runs):5} {ticks:9.1f} {decode:12.3f} "
-            f"{dispatch:14.3f} {peak:15.3f} {paints:10.1f}"
+            f"{case:10} {len(runs):5} {ticks:9.1f} {decode:12.3f} {dispatch:14.3f} {peak:15.3f} {paints:10.1f}"
         )
     return lines
 
@@ -310,12 +296,8 @@ def summarize(results):
         return "\n".join(lines + ["Offscreen only. Game pacing was not measured."])
     windows = results[0]["game"]["xid"] is None
     metric = "Present call" if windows else "Distinct X Present timestamp"
-    lines.append(
-        f"\n{metric} intervals in ms (medians across runs). Delta uses each round's baseline."
-    )
-    lines.append(
-        "case        runs    median     p99   p99.9   worst*  >1.5x%   >2x%   delta p99 [min,max]"
-    )
+    lines.append(f"\n{metric} intervals in ms (medians across runs). Delta uses each round's baseline.")
+    lines.append("case        runs    median     p99   p99.9   worst*  >1.5x%   >2x%   delta p99 [min,max]")
     baseline = {r["round"]: r["game"]["p99"] for r in results if r["case"] == "baseline"}
     for case in CASES:
         group = [r for r in results if r["case"] == case]
@@ -336,12 +318,9 @@ def summarize(results):
             + ", ".join(f"{r['trial']}={r['game'].get('shared_ust', 0)}" for r in results)
         )
         lines.append(
-            "Skipped pixmap counts by trial: "
-            + ", ".join(f"{r['trial']}={r['game']['skipped']}" for r in results)
+            "Skipped pixmap counts by trial: " + ", ".join(f"{r['trial']}={r['game']['skipped']}" for r in results)
         )
-    lines.append(
-        "* Maximum across all trials. Percentages count gaps above 1.5 and 2 refresh intervals."
-    )
+    lines.append("* Maximum across all trials. Percentages count gaps above 1.5 and 2 refresh intervals.")
     if len(baseline) < 3 or any(r["game"]["frames"] < 1000 for r in results):
         lines.append("Exploratory only. Use at least 3 rounds and 1000 frames per trial.")
     if len({r["game"]["xid"] for r in results}) > 1:
@@ -355,11 +334,7 @@ def load_results(directory):
     settings = json.loads((directory / "settings.json").read_text())
     cases = CASES[1:] if settings["offscreen"] else CASES
     expected = {(i, case) for i in range(1, settings["rounds"] + 1) for case in cases}
-    if (
-        not expected
-        or len(results) != len(expected)
-        or {(r["round"], r["case"]) for r in results} != expected
-    ):
+    if not expected or len(results) != len(expected) or {(r["round"], r["case"]) for r in results} != expected:
         raise ValueError("Missing or duplicate trials in saved benchmark")
     # Old runs lack the 1.5x metric. Read their raw captures without modifying them.
     for row in results:
@@ -377,24 +352,16 @@ def main():
         help="Summarize an existing benchmark directory without starting trials",
     )
     parser.add_argument("--build", type=Path, default=ROOT / "build")
-    parser.add_argument(
-        "--output", type=Path, default=ROOT / "build" / time.strftime("bench-%Y%m%d-%H%M%S")
-    )
-    parser.add_argument(
-        "--hz", type=float, help="Override detected monitor refresh rate for frame budgets"
-    )
+    parser.add_argument("--output", type=Path, default=ROOT / "build" / time.strftime("bench-%Y%m%d-%H%M%S"))
+    parser.add_argument("--hz", type=float, help="Override detected monitor refresh rate for frame budgets")
     parser.add_argument("--rounds", type=int, default=3)
     parser.add_argument("--seconds", type=int, default=60)
     parser.add_argument("--warmup", type=int, default=5)
     parser.add_argument("--delay", type=int, default=10, help="Time to return focus to the game")
     parser.add_argument("--ini", type=Path, help="Optional read-only Stats API config check")
     parser.add_argument("--port", type=int, default=49124)
-    parser.add_argument(
-        "--simulate-hz", type=int, default=0, help="Use synthetic packets instead of the Stats API"
-    )
-    parser.add_argument(
-        "--offscreen", action="store_true", help="Overlay smoke benchmark without game or desktop"
-    )
+    parser.add_argument("--simulate-hz", type=int, default=0, help="Use synthetic packets instead of the Stats API")
+    parser.add_argument("--offscreen", action="store_true", help="Overlay smoke benchmark without game or desktop")
     parser.add_argument(
         "--animation-profile",
         choices=("balanced", "quality"),
@@ -417,9 +384,7 @@ def main():
         and 0 <= args.simulate_hz <= 120
         and 1 <= args.port <= 65535
     ):
-        parser.error(
-            "Check rounds, duration (2–3600), warmup (1–120), delay, port or simulation rate"
-        )
+        parser.error("Check rounds, duration (2–3600), warmup (1–120), delay, port or simulation rate")
     if args.offscreen:
         args.simulate_hz = args.simulate_hz or 120
     elif args.hz is not None and (not math.isfinite(args.hz) or args.hz <= 0):
@@ -439,8 +404,7 @@ def main():
         (args.output / "settings.json").write_text(json.dumps(vars(args), default=str, indent=2))
         probe = capture(args, args.output / "probe.csv", 3)
         print(
-            f"Probe: {probe['frames']} intervals over {probe['seconds']:.3f}s, "
-            f"median {probe['median']:.3f} ms",
+            f"Probe: {probe['frames']} intervals over {probe['seconds']:.3f}s, median {probe['median']:.3f} ms",
             flush=True,
         )
     cases = list(CASES[1:] if args.offscreen else CASES)

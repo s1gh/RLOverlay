@@ -183,7 +183,8 @@ int main(int argc, char **argv) {
     CHECK(m.execute("plugin.enable rivals") == "Enabled rivals");
     CHECK(m.commands().contains("plugin.rivals.list"));
     CHECK(m.arguments({"plugin.rivals.note"}).contains(""));
-    CHECK(m.execute("plugin.rivals.list").contains("River (0 previous matches)"));
+    CHECK(
+        m.execute("plugin.rivals.list").contains("River (0 previous matches)"));
     CHECK(m.arguments({"plugin.rivals.note"})["1"] == "River");
     CHECK(m.arguments({"plugin.rivals.note", "1"}).contains("-"));
     CHECK(m.execute("plugin.rivals.note 1 Fast kickoffs") == "Note updated");
@@ -320,7 +321,8 @@ int main(int argc, char **argv) {
     CHECK(label("total")->text() == "0");
     demos.place({0, 0, 972, 54});
     CHECK(label("last")->size().isEmpty());
-    CHECK(qAbs(label("best")->geometry().center().y() - demos.rect().center().y()) <= 1);
+    CHECK(qAbs(label("best")->geometry().center().y() -
+               demos.rect().center().y()) <= 1);
     demos.place({0, 0, 162, 324});
     const auto idleBest = label("best")->y();
     const auto rail = label("rail")->geometry();

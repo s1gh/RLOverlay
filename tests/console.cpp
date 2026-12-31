@@ -100,10 +100,9 @@ static void testHelpLayout(const QString &file) {
     enter("clear");
     enter("help");
     int column = -1;
-    for (const auto &description : {"Set height in percent",
-                                    "Toggle edge-to-edge width",
-                                    "Show or change widget animations",
-                                    "Clear the console log"}) {
+    for (const auto &description :
+         {"Set height in percent", "Toggle edge-to-edge width",
+          "Show or change widget animations", "Clear the console log"}) {
       const auto block = log->document()->find(description).block();
       CHECK(block.isValid() && block.text().startsWith("  "));
       const auto row = block.text();

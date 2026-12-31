@@ -167,8 +167,8 @@ QJsonObject Events::match(const Api &api) {
   if (api.phase == "ended" || api.phase == "podium")
     result["isReplay"] = false;
   // Winner is a team name in snapshots, but a team index in MatchEnded.
-  const auto winner = game["bHasWinner"].toBool() ? game["Winner"].toString()
-                                                  : QString{};
+  const auto winner =
+      game["bHasWinner"].toBool() ? game["Winner"].toString() : QString{};
   QJsonObject points;
   for (auto entry : game["Teams"].toArray()) {
     const auto team = entry.toObject();
@@ -176,8 +176,8 @@ QJsonObject Events::match(const Api &api) {
     if (side != 0 && side != 1)
       continue;
     if (!winner.isEmpty() && winner == team["Name"].toString())
-      result["winner"] = result.contains("winner") ? QJsonValue::Undefined
-                                                    : QJsonValue(side);
+      result["winner"] =
+          result.contains("winner") ? QJsonValue::Undefined : QJsonValue(side);
     if (team["Score"].isDouble())
       points[side == 0 ? "blue" : "orange"] = team["Score"];
   }

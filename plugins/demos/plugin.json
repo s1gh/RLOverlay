@@ -72,12 +72,12 @@
                 "direction": "row",
                 "h": 64,
                 "children": [
-                  {"id": "skull", "svg": "skull.svg", "w": 68, "h": 64},
+                  { "id": "skull", "svg": "skull.svg", "w": 68, "h": 64 },
                   {
                     "direction": "column",
                     "children": [
-                      {"id": "total", "center": true, "text": "0", "h": 39},
-                      {"id": "heading", "center": true, "text": "DEMOS", "h": 14}
+                      { "id": "total", "center": true, "text": "0", "h": 39 },
+                      { "id": "heading", "center": true, "text": "DEMOS", "h": 14 }
                     ]
                   }
                 ]
@@ -91,11 +91,11 @@
                     "gap": 5,
                     "h": 17,
                     "children": [
-                      {"id": "crown", "svg": "crown.svg", "w": 16, "h": 14},
-                      {"id": "best", "text": "BEST   ×0"}
+                      { "id": "crown", "svg": "crown.svg", "w": 16, "h": 14 },
+                      { "id": "best", "text": "BEST   ×0" }
                     ]
                   },
-                  {"id": "last", "collapseWhenEmpty": true, "elide": true, "text": "Waiting for match", "h": 17}
+                  { "id": "last", "collapseWhenEmpty": true, "elide": true, "text": "Waiting for match", "h": 17 }
                 ]
               }
             ]
@@ -107,19 +107,19 @@
         "w": 4,
         "h": 84,
         "group": "timer",
-        "children": ["rail", {"id": "meter", "vertical": "auto"}]
+        "children": ["rail", { "id": "meter", "vertical": "auto" }]
       },
       {
         "direction": "stack",
         "group": "comboPanel",
         "children": [
-          {"id": "sparks", "svg": "sparks.svg", "wideSvg": "sparks-wide.svg", "w": 162, "h": 99},
+          { "id": "sparks", "svg": "sparks.svg", "wideSvg": "sparks-wide.svg", "w": 162, "h": 99 },
           "aura",
           {
             "direction": "column",
             "children": [
-              {"id": "combo", "center": true, "text": "×0", "h": 65},
-              {"id": "rank", "center": true, "text": "READY", "h": 28}
+              { "id": "combo", "center": true, "text": "×0", "h": 65 },
+              { "id": "rank", "center": true, "text": "READY", "h": 28 }
             ]
           }
         ]
@@ -133,8 +133,8 @@
     "layout": {
       "direction": "column",
       "children": [
-        {"direction": "row", "gap": 9, "children": [{"use": "summary", "w": 139}, {"use": "timer"}]},
-        {"use": "comboPanel"}
+        { "direction": "row", "gap": 9, "children": [{ "use": "summary", "w": 139 }, { "use": "timer" }] },
+        { "use": "comboPanel" }
       ]
     }
   },
@@ -148,28 +148,28 @@
         {
           "direction": "column",
           "children": [
-            {"id": "skull", "w": 104, "h": 98},
-            {"h": 44, "children": [{"id": "total", "w": 60}, {"id": "heading", "w": 67}]},
+            { "id": "skull", "w": 104, "h": 98 },
+            { "h": 44, "children": [{ "id": "total", "w": 60 }, { "id": "heading", "w": 67 }] },
             {
               "direction": "column",
               "h": 45,
               "children": [
-                {"h": 23, "gap": 5, "children": [{"id": "crown", "w": 19, "h": 17}, {"id": "best", "w": 77}]},
-                {"id": "last", "h": 22, "w": 140}
+                { "h": 23, "gap": 5, "children": [{ "id": "crown", "w": 19, "h": 17 }, { "id": "best", "w": 77 }] },
+                { "id": "last", "h": 22, "w": 140 }
               ]
             }
           ]
         },
-        {"use": "timer", "w": 142, "h": 4},
+        { "use": "timer", "w": 142, "h": 4 },
         {
           "direction": "stack",
           "h": 114,
           "children": [
-            {"id": "sparks", "w": 154, "h": 94},
+            { "id": "sparks", "w": 154, "h": 94 },
             "aura",
             {
               "direction": "column",
-              "children": [{"id": "combo", "h": 70}, {"id": "rank", "h": 31}]
+              "children": [{ "id": "combo", "h": 70 }, { "id": "rank", "h": 31 }]
             }
           ]
         }
@@ -189,28 +189,28 @@
             {
               "grow": 46,
               "children": [
-                {"id": "skull", "w": 54, "h": 51},
-                {"direction": "column", "w": 60, "children": [{"id": "total", "h": 36}, {"id": "heading", "h": 15}]}
+                { "id": "skull", "w": 54, "h": 51 },
+                {
+                  "direction": "column",
+                  "w": 60,
+                  "children": [{ "id": "total", "h": 36 }, { "id": "heading", "h": 15 }]
+                }
               ]
             },
             {
               "direction": "column",
               "grow": 54,
               "children": [
-                {"h": 22, "gap": 5, "children": [{"id": "crown", "w": 20, "h": 18}, "best"]},
-                {"id": "last", "h": 21}
+                { "h": 22, "gap": 5, "children": [{ "id": "crown", "w": 20, "h": 18 }, "best"] },
+                { "id": "last", "h": 21 }
               ]
             }
           ]
         },
-        {"use": "timer", "h": 44},
+        { "use": "timer", "h": 44 },
         {
           "direction": "stack",
-          "children": [
-            "sparks",
-            "aura",
-            {"children": [{"id": "combo", "grow": 38}, {"id": "rank", "grow": 62}]}
-          ]
+          "children": ["sparks", "aura", { "children": [{ "id": "combo", "grow": 38 }, { "id": "rank", "grow": 62 }] }]
         }
       ]
     }

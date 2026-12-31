@@ -128,9 +128,7 @@ bool LayoutStore::saveProfile(const QString &name) {
   return write(next);
 }
 
-bool LayoutStore::resetAll() {
-  return write({{"version", 1}});
-}
+bool LayoutStore::resetAll() { return write({{"version", 1}}); }
 bool LayoutStore::save(const QList<Item> &items, QString profile) {
   auto copy = data;
   auto widgets = copy[key()].toObject();

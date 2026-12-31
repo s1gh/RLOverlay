@@ -11,21 +11,27 @@
   "layout": {
     "direction": "stack",
     "children": [
-      {"id": "plate", "svg": "panel.svg", "compactSvg": "compact.svg", "portraitSvg": "portrait.svg", "wideSvg": "wide.svg"},
+      {
+        "id": "plate",
+        "svg": "panel.svg",
+        "compactSvg": "compact.svg",
+        "portraitSvg": "portrait.svg",
+        "wideSvg": "wide.svg"
+      },
       {
         "direction": "row",
         "children": [
-          {"id": "blue", "center": true, "text": "0", "grow": 29},
+          { "id": "blue", "center": true, "text": "0", "grow": 29 },
           {
             "direction": "column",
             "group": "time",
             "grow": 42,
             "children": [
-              {"id": "phase", "center": true, "text": "WAITING", "h": 17},
-              {"id": "clock", "fadeMs": 0, "center": true, "text": "–:––", "h": 43}
+              { "id": "phase", "center": true, "text": "WAITING", "h": 17 },
+              { "id": "clock", "fadeMs": 0, "center": true, "text": "–:––", "h": 43 }
             ]
           },
-          {"id": "orange", "center": true, "text": "0", "grow": 29}
+          { "id": "orange", "center": true, "text": "0", "grow": 29 }
         ]
       }
     ]
@@ -39,7 +45,7 @@
         "plate",
         {
           "direction": "column",
-          "children": [{"direction": "row", "children": ["blue", "orange"]}, {"use": "time", "grow": 1}]
+          "children": [{ "direction": "row", "children": ["blue", "orange"] }, { "use": "time", "grow": 1 }]
         }
       ]
     }
@@ -49,7 +55,7 @@
     "width": 132,
     "height": 216,
     "layout": {
-      "children": ["plate", {"direction": "column", "children": ["blue", {"use": "time", "grow": 1}, "orange"]}]
+      "children": ["plate", { "direction": "column", "children": ["blue", { "use": "time", "grow": 1 }, "orange"] }]
     }
   },
   "wide": {
@@ -61,12 +67,13 @@
         "plate",
         {
           "children": [
-            {"direction": "stack", "align": "end", "grow": 34, "children": [{"id": "blue", "w": 104}]},
-            {"direction": "column", "grow": 32, "children": [
-              {"id": "clock", "h": 41},
-              {"id": "phase", "h": 2, "w": 40}
-            ]},
-            {"direction": "stack", "align": "start", "grow": 34, "children": [{"id": "orange", "w": 104}]}
+            { "direction": "stack", "align": "end", "grow": 34, "children": [{ "id": "blue", "w": 104 }] },
+            {
+              "direction": "column",
+              "grow": 32,
+              "children": [{ "id": "clock", "h": 41 }, { "id": "phase", "h": 2, "w": 40 }]
+            },
+            { "direction": "stack", "align": "start", "grow": 34, "children": [{ "id": "orange", "w": 104 }] }
           ]
         }
       ]

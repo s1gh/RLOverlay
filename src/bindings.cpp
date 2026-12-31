@@ -85,8 +85,8 @@ static QString validate(const Bindings &keys, const QString &changed = {}) {
       continue;
     const auto shortcut = binding.text();
     if (used.contains(shortcut)) {
-      const auto owner = binding.name == changed ? used.value(shortcut)
-                                                 : binding.description;
+      const auto owner =
+          binding.name == changed ? used.value(shortcut) : binding.description;
       return shortcut + " is already assigned to “" + owner + "”.";
     }
     used.insert(shortcut, binding.description);
