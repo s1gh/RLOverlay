@@ -1,0 +1,17 @@
+#panel {
+    background: #101929;
+    border: 1px solid #3b4c63;
+    border-radius: 14px;
+}
+QLabel { color: #b9cbe1; font: 600 13px "Fira Sans"; }
+#title { color: #85efd5; font: 600 12px "Fira Sans"; letter-spacing: 2px; }
+#hint { color: #e1ebfe; }
+#pop, #slam, #bounce, #pulse, #slideIn, #fade, #flash, #glow, #shockwave {
+    font: italic 900 32px "Fira Sans Condensed";
+    color: #f1f6ff;
+}
+#pop, #bounce { color: #83eed5; }
+#pulse, #slideIn, #fade, #flash { color: #87ceff; }
+#glow, #shockwave { color: #ffe4a4; }
+#rule, #rail { background: #30425a; }
+#meter { background: #85efd5; }

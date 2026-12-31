@@ -30,6 +30,11 @@ static void testPreview() {
     for (const auto &name : src.entryList(QDir::Files))
       CHECK(QFile::copy(src.filePath(name), dir->filePath(src.filePath(name))));
   }
+  QDir gallery("examples/motion");
+  CHECK(QDir().mkpath(dir->filePath("plugins/motion")));
+  for (const auto &name : gallery.entryList(QDir::Files))
+    CHECK(QFile::copy(gallery.filePath(name),
+                      dir->filePath("plugins/motion/" + name)));
   auto cwd = QDir::currentPath();
   CHECK(QDir::setCurrent(dir->path()));
   QObject::connect(qApp, &QCoreApplication::aboutToQuit, [dir, cwd] {
@@ -288,6 +293,13 @@ static void testPreview() {
     CHECK(!widget()->isVisible());
     snapshot(6, true);
     CHECK(widget()->isVisible());
+    enter("plugin.preview motion");
+    CHECK(widget() && widget()->isVisible());
+    enter("plugin.motion.play");
+    CHECK(widget()->findChild<QLabel *>("meter")->property("fill").toDouble() ==
+          .8);
+    enter("plugin.motion.play typo");
+    CHECK(log->toPlainText().contains("Unknown effect"));
     enter("plugin.preview demos");
     CHECK(text("combo") == "×8");
     enter(

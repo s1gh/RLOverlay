@@ -34,24 +34,24 @@ end
 
 local function badge(s)
     if not s.last then
-        return "idle", 0
+        return "idle"
     end
     if s.last == "L" then
-        return "loss", 0
+        return "loss"
     end
     if s.streak >= 10 then
-        return "crown", 4
+        return "crown", "shockwave"
     end
     if s.streak >= 7 then
-        return "flame", 3
+        return "flame", "slam"
     end
     if s.streak >= 5 then
-        return "storm", 2
+        return "storm", "bounce"
     end
     if s.streak >= 3 then
-        return "wings", 1
+        return "wings", "pop"
     end
-    return "win", 1
+    return "win", "pop"
 end
 
 local function compact(n)
@@ -60,7 +60,7 @@ end
 
 local function display(s, animate)
     local games = s.wins + s.losses
-    local stage, impact = badge(s)
+    local stage, animation = badge(s)
     local preview = s ~= session
     local showGames = rl.setting("summary") == "Games played"
     local recent = rl.setting("recentGames")
@@ -76,7 +76,7 @@ local function display(s, animate)
         streak = {
             text = s.last and compact(s.streak) or "—",
             state = s.streak >= 100 and "wide" or stage,
-            impact = animate and impact or 0,
+            animation = animate and animation or nil,
         },
         caption = {
             text = not s.last and "NO STREAK" or s.last == "W" and "WIN STREAK" or "LOSS STREAK",

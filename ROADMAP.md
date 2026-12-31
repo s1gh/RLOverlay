@@ -18,7 +18,7 @@ Keep the native event API tied to game packets and observable state changes. Put
 - Per-plugin enablement, reload, typed settings, persistent storage and console commands with help and completion.
 - Optional Déjà Vu widget with a live eight-player roster, platform icons, previous opponent counts, account-specific notes and filters.
 - Optional Demolition Derby and Session Tracker plugins with account-specific records, combo tiers, win streak badges, recent results and a session preview command.
-- Static SVG backgrounds, bundled typography, dynamic QSS states, fill meters and impact animations.
+- Static SVG backgrounds, bundled typography, dynamic QSS states, smooth meters and [named text and artwork animations](README.md#artwork-meters-and-animation-presets) with a [motion gallery](examples/motion).
 - Native HUD and temporary full-display editor with automatic game-monitor detection, optional pinning, independent layout drafts and display context for Lua.
 - Named HUD presets with monitor-specific previews, copying, confirmed deletion and a protected default. Placement is normalized and animation profiles are shared. The editor supports guides, keyboard nudges, visibility, undo, reset and cancel.
 - Global Competitive, Balanced and Quality profiles with a shared animation timer.
@@ -49,4 +49,4 @@ Keep the native event API tied to game packets and observable state changes. Put
   On each desktop, click Play outside the console and Settings in the main menu, then return to each panel. Open the console while driving and during replay. Type immediately with the pointer outside the panel. Move out and back, switch to Settings and back, then try another monitor and workspace. Verify that other apps receive input, Escape and Done restore game control, and ordinary HUD widgets never intercept clicks. Record the desktop, launcher, display mode and any failures. GNOME Wayland remains unsupported.
 - Verify editor focus restoration and input passthrough on the remaining desktops. Test monitor hotplug on all platforms. Check whether empty HUD surfaces affect direct scanout outside the game. Check mixed DPI, ultrawide, rotated displays and negative desktop origins.
 - Later, compare repeated game benchmarks at both animation rates and verify VRR and direct scanout on hardware.
-- Explore additional plugin animations. Evaluate RmlUi with a comparable workload.
+- Measure simultaneous effects during gameplay, especially bursts at Quality and rapid meter changes. Revisit alternative renderers only if a measured limitation warrants it.

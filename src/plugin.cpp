@@ -8,6 +8,7 @@
 #include <QGraphicsOpacityEffect>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QPainter>
 #include <QRegularExpression>
 #include <QStyle>
 #include <QSvgRenderer>
@@ -851,14 +852,23 @@ static QString labelText(lua_State *vm) {
 // stack so the caller can pop it the same way in both cases.
 bool Plugin::applyLabel(HudLabel *label, bool animate) {
   bool changed = false;
-  int impact = 0;
+  Preset preset = Preset::None;
+  int durationMs = 0, delayMs = 0;
+  bool hasValue = false;
   const bool structured = lua_istable(vm, -1);
   if (structured) {
     auto field = [&](const char *key) {
       lua_pushstring(vm, key);
       lua_rawget(vm, -2);
     };
+    auto milliseconds = [&](const char *key, int limit) {
+      field(key);
+      int value = std::clamp<lua_Integer>(lua_tointeger(vm, -1), 0, limit);
+      lua_pop(vm, 1);
+      return value;
+    };
     field("visible");
+    hasValue = lua_isboolean(vm, -1);
     if (lua_isboolean(vm, -1) &&
         label->isHidden() == bool(lua_toboolean(vm, -1))) {
       label->setVisible(lua_toboolean(vm, -1));
@@ -867,6 +877,7 @@ bool Plugin::applyLabel(HudLabel *label, bool animate) {
     lua_pop(vm, 1);
     field("state");
     if (lua_isstring(vm, -1)) {
+      hasValue = true;
       auto state = QString::fromUtf8(lua_tostring(vm, -1));
       if (label->property("state").toString() != state) {
         label->setProperty("state", state);
@@ -887,30 +898,53 @@ bool Plugin::applyLabel(HudLabel *label, bool animate) {
         label->setProperty("fill", value);
         placeLabel(label);
       };
-      double current = label->property("fill").toDouble();
-      if (hasFill && fill != current) {
-        paint(fill);
-        changed = true;
-      }
-      int ms = std::clamp<lua_Integer>(lua_tointeger(vm, -1), 0, 3600000);
-      motion.drain(label, hasFill ? fill : current, animate ? ms : 0, paint);
+      const double current = label->property("fill").toDouble();
+      const int drainMs =
+          std::clamp<lua_Integer>(lua_tointeger(vm, -1), 0, 3600000);
+      lua_pop(vm, 1);
+      const int smoothMs = hasFill ? milliseconds("smoothMs", 1000) : 0;
+      motion.meter(label, hasFill ? fill : current, animate ? drainMs : 0,
+                   animate ? smoothMs : 0, paint);
+      changed |= hasFill && fill != current;
+      hasValue = true;
+    } else
+      lua_pop(vm, 1);
+    field("animation");
+    if (!lua_isnil(vm, -1) && !lua_isboolean(vm, -1)) {
+      const auto name = lua_isstring(vm, -1) ? labelText(vm) : QString{};
+      preset = animationPreset(name);
+      if (preset == Preset::None)
+        error = "Unknown animation '" + name + "' on label '" +
+                label->objectName() + "'";
     }
     lua_pop(vm, 1);
-    field("impact");
-    impact = std::clamp<lua_Integer>(lua_tointeger(vm, -1), 0, 4);
-    lua_pop(vm, 1);
+    if (preset != Preset::None) {
+      durationMs = milliseconds("durationMs", 2000);
+      delayMs = milliseconds("delayMs", 1000);
+    }
     field("text");
   }
-  if (lua_isstring(vm, -1) && label->setValue(labelText(vm))) {
-    changed = true;
-    if (animate && panel->isVisible()) {
-      const int fade = label->property("fadeMs").toInt();
-      const int duration = impact == 4 ? 540 : impact ? 240 : fade;
-      motion.play(label, duration, impact);
+  if (lua_isstring(vm, -1)) {
+    hasValue = true;
+    if (label->setValue(labelText(vm))) {
+      changed = true;
+      if (preset == Preset::None && label->property("fadeMs").toInt()) {
+        preset = Preset::Fade;
+        durationMs = label->property("fadeMs").toInt();
+      }
     }
   }
   if (structured)
     lua_pop(vm, 1);
+  // A standalone animation is an explicit trigger, including on static SVGs.
+  // Repeated snapshots with unchanged values must not restart effects.
+  if (animate && preset != Preset::None && (changed || !hasValue) &&
+      label->isVisible()) {
+    motion.play(label, preset, durationMs, delayMs);
+    changed = true;
+  } else if (changed && label->graphicsEffect()) {
+    motion.stop(label);
+  }
   return changed;
 }
 

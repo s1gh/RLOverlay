@@ -232,7 +232,7 @@ static void testSettings(Focus::Gate &gate, Console *console) {
   auto *streak = stage()->findChild<QLabel *>("streak");
   CHECK(streak && streak->text() == "5");
   auto *impact = dynamic_cast<LabelEffect *>(streak->graphicsEffect());
-  CHECK(impact && impact->impact == 2 && impact->isEnabled());
+  CHECK(impact && impact->preset == Preset::Bounce && impact->isEnabled());
   CHECK(QTest::qWaitFor([impact] { return !impact->isEnabled(); }, 1500));
   CHECK(!plugin("session"));
   click("replayPreview");

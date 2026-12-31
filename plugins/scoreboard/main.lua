@@ -31,8 +31,8 @@ rl.on("MatchChanged", function(match)
         view.clock = { text = string.format("%d:%02d", seconds // 60, seconds % 60), state = state }
     end
     if match.score then
-        view.blue = match.score.blue
-        view.orange = match.score.orange
+        view.blue = { text = match.score.blue, animation = "pop" }
+        view.orange = { text = match.score.orange, animation = "pop" }
     end
     return view
 end)

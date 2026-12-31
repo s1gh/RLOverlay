@@ -131,7 +131,7 @@ local function render(roster)
         if gold then
             state = state == "wide" and "goldWide" or "gold"
         end
-        view["count" .. i] = { visible = p ~= nil, text = count, state = state, impact = gold and 1 or 0 }
+        view["count" .. i] = { visible = p ~= nil, text = count, state = state, animation = gold and "glow" or nil }
     end
     return view
 end

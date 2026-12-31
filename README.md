@@ -199,7 +199,7 @@ During editing the overlay takes focus and shows live previews. Drag a widget to
 
 Changes are saved atomically in Qt AppConfigLocation/layouts.json (typically ~/.config/rloverlay/layouts.json on Linux). Use `--layout practice` to keep another named arrangement, `--layout-file PATH` to choose a different file, and `--monitor DP-2` to choose a display. Each output and layout name has independent placement. Coordinates are fractions of the available horizontal and vertical travel so left, center and right anchors survive resolution changes. Sizes use logical pixels with Qt display scaling. Switching resolution while editing discards the unsaved draft. Unplugging the target selects another available display and its layout.
 
-**Rendering profiles** apply to fades and impacts. Competitive disables both, Balanced (default) targets up to 30 FPS, and Quality targets up to 60 FPS. The shared timer sleeps between effects. The profile selected with Done is global. `--profile competitive|balanced|quality` sets the initial profile for a run and `--no-motion` takes priority. Static test mode always disables motion. Use `--animation-profile quality` with the benchmark runner to measure the higher rate. Updates due to new data are independent of the fade rate.
+**Rendering profiles** apply to preset effects and meter interpolation. Competitive shows the final state immediately, Balanced (default) targets up to 30 FPS, and Quality targets up to 60 FPS. The shared timer sleeps between effects. The profile selected with Done is global. `--profile competitive|balanced|quality` sets the initial profile for a run and `--no-motion` takes priority. Static test mode always disables motion. Use `--animation-profile quality` with the benchmark runner to measure the higher rate. Updates due to new data are independent of the animation rate.
 
 Plugin authors can call `rl.display()` to get a fresh table containing name, logical width and height, desktop origin (x, y), scale, physicalWidth, physicalHeight and hz. Set an optional `name` in plugin.json for the editor. Set `resizeMode` in `plugin.json` to control how the widget fits its frame.
 
@@ -449,7 +449,7 @@ Only load **trusted local files**. Each directory under `--plugins PATH` contain
 
 Each plugin has a separate Lua state with limited base, math and string functions. A 100,000-instruction hook interrupts runaway Lua loops. Native library calls, memory use and stylesheets are not isolated. Plugins run on the UI thread. Do not install unreviewed plugins. Widgets support proportional and responsive resizing and label fades. Use `plugin.reload <id>` after editing a plugin, or `plugin.reload` to reload the whole directory.
 
-#### Artwork, meters and impact animation
+#### Artwork, meters and animation presets
 
 For a repeating list in an absolute layout, define `rows` with a `count` from 1 to 32, a vertical step in pixels called `height`, and a `labels` array for the first row. Set `rows.y` to the top of the first row to keep related icons and text together around each row’s center during resizing. At load time, the host adds a one-based suffix to each label ID and offsets its y position for each row. For automatic layouts, use `repeat` instead.
 
@@ -457,14 +457,41 @@ Add `"background": "panel.svg"` to the manifest for static SVG artwork behind th
 
 Set `"elide": true` on a text label for a single line that ends in an ellipsis when needed. The renderer measures the current font and available width after resizing. Set `"visible": false` to start any text or artwork label hidden. For example, give an artwork label `"id": "bolts", "svg": "bolts.svg", "visible": false` and return `{bolts={visible=true}}` to show it. SVGs are rasterized at load and resize.
 
-A label update can be a string, a number or a table. Omitted fields retain their previous values. Set `state` to select a QSS rule such as `#combo[state="fire"] { color: #ff8852; }`. Use `fill` from 0 to 1 on a label with a background color to make a horizontal meter, or set `"vertical": true` in the label manifest for bottom-up fill. Set `"vertical":"auto"` to fill along the longer side of the track, as in Demolition Derby. Optional `drainMs` specifies the time for a full meter to drain. Refresh it with each clock tick. The renderer interpolates for up to one second per update and stops if updates stop. Send `{drainMs=0}` without a fill value to freeze the current level. Impact levels 1–3 briefly scale and shake changing text. Level 4 adds a 540 ms shockwave. Competitive mode and `--no-motion` disable these effects.
+A label update can be a string, a number or a table. Omitted fields retain their previous values. Set `state` to select a QSS rule such as `#combo[state="fire"] { color: #ff8852; }`. Use `fill` from 0 to 1 on a label with a background color to make a horizontal meter, or set `"vertical": true` in the label manifest for bottom-up fill. Set `"vertical":"auto"` to fill along the longer side of the track, as in Demolition Derby. Optional `drainMs` specifies the time for a full meter to drain. Refresh it with each clock tick. The renderer interpolates for up to one second per update and stops if updates stop. Send `{drainMs=0}` without a fill value to freeze the current level. For a meter that follows changing data, use `smoothMs` with `fill` to ease from its current position to the new value over up to 1000 ms. A positive `drainMs` takes precedence.
+
+Use `animation` on a text or SVG label. The renderer handles each frame. A label with updated text, state, fill or visibility plays only when a value changes. To trigger an effect every time an event occurs, send just the animation and its timing, as on the skull below.
 
 ```lua
 return {
-    combo = {text = "×4", state = "fire", impact = 2},
-    meter = {fill = 0.65, state = "fire", drainMs = 20000}
+    skull = {animation = "shake"},
+    combo = {text = "×8", state = "crimson", animation = "slam"},
+    rank = {text = "MASSACRE", animation = "slideIn", delayMs = 90, durationMs = 200},
+    meter = {fill = 0.65, smoothMs = 180}
 }
 ```
+
+| Presets | Default duration | Effect |
+|---|---:|---|
+| `fade`, `slideIn` | 240 ms | Fade or slide into place |
+| `pop`, `pulse`, `slam` | 240 ms | Overshoot, gentle expansion or a hard landing |
+| `shake`, `flash` | 240 ms | Tilt and shake or a red highlight |
+| `bounce`, `glow` | 400 ms | Vertical bounce or a golden highlight |
+| `burst` | 460 ms | Radial sparks |
+| `shockwave` | 540 ms | Expanding ring, sparks and scale |
+
+Use `delayMs` (up to 1000) to stagger different labels and `durationMs` (up to 2000) to adjust the length. A new effect on the same label replaces the previous one. Competitive and `--no-motion` skip delays and effects. Balanced draws eight sparks and Quality draws eighteen. These names replace numeric `impact` levels. When migrating a plugin, try `pop`, `bounce`, `slam` and `shockwave` for levels 1 through 4.
+
+Try the [motion gallery](examples/motion) with `./build/rloverlay --mode dev --plugins examples --profile quality`. Run each console command separately.
+
+```text
+plugin.preview motion
+plugin.motion.play
+plugin.motion.play shake
+plugin.motion.play shockwave
+plugin.motion.play meter
+```
+
+Press Tab after `plugin.motion.play ` to choose an effect. Run `profile balanced` or `profile competitive` and play again to compare.
 
 #### Settings, storage and console commands
 

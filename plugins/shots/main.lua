@@ -13,5 +13,10 @@ rl.on("TeamShotsChanged", function(shots)
     if sum == 0 then
         return reset()
     end
-    return { share = { fill = shots.blue / sum }, track = { fill = 1 }, left = shots.blue, right = shots.orange }
+    return {
+        share = { fill = shots.blue / sum, smoothMs = 220 },
+        track = { fill = 1 },
+        left = shots.blue,
+        right = shots.orange,
+    }
 end)

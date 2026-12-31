@@ -391,7 +391,11 @@ int main(int argc, char **argv) {
                       true);
         auto *effect =
             dynamic_cast<LabelEffect *>(label("combo")->graphicsEffect());
-        CHECK(effect && effect->impact == 4 && effect->isEnabled());
+        CHECK(effect && effect->preset == Preset::Shockwave &&
+              effect->isEnabled());
+        auto *skull =
+            dynamic_cast<LabelEffect *>(label("skull")->graphicsEffect());
+        CHECK(skull && skull->preset == Preset::Shake && skull->isEnabled());
         CHECK(!demos.grab().isNull());
       } else
         hit(true);
@@ -637,7 +641,7 @@ int main(int argc, char **argv) {
     write(id + "/main.lua", R"(
       rl.registerCommand("reset","Clear records",function() end)
       rl.registerCommand("impact","Animate label",function()
-        return {title={text="Impact",visible=true,impact=99}}
+        return {title={text="Impact",visible=true,animation="shockwave"}}
       end)
       rl.registerCommand("write","Record text",function(args)
         rl.store.set("value",args)
@@ -671,7 +675,7 @@ int main(int argc, char **argv) {
     auto *title = widget.findChild<QLabel *>("title");
     CHECK(title->isVisible());
     auto *effect = dynamic_cast<LabelEffect *>(title->graphicsEffect());
-    CHECK(effect && effect->impact == 4);
+    CHECK(effect && effect->preset == Preset::Shockwave);
   }
   CHECK(m.execute("plugin.disable ..") == "Unknown plugin: ..");
   CHECK(m.execute("plugin.set alpha count nan") == "Expected a number");

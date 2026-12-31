@@ -220,15 +220,41 @@ int main(int argc, char **argv) {
   CHECK(tab->findChild<QPushButton *>("resetSize")->isVisible());
   Motion m;
   QLabel label;
+  label.show();
   m.setProfile("competitive");
-  m.play(&label, 50, 0);
+  m.play(&label, Preset::Fade, 50);
   CHECK(!label.graphicsEffect());
   m.setProfile("balanced");
-  m.play(&label, 50, 0);
+  m.play(&label, Preset::Fade, 50);
   auto *effect = dynamic_cast<LabelEffect *>(label.graphicsEffect());
   CHECK(effect && effect->remaining > 0);
-  m.play(&label, 60, 0);
+  m.play(&label, Preset::Pop, 60);
   CHECK(label.graphicsEffect() == effect);
   QTest::qWait(115);
   CHECK(effect->remaining == 0);
+
+  // A new hit replaces a delayed effect. Hiding cancels it before the next
+  // frame.
+  m.play(&label, Preset::Burst, 400, 200);
+  CHECK(!effect->isEnabled());
+  m.play(&label, Preset::Shake, 400);
+  CHECK(effect->preset == Preset::Shake && effect->isEnabled());
+  label.hide();
+  CHECK(QTest::qWaitFor([&] { return !effect->isEnabled(); }, 500));
+  label.show();
+  m.play(&label, Preset::SlideIn, 200, 100);
+  CHECK(effect->remaining == 1.);
+  CHECK(QTest::qWaitFor([&] { return effect->remaining < 1.; }, 500));
+  m.setProfile("competitive");
+  CHECK(!effect->isEnabled());
+  m.setProfile("quality");
+  label.setProperty("fill", 0.);
+  auto paint = [&](double fill) { label.setProperty("fill", fill); };
+  auto fill = [&] { return label.property("fill").toDouble(); };
+  m.meter(&label, 1, 0, 500, paint);
+  CHECK(QTest::qWaitFor([&] { return fill() > 0 && fill() < 1; }, 400));
+  const double current = fill();
+  m.meter(&label, 0, 0, 60, paint);
+  CHECK(fill() == current);
+  CHECK(QTest::qWaitFor([&] { return fill() == 0; }, 500));
 }

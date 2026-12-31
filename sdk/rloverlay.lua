@@ -7,13 +7,18 @@
 ---@alias RL.Phase "none"|"unknown"|"lobby"|"countdown"|"live"|"paused"|"replay"|"ended"|"podium"
 ---@alias RL.Totals {blue: number, orange: number}
 
+---@alias RL.Animation "fade"|"pop"|"slam"|"shake"|"pulse"|"flash"|"slideIn"|"bounce"|"shockwave"|"glow"|"burst"
+
 ---@class RL.Label
 ---@field text? string|number
 ---@field visible? boolean
 ---@field state? string QSS selector value.
 ---@field fill? number Fraction from zero to one.
 ---@field drainMs? number Full meter duration in milliseconds. Zero freezes the meter.
----@field impact? 0|1|2|3|4 Animate a text change. Level 4 adds a shockwave.
+---@field smoothMs? number Interpolate fill changes over up to 1000 ms. A drain takes precedence.
+---@field animation? RL.Animation Animate changed values, or trigger directly when sent alone.
+---@field durationMs? number Override the preset duration, up to 2000 ms.
+---@field delayMs? number Delay the start by up to 1000 ms.
 
 ---@alias RL.View table<string, string|number|RL.Label>
 

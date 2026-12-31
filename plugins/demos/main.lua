@@ -7,27 +7,27 @@ end)
 
 -- Each position is a streak count. Keep the final treatment above ×20.
 local tiers = {
-    [0] = { "READY", "idle", 0 },
-    { "IGNITION", "base", 0 },
-    { "DOUBLE TAP", "base", 0 },
-    { "TRIFECTA", "glow", 0 },
-    { "RAMPAGE", "fire", 1 },
-    { "UNREAL", "flare", 1 },
-    { "NO MERCY", "blaze", 2 },
-    { "FORFEIT INCOMING", "blaze", 2 },
-    { "MASSACRE", "crimson", 3 },
-    { "ROAD RAGE", "crimson", 3 },
-    { "BLACKLISTED", "nova", 3 },
-    { "MENACE", "whitehot", 3 },
-    { "TOXIC", "acid", 3 },
-    { "BAD OMEN", "venom", 3 },
-    { "NEMESIS", "storm", 3 },
-    { "VENDETTA", "arc", 3 },
-    { "UNHINGED", "warning", 3 },
-    { "CALAMITY", "danger", 3 },
-    { "ANNIHILATION", "meltdown", 3 },
-    { "EXTINCTION", "critical", 3 },
-    { "WAR CRIME", "finale", 4 },
+    [0] = { "READY", "idle" },
+    { "IGNITION", "base" },
+    { "DOUBLE TAP", "base" },
+    { "TRIFECTA", "glow" },
+    { "RAMPAGE", "fire", "pop" },
+    { "UNREAL", "flare", "pop" },
+    { "NO MERCY", "blaze", "bounce" },
+    { "FORFEIT INCOMING", "blaze", "bounce" },
+    { "MASSACRE", "crimson", "slam" },
+    { "ROAD RAGE", "crimson", "slam" },
+    { "BLACKLISTED", "nova", "slam" },
+    { "MENACE", "whitehot", "slam" },
+    { "TOXIC", "acid", "slam" },
+    { "BAD OMEN", "venom", "slam" },
+    { "NEMESIS", "storm", "slam" },
+    { "VENDETTA", "arc", "slam" },
+    { "UNHINGED", "warning", "slam" },
+    { "CALAMITY", "danger", "slam" },
+    { "ANNIHILATION", "meltdown", "slam" },
+    { "EXTINCTION", "critical", "slam" },
+    { "WAR CRIME", "finale", "shockwave" },
 }
 
 local function tierFor(count)
@@ -51,19 +51,27 @@ local function meter()
     }
 end
 
-local function render()
+local function render(celebrate)
     local tier, record = tierFor(combo), best()
-    local word, heat, impact = tier[1], tier[2], tier[3]
+    local word, heat = tier[1], tier[2]
     return {
         total = total,
         last = rl.player_id() and last or "Select your account",
         best = { text = string.format("BEST   ×%d", record), state = tierFor(record)[2] },
         bolts = { visible = combo == 14 or combo == 15 },
         hazard = { visible = combo >= 16 and combo < 20 },
-        finale = { visible = combo >= 20 },
+        finale = { visible = combo >= 20, animation = celebrate and "flash" },
         aura = { state = heat },
-        combo = { text = "×" .. combo, state = heat, impact = impact },
-        rank = { text = word, state = combo == 7 and "long" or heat },
+        skull = celebrate and { animation = combo >= 8 and "shake" or "pop" } or {},
+        sparks = celebrate and combo >= 8 and { animation = "burst", delayMs = 60 } or {},
+        combo = { text = "×" .. combo, state = heat, animation = celebrate and tier[3] },
+        rank = {
+            text = word,
+            state = combo == 7 and "long" or heat,
+            animation = celebrate and "slideIn",
+            delayMs = 90,
+            durationMs = 200,
+        },
         meter = meter(),
     }
 end
@@ -123,7 +131,7 @@ rl.on("Preview", function()
     if id then
         rl.store.set(id .. "/best", 10)
     end
-    return render()
+    return render(true)
 end)
 
 rl.on("IdentityChanged", reset)
@@ -209,7 +217,7 @@ rl.on("PlayerDemolished", function(e)
     if victim.id then
         increment(id .. "/rival/" .. victim.id)
     end
-    return render()
+    return render(true)
 end)
 
 rl.registerCommand("stats", "Show lifetime demolitions and current rivals", function()

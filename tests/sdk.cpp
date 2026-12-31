@@ -119,4 +119,30 @@ int main(int argc, char **argv) {
   CHECK(lead->text() == "ORANGE +1" && lead->property("state") == "ORANGE");
   CHECK(gap.deliver("MatchChanged", {}, false));
   CHECK(lead->text() == "—" && lead->property("state") == "waiting");
+
+  CHECK(examples.preview("motion").isEmpty());
+  auto &gallery = *examples.active.front();
+  gallery.show();
+  const auto presets = gallery.complete("play", "");
+  CHECK(presets.size() == 12);
+  CHECK(gallery.runCommand("play", "").isEmpty());
+  for (const auto &name : presets.keys()) {
+    if (name == "meter")
+      continue;
+    auto *label = gallery.findChild<QLabel *>(name);
+    CHECK(label);
+    auto *effect = dynamic_cast<LabelEffect *>(label->graphicsEffect());
+    CHECK(effect && effect->preset == animationPreset(name));
+    CHECK(gallery.runCommand("play", name).isEmpty());
+    CHECK(effect->isEnabled());
+    effect->step(.65);
+    CHECK(!label->grab().isNull());
+  }
+  auto *meter = gallery.findChild<QLabel *>("meter");
+  CHECK(meter && meter->property("fill").toDouble() == .2);
+  motion.setProfile("competitive");
+  CHECK(meter->property("fill").toDouble() == .8);
+  CHECK(gallery.runCommand("play", "").isEmpty());
+  CHECK(meter->property("fill").toDouble() == .2);
+  CHECK(!gallery.findChild<QLabel *>("burst")->graphicsEffect()->isEnabled());
 }

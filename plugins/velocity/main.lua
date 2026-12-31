@@ -26,8 +26,8 @@ local function render()
         speed = { text = shown, state = current and current >= 144 and "fast" or "" },
         unit = mph and "MPH" or "KM/H",
         meter = { fill = (current or 0) / 216 },
-        peak = { text = rounded(peak), impact = peak and 1 or 0 },
-        goal = { text = rounded(goal), impact = goal and 2 or 0 },
+        peak = { text = rounded(peak), animation = peak and "pulse" or nil },
+        goal = { text = rounded(goal), animation = goal and "pop" or nil },
     }
 end
 

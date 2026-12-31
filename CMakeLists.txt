@@ -12,7 +12,7 @@ add_library(keybindings STATIC src/bindings.cpp)
 target_link_libraries(keybindings PUBLIC Qt6::Core)
 add_library(overlay_widgets STATIC
   src/gamesetup.cpp src/setupview.cpp src/api.cpp src/events.cpp src/console.cpp src/layout.cpp src/platform.cpp
-  src/chat.cpp src/plugins.cpp src/plugin.cpp src/widgetlayout.cpp src/option.cpp src/metrics.cpp)
+  src/motion.cpp src/chat.cpp src/plugins.cpp src/plugin.cpp src/widgetlayout.cpp src/option.cpp src/metrics.cpp)
 target_include_directories(overlay_widgets PUBLIC src PRIVATE ${LUA_INCLUDE_DIR})
 target_link_libraries(overlay_widgets PUBLIC keybindings Qt6::Sql Qt6::Widgets PRIVATE Qt6::Svg ${LUA_LIBRARIES})
 

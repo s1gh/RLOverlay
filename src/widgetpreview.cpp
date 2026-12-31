@@ -20,7 +20,7 @@ WidgetPreview::WidgetPreview(Plugins &plugins, QString id,
 }
 
 void WidgetPreview::replay() {
-  // Start fresh so even a repeated value can trigger a real label impact.
+  // Start fresh so even a repeated value can trigger a fresh animation.
   motion.setProfile(rendering);
   widget = manager.makePreview(pluginId, game, motion, this);
   widget->setHudOpacity(look.widgetOpacity);
