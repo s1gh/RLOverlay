@@ -24,6 +24,10 @@ Each plugin has a separate Lua state with limited base, math and string function
 
 ## Resizing a widget
 
+Set `"centerX": true` at the top level to center a widget horizontally in the game area by default. It overrides the initial x offset and respects saved positions. A label with `"baseOnly": true` can be omitted from alternate layouts. Its geometry is empty while a variant is active.
+
+Set `"markerWidth": 16` on a label to move a 16-pixel marker horizontally with `fill`. Zero places its left edge at the start of the label box and one places its right edge at the end. The width scales with the widget. For example, the [scoreboard](../../plugins/scoreboard/plugin.json) stacks its goal markers above a progress bar.
+
 Plugin authors can call `rl.display()` to get a fresh table containing name, logical width and height, desktop origin (x, y), scale, physicalWidth, physicalHeight and hz. Set an optional `name` in plugin.json for the editor. Set `resizeMode` in `plugin.json` to control how the widget fits its frame.
 
 | Mode | Behavior |

@@ -35,7 +35,7 @@ static QLabel *presetMap(const LayoutStore &preset, const Plugins &plugins,
   painter.setPen(Qt::NoPen);
   painter.setBrush(accent);
   for (const auto &widget : plugins.active) {
-    const auto base = Placement::fitBase(widget->original, monitor, screen);
+    const auto base = widget->defaultBounds(monitor, screen);
     auto placement = preset.get(widget->id, base, screen, widget->resizeMode);
     if (placement.hidden || !widget->error.isEmpty())
       continue;

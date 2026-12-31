@@ -121,6 +121,7 @@ Plugin::Plugin(const QString &path, Api &game, bool allowCommands,
     return;
   }
   original = QRect(spec["x"].toInt(), spec["y"].toInt(), width, height);
+  centerX = spec["centerX"].toBool();
   setFixedSize(width, height);
   QJsonArray fields;
   const auto problem = readLayouts(spec, fields);
@@ -189,6 +190,8 @@ Plugin::Plugin(const QString &path, Api &game, bool allowCommands,
     label->setProperty("fadeMs",
                        qBound(0, obj["fadeMs"].toInt(duration), 1000));
     label->setProperty("fill", 1.);
+    label->markerWidth = obj["markerWidth"].toInt();
+    label->baseOnly = obj["baseOnly"].toBool();
     label->setProperty("stretch", obj["stretch"].toBool());
     for (auto key : {"anchorX", "anchorY"})
       if (obj.contains(key))

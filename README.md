@@ -10,7 +10,7 @@ A customizable Rocket League overlay for **Windows and Linux**. Track live match
 
 ## What's on the HUD
 
-**Scoreboard** and **Shot Tracker** show the score, match clock, and team shots by default. Shot totals stay visible during goal replays.
+**Scoreboard** puts the clock, score, team shots and saves at the top center. Its goal timeline highlights the latest scorer, time and speed. **Shot Tracker** also shows each team's share of shots. Both widgets start enabled.
 
 In **Settings → Plugins**, choose when each [widget](docs/widgets.md) appears and enable any of the four optional widgets.
 

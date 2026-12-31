@@ -2,6 +2,7 @@
 #include "platform.h"
 #include <QApplication>
 #include <QFile>
+#include <QJsonArray>
 #include <QTemporaryDir>
 #include <QtTest/QTest>
 
@@ -153,7 +154,50 @@ int main(int argc, char **argv) {
   auto *phase = scoreboard.findChild<QLabel *>("phase");
   auto *blue = scoreboard.findChild<QLabel *>("blue");
   auto *orange = scoreboard.findChild<QLabel *>("orange");
+  const auto field = [&](const char *name) {
+    return scoreboard.findChild<QLabel *>(name);
+  };
+  if (scoreboard.defaultBounds({1920, 1080}, {1920, 1080}) !=
+          QRect(622, 0, 676, 131) ||
+      scoreboard.defaultBounds({1920, 1080}, {960, 540}) !=
+          QRect(311, 0, 338, 66))
+    qFatal("Scoreboard should follow the top center of the game area");
+  const QJsonObject scorer{{"team", 0}, {"name", "Alex"}};
+  api.state = {{"Game", QJsonObject{{"TimeSeconds", 156.7}}},
+               {"Players", QJsonArray{QJsonObject{{"TeamNum", 0}, {"Shots", 5}},
+                                      QJsonObject{{"TeamNum", 0}, {"Shots", 4}},
+                                      QJsonObject{{"TeamNum", 1}, {"Saves", 5}}}}};
+  scoreboard.deliver("MatchChanged", {{"seconds", 156}}, false);
+  scoreboard.deliver("GoalScored", {{"speed", 113.7}, {"scorer", scorer}}, false);
+  if (!scoreboard.error.isEmpty() || field("stamp")->text() != "2:36" ||
+      field("speed")->text() != "114" || field("scorer")->text() != "Alex" ||
+      field("blueShots")->text() != "9" || field("orangeSaves")->text() != "5" ||
+      field("goal1")->isHidden() || field("latest")->geometry().center().x() !=
+                                       field("goal1")->geometry().center().x())
+    qFatal("Goal detail incorrect: %s", qPrintable(scoreboard.error));
+  const auto marker = field("goal1")->geometry();
+  api.state["Game"] = QJsonObject{{"TimeSeconds", 140}};
+  scoreboard.deliver("GoalScored",
+                     {{"scorer", QJsonObject{{"team", 1}, {"name", "River"}}}},
+                     false);
+  if (field("goal2")->isHidden() || field("goal2")->x() <= marker.x() ||
+      field("stamp")->text() != "2:20" || field("scorer")->text() != "River" ||
+      !scoreboard.error.isEmpty())
+    qFatal("Second goal did not advance the timeline");
+  Plugin restored("plugins/scoreboard", api, false, motion, {}, scoreboard.memory);
+  restored.deliver("Loaded", {}, false);
+  if (!restored.error.isEmpty() ||
+      restored.findChild<QLabel *>("goal1")->isHidden() ||
+      restored.findChild<QLabel *>("scorer")->text() != "River")
+    qFatal("Reload lost goal history");
+  api.state = {};
+  scoreboard.deliver("MatchChanged", {{"seconds", 134}, {"isReplay", true}}, false);
+  if (field("blueShots")->text() != "9" || marker != field("goal1")->geometry() ||
+      field("cursor")->x() <= marker.right())
+    qFatal("Goal replay changed totals or moved an existing goal");
   scoreboard.place({0, 0, 792, 41});
+  if (!field("goal1")->geometry().isEmpty())
+    qFatal("Timeline leaked into score-only view");
   scoreboard.deliver("MatchChanged", {{"seconds", 705}, {"isOvertime", true}},
                      false);
   if (clock->text() != "11:45" || clock->font().pixelSize() < 30 ||
@@ -169,6 +213,36 @@ int main(int argc, char **argv) {
     qFatal("Switching to portrait should restore the regular clock and phase");
   if (orange->y() <= clock->y())
     qFatal("Portrait scoreboard did not stack scores");
+  scoreboard.place(scoreboard.original);
+  if (field("goal1")->geometry() != marker)
+    qFatal("Goal marker did not survive a resize");
+  scoreboard.deliver("MatchReset", {}, false);
+  if (!field("goal1")->isHidden() || !field("stamp")->text().isEmpty() ||
+      !field("latest")->isHidden() || !scoreboard.error.isEmpty())
+    qFatal("Scoreboard history survived a reset");
+
+  // A goal at 4:32 used to land six pixels ahead of the clock cursor.
+  scoreboard.memory.match = {};
+  int slot = 0;
+  for (int seconds : {300, 272, 150, 28, 0}) {
+    api.state = {{"Game", QJsonObject{{"TimeSeconds", seconds + 0.3}}}};
+    scoreboard.deliver("MatchChanged", {{"seconds", seconds}}, false);
+    scoreboard.deliver("GoalScored", {{"scorer", scorer}}, false);
+    auto *goal = scoreboard.findChild<QLabel *>(QString("goal%1").arg(++slot));
+    for (QSize size : {QSize(676, 131), QSize(845, 164), QSize(760, 131)}) {
+      scoreboard.place({QPoint(), size});
+      const int center = field("cursor")->geometry().center().x();
+      if (!goal || goal->isHidden() || goal->geometry().center().x() != center ||
+          field("latest")->geometry().center().x() != center ||
+          qAbs(field("elapsed")->geometry().right() - center) > 1 ||
+          (seconds == 272 && (field("stamp")->text() != "4:32" ||
+                              qAbs(field("stamp")->geometry().center().x() -
+                                   center) > 1)))
+        qFatal("Goal cursor mismatch at %d seconds, width %d", seconds,
+               size.width());
+    }
+  }
+  api.state = {};
   scoreboard.place(scoreboard.original);
 
   QTemporaryDir dir;

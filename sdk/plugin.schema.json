@@ -24,6 +24,10 @@
     "requiresPlayer": {
       "type": "boolean"
     },
+    "centerX": {
+      "type": "boolean",
+      "description": "Center the default widget horizontally in the HUD."
+    },
     "x": {
       "type": "integer"
     },
@@ -348,6 +352,16 @@
         },
         "spacer": {
           "type": "boolean"
+        },
+        "markerWidth": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2048,
+          "description": "Move a fixed-width marker along the label bounds using fill."
+        },
+        "baseOnly": {
+          "type": "boolean",
+          "description": "Hide this label in responsive variants."
         },
         "center": {
           "type": "boolean"

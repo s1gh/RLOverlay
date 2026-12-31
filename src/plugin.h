@@ -51,6 +51,12 @@ public:
   QMap<QString, QString> complete(const QString &name, const QString &args);
   QString runCommand(const QString &name, const QString &args);
   QRect original, placed;
+  QRect defaultBounds(QSize monitor, QSize area) const {
+    auto bounds = Placement::fitBase(original, monitor, area);
+    if (centerX)
+      bounds.moveLeft(qMax(0, (area.width() - bounds.width()) / 2));
+    return bounds;
+  }
   ResizeMode resizeMode = ResizeMode::Proportional;
   bool updateVisibility(const QJsonObject &match);
   const WidgetVisibility &visibilityOptions() const { return visibility; }
@@ -69,6 +75,7 @@ protected:
   void paintEvent(QPaintEvent *) override;
 
 private:
+  bool centerX = false;
   QMap<QString, QString> resetButtons;
   lua_State *vm = nullptr;
   QHash<QString, HudLabel *> labels;
@@ -85,7 +92,7 @@ private:
   void renderArt();
   void applyStyle();
   QRect labelBounds(QLabel *label) const;
-  void placeLabel(QLabel *label);
+  void placeLabel(HudLabel *label);
   QHash<QLabel *, QRect> bounds;
   struct Variant {
     QJsonObject layout;

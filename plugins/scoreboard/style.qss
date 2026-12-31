@@ -1,9 +1,29 @@
-QLabel { color: #f9fbff; font: italic 900 36px "Fira Sans Condensed"; }
-#blue, #orange { font-size: 47px; }
-#phase { color: #bdd1ef; font: 600 11px "Fira Sans"; letter-spacing: 1px; }
-#phase[state="overtime"] { color: #ffdc76; }
-/* In a short strip the phase becomes an underline beneath the clock. */
+QLabel { color: #c1cfe4; font: 600 13px "Fira Sans"; }
+#blue, #orange { color: #fff; font: italic 900 60px "Fira Sans Condensed"; }
+#clock { color: #fff; font: italic 900 52px "Fira Sans Condensed"; }
+#phase { font-size: 11px; letter-spacing: 1px; }
+#phase[state="overtime"], #clock[state="overtime"] { color: #ffdc76; }
+#blueShots, #blueSaves, #orangeShots, #orangeSaves { font: italic 900 32px "Fira Sans Condensed"; }
+#blueShots, #blueSaves, QLabel[state="blue"] { color: #63d1ff; }
+#orangeShots, #orangeSaves, QLabel[state="orange"] { color: #ffa55d; }
+#scorer, #speed { font-size: 21px; }
+#speed { color: white; }
+#rail { background: #394962; }
+#elapsed { background: #dceaff; }
+/* Give the line the same travel as the 16px goal markers. */
+#cursor { background: white; margin: 0 6px; border-radius: 2px; }
+#latest { border: 2px solid white; border-radius: 8px; }
+QLabel[state="blueDot"], QLabel[state="orangeDot"] { font: 15px "Fira Sans"; }
+QLabel[state="blueDot"] { color: #63d1ff; }
+QLabel[state="orangeDot"] { color: #ffa55d; font-size: 19px; }
+#stamp { font-size: 14px; }
+#start, #end { color: #afbed4; font-size: 12px; }
+
+/* Retain the short and vertical score-only views in the layout editor. */
+#panel[compact="true"] #blue, #panel[compact="true"] #orange,
+#panel[portrait="true"] #blue, #panel[portrait="true"] #orange,
+#panel[wide="true"] #blue, #panel[wide="true"] #orange { font-size: 47px; }
+#panel[compact="true"] #clock, #panel[portrait="true"] #clock { font-size: 36px; color: white; }
 #panel[wide="true"] #phase { color: transparent; background: #90a4c5; }
 #panel[wide="true"] #phase[state="overtime"] { background: #ffdc76; }
 #panel[wide="true"] #clock { font-size: 39px; }
-#panel[wide="true"] #clock[state="overtime"] { color: #ffdc76; }

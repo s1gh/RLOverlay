@@ -57,6 +57,7 @@ QString Plugin::readLayouts(const QJsonObject &spec, QJsonArray &fields) {
     return "Expected an array of labels";
   fields = spec["labels"].toArray();
   LayoutGroups groups;
+  QSet<QString> baseOnly;
   if (spec.contains("layout")) {
     layout = groups.expand(spec["layout"].toObject());
     if (!groups.error.isEmpty())
@@ -64,8 +65,11 @@ QString Plugin::readLayouts(const QJsonObject &spec, QJsonArray &fields) {
     WidgetLayout base(layout, original.size());
     if (!base.error.isEmpty())
       return "layout: " + base.error;
-    for (const auto label : base.labels)
+    for (const auto label : base.labels) {
       fields.append(label);
+      if (label.toObject().value("baseOnly").toBool())
+        baseOnly.insert(label.toObject().value("id").toString());
+    }
     layoutBoxes = base.boxes;
   }
   if (resizeMode != ResizeMode::Responsive) {
@@ -116,7 +120,7 @@ QString Plugin::readLayouts(const QJsonObject &spec, QJsonArray &fields) {
       if (!layoutBoxes.contains(it.key()))
         return "Unknown label " + it.key();
     for (auto it = layoutBoxes.cbegin(); it != layoutBoxes.cend(); ++it)
-      if (!alternate.boxes.contains(it.key()))
+      if (!alternate.boxes.contains(it.key()) && !baseOnly.contains(it.key()))
         return "Missing label " + it.key();
     return {};
   };
@@ -201,9 +205,21 @@ QRect Plugin::labelBounds(QLabel *label) const {
   return r;
 }
 
-void Plugin::placeLabel(QLabel *label) {
+void Plugin::placeLabel(HudLabel *label) {
+  if (variant && label->baseOnly) {
+    label->setGeometry(QRect());
+    return;
+  }
   auto r = labelBounds(label);
   auto fill = label->property("fill").toDouble();
+  if (label->markerWidth) {
+    const int width =
+        qMin(r.width(), qMax(1, qRound(label->markerWidth * layoutScale())));
+    r.translate(qRound((r.width() - width) * fill), 0);
+    r.setWidth(width);
+    label->setGeometry(r);
+    return;
+  }
   const auto vertical = label->property("vertical");
   const bool automatic =
       vertical.typeId() == QMetaType::QString && vertical.toString() == "auto";

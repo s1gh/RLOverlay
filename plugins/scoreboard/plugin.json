@@ -1,19 +1,19 @@
 {
   "$schema": "../../sdk/plugin.schema.json",
   "id": "scoreboard",
-  "version": "1.0.0",
+  "version": "1.1.1",
   "api": 1,
   "visibility": {
     "match": true,
     "goalReplay": true
   },
   "name": "Scoreboard",
-  "x": 28,
-  "y": 140,
-  "width": 264,
-  "height": 82,
-  "fadeMs": 210,
-  "description": "Score, match clock and overtime",
+  "centerX": true,
+  "y": 0,
+  "width": 676,
+  "height": 131,
+  "fadeMs": 0,
+  "description": "Goal Detail • Score, clock, shots, saves, goal timeline and last scorer",
   "resizeMode": "responsive",
   "layout": {
     "direction": "stack",
@@ -26,19 +26,80 @@
         "wideSvg": "wide.svg"
       },
       {
-        "direction": "row",
+        "direction": "column",
         "children": [
-          { "id": "blue", "center": true, "text": "0", "grow": 29 },
           {
-            "direction": "column",
-            "group": "time",
-            "grow": 42,
+            "grow": 74,
             "children": [
-              { "id": "phase", "center": true, "text": "WAITING", "h": 17 },
-              { "id": "clock", "fadeMs": 0, "center": true, "text": "–:––", "h": 43 }
+              { "spacer": true, "grow": 16 },
+              { "direction": "column", "grow": 68, "children": [
+                { "id": "saveLeft", "text": "SAVES", "center": true, "h": 17, "baseOnly": true },
+                { "id": "blueSaves", "text": "0", "center": true, "h": 38, "baseOnly": true }
+              ] },
+              { "direction": "column", "grow": 68, "children": [
+                { "id": "shotLeft", "text": "SHOTS", "center": true, "h": 17, "baseOnly": true },
+                { "id": "blueShots", "text": "0", "center": true, "h": 38, "baseOnly": true }
+              ] },
+              { "spacer": true, "grow": 16 },
+              { "id": "blue", "center": true, "text": "0", "grow": 88 },
+              {
+                "direction": "column", "group": "time", "grow": 164,
+                "children": [
+                  { "id": "phase", "center": true, "text": "WAITING", "h": 15, "collapseWhenEmpty": true },
+                  { "id": "clock", "center": true, "text": "-:--", "grow": 1 }
+                ]
+              },
+              { "id": "orange", "center": true, "text": "0", "grow": 88 },
+              { "spacer": true, "grow": 16 },
+              { "direction": "column", "grow": 68, "children": [
+                { "id": "shotRight", "text": "SHOTS", "center": true, "h": 17, "baseOnly": true },
+                { "id": "orangeShots", "text": "0", "center": true, "h": 38, "baseOnly": true }
+              ] },
+              { "direction": "column", "grow": 68, "children": [
+                { "id": "saveRight", "text": "SAVES", "center": true, "h": 17, "baseOnly": true },
+                { "id": "orangeSaves", "text": "0", "center": true, "h": 38, "baseOnly": true }
+              ] },
+              { "spacer": true, "grow": 16 }
             ]
           },
-          { "id": "orange", "center": true, "text": "0", "grow": 29 }
+          {
+            "grow": 57,
+            "children": [
+              { "spacer": true, "grow": 59 },
+              { "direction": "column", "grow": 104, "children": [
+                { "id": "lastTitle", "text": "LAST GOAL", "center": true, "h": 17, "baseOnly": true },
+                { "id": "scorer", "text": "—", "elide": true, "center": true, "h": 27, "baseOnly": true }
+              ] },
+              { "direction": "column", "grow": 350, "children": [
+                { "direction": "stack", "w": 350, "h": 24, "children": [
+                  { "children": [
+                    { "spacer": true, "w": 8 },
+                    { "direction": "stack", "children": [
+                      { "id": "rail", "h": 2, "baseOnly": true },
+                      { "id": "elapsed", "h": 2, "baseOnly": true }
+                    ] },
+                    { "spacer": true, "w": 8 }
+                  ] },
+                  { "id": "cursor", "markerWidth": 16, "h": 22, "baseOnly": true },
+                  { "id": "goal", "repeat": 32, "markerWidth": 16, "center": true, "visible": false, "baseOnly": true },
+                  { "id": "latest", "markerWidth": 16, "h": 16, "visible": false, "baseOnly": true }
+                ] },
+                { "direction": "stack", "w": 350, "h": 19, "children": [
+                  { "children": [
+                    { "id": "start", "text": "5:00", "w": 35, "center": true, "baseOnly": true },
+                    { "spacer": true },
+                    { "id": "end", "text": "0:00", "w": 35, "center": true, "baseOnly": true }
+                  ] },
+                  { "id": "stamp", "markerWidth": 52, "center": true, "baseOnly": true }
+                ] }
+              ] },
+              { "direction": "column", "grow": 104, "children": [
+                { "id": "unit", "text": "KM/H", "center": true, "h": 17, "baseOnly": true },
+                { "id": "speed", "text": "—", "center": true, "h": 27, "baseOnly": true }
+              ] },
+              { "spacer": true, "grow": 59 }
+            ]
+          }
         ]
       }
     ]

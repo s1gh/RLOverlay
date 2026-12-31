@@ -178,7 +178,7 @@ void Overlay::showHud() {
 void Overlay::arrange(bool display) {
   const auto size = hudSize();
   for (auto &p : manager.active) {
-    const auto base = Placement::fitBase(p->original, target->size(), size);
+    const auto base = p->defaultBounds(target->size(), size);
     auto place = store.get(p->id, base, size, p->resizeMode);
     p->hiddenByUser = place.hidden;
     p->place(place.rect(size, base.size()));
@@ -200,7 +200,7 @@ void Overlay::refitEditor() {
   for (auto &p : manager.active) {
     if (!p->error.isEmpty())
       continue;
-    const auto base = Placement::fitBase(p->original, target->size(), size);
+    const auto base = p->defaultBounds(target->size(), size);
     editor->refreshWidget(p->id, p->editorImage(), base);
   }
   editor->refit(size);
@@ -234,7 +234,7 @@ void Overlay::edit() {
     for (auto &p : manager.active) {
       if (!p->error.isEmpty())
         continue;
-      const auto base = Placement::fitBase(p->original, target->size(), size);
+      const auto base = p->defaultBounds(target->size(), size);
       auto place = store.get(p->id, base, size, p->resizeMode);
       items.append({p->id, base, place, p->editorImage(), p->title,
                     [widget = p.get()](QRect bounds) {

@@ -15,6 +15,8 @@ class HudLabel final : public QLabel {
   }
 
 public:
+  int markerWidth = 0;
+  bool baseOnly = false;
   bool collapseWhenEmpty = false;
   bool collapsed() const { return collapseWhenEmpty && fullText.isEmpty(); }
 

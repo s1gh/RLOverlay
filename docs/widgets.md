@@ -4,6 +4,14 @@
 
 Run commands from the repository root. In Windows PowerShell with the Visual Studio build, use `.\build-msvc\Release\rloverlay.exe` wherever you see `./build/rloverlay`.
 
+## Goal Detail scoreboard
+
+The Scoreboard starts at the top center of the game area. Saved layouts take priority. To restore the new position and size, press **F4**, select Scoreboard, press **Shift+R**, then press **F4** to save. The widget covers the game HUD visually. Adjust its size in the editor if your game uses a different HUD scale.
+
+The wings show team shots and saves. The white line marks the current time on a five-minute countdown. Blue circles and orange diamonds mark the last 32 goals observed by the overlay. A ring and timestamp identify the latest goal, with the scorer on the left and speed in km/h on the right. Overtime counts up in gold with the cursor at the end of regulation.
+
+The overlay uses the most recent match clock when a goal arrives. Joining mid-match gives you the current score but no earlier goal events. Reloading the plugin preserves observed goals until the match resets. Very narrow, tall or wide layouts show just the score and clock.
+
 ## Try all six widgets
 
 Scoreboard (`scoreboard`) and Shot Tracker (`shots`) start enabled. Scoreboard appears when the match clock and both scores arrive. During goal replays, Shot Tracker keeps the last live shot totals for blue and orange, and Déjà Vu keeps the last live roster until play resumes.

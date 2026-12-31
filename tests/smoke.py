@@ -63,7 +63,8 @@ with tempfile.TemporaryDirectory() as folder:
     feed.write_text((first + "\n") * 30 + "bad\n" + json.dumps(state) + "\n")
     report = run("--replay", feed, "--no-motion", "--diagnostics", metrics)
     widgets = json.loads(metrics.read_text())["plugins"]
-    assert widgets["scoreboard"]["callbacks"] == 2 and widgets["shots"]["callbacks"] == 1, widgets
+    # One Loaded, two MatchChanged and one TeamShotsChanged despite 30 identical frames.
+    assert widgets["scoreboard"]["callbacks"] == 4 and widgets["shots"]["callbacks"] == 1, widgets
     assert "packets=31 invalid=1" in report, report
     assert "scoreboard updates=2" in report and "shots updates=1" in report, report
     feed.write_text(first + '\n{"Event":"MatchDestroyed","Data":{}}\n')
@@ -323,9 +324,12 @@ end)
     m = json.loads(metrics.read_text())
     score = m["plugins"]["scoreboard"]
     assert m["profile"] == "quality" and m["plugins"]["shots"]["hidden"], m
-    assert score["width"] == 396 and score["height"] == 123, score
-    assert score["x"] + 396 == m["screens"][0]["width"]
-    assert score["y"] + 123 == m["screens"][0]["height"]
+    screen = m["screens"][0]
+    # Offscreen Qt can expose an 800px display, narrower than the 1.5x HUD.
+    width = min(1014, screen["width"])
+    assert score["width"] == width and abs(score["height"] - width * 131 / 676) <= 1, score
+    assert score["x"] + width == screen["width"]
+    assert score["y"] + score["height"] == screen["height"]
     assert png.stat().st_size > 1000
 
     if sys.platform.startswith("linux"):

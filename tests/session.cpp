@@ -63,9 +63,12 @@ static void testDisplays(Focus::Gate &gate, Plugin *hud, Console *console) {
     CHECK(hud->screen() == screen && console->screen() == screen);
     CHECK(console->width() == qRound(screen->size().width() * .65));
     CHECK(hud->pos() == screen->geometry().topLeft() + hud->placed.topLeft());
-    if (screen == main)
-      CHECK(hud->placed == hud->original);
-    else {
+    if (screen == main) {
+      auto expectedBounds = hud->original;
+      if (hud->id == "scoreboard")
+        expectedBounds.moveTopLeft({(screen->size().width() - 676) / 2, 0});
+      CHECK(hud->placed == expectedBounds);
+    } else {
       CHECK(hud->placed.size() == hud->original.size() * 1.5);
       CHECK(hud->placed.bottomRight() ==
             QRect(QPoint(), screen->size()).bottomRight());
