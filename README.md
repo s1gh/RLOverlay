@@ -1,54 +1,79 @@
-# RLOverlay feasibility prototype
+# RLOverlay
 
-A standalone C++23 HUD for Rocket League's [Stats API](https://www.rocketleague.com/developer/stats-api). The process reads local WebSocket messages and creates small transparent Qt 6 windows. It does not inject code or inspect game memory. Outbound commands require explicit per-plugin opt-in.
+A customizable Rocket League overlay for **Windows and Linux**. Track live match stats, arrange widgets around the field, and build your own with Lua.
 
-![Offscreen rendering of all six widgets with sample data](preview.png)
+[Build guide](docs/build.md) · [Game setup](docs/setup.md) · [Controls](docs/overlay.md) · [Plugin tutorial](docs/plugins/getting-started.md)
 
-This build uses Qt Widgets, Qt stylesheets and Lua 5.4. It measures the feasibility of separate native windows. It does not implement RmlUi, browser CSS, custom keyframes, DirectComposition or a production sandbox.
+<img align="right" width="200" src="preview.png" alt="All six RLOverlay widgets showing a simulated match">
 
-## Try it locally
+## What's on the HUD
 
-Run commands from the repository root. Use only trusted local plugins.
+**Scoreboard** and **Shot Tracker** show the score, match clock, and team shots by default. Shot totals stay visible during goal replays.
 
-### Windows with Visual Studio 2022
+Enable four more [widgets](docs/widgets.md) in **Settings → Plugins**.
 
-Install Desktop development with C++, C++ CMake tools for Windows, vcpkg, Git and Python 3. In PowerShell, run
+- **Velocity** shows live and peak ball speed and the fastest goal.
+- **Demolition Derby** tracks demolitions, combos, and personal bests.
+- **Session Tracker** shows wins, losses, win rate, and streaks.
+- **Déjà Vu** shows who you've played before and your notes about them.
+
+Set visibility per widget. Show Velocity in Free Play or keep just Session Tracker on the final scoreboard.
+
+## Default controls
+
+| Key | Action |
+| --- | --- |
+| <kbd>F2</kbd> | Open or close the console |
+| <kbd>F3</kbd> | Show or hide the HUD |
+| <kbd>F4</kbd> | Edit the layout or save your changes |
+
+Open **Settings** from the console to change shortcuts, adjust visibility, or configure [text chat](docs/chat.md).
+
+<br clear="right">
+
+## Try it without Rocket League
+
+Run commands from the repository root so RLOverlay can find its plugins. Type `quit` in the console to exit the demo.
+
+### Windows
+
+[Set up Visual Studio 2022](docs/build.md#windows-with-visual-studio-2022), then run the build script in PowerShell.
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\build.ps1
 ```
 
-The script builds the overlay, runs tests and opens a standalone preview. Type `quit` in the console to close it. See the [build guide](docs/build.md) for prerequisites and other build options.
+The script builds and tests RLOverlay, then starts the demo. The first run also installs dependencies and compiles Qt.
 
 ### Linux
 
-Follow the [Linux build instructions](docs/build.md#linux), then try the overlay without Rocket League.
+Follow the [Linux build guide](docs/build.md#linux), then launch the demo.
 
 ```sh
 ./build/rloverlay --mode demo --preview --console
 ```
 
-## Play with the overlay
+Use a compositing window manager on X11 or a [supported Wayland desktop](docs/overlay.md#game-focus). GNOME Wayland is currently unsupported.
 
-1. [Connect the Stats API and select your account](docs/setup.md).
-2. [Open Settings and arrange the HUD](docs/overlay.md). The default console shortcut is F2. Press F4 to edit your layout.
-3. [Choose widgets](docs/widgets.md) and optionally [set up text chat](docs/chat.md).
+## Play with live stats
 
-See [game focus](docs/overlay.md#game-focus), [monitor selection](docs/overlay.md#monitor-selection) and [local data](docs/overlay.md#inspect-and-reset-local-data) for troubleshooting.
+RLOverlay connects to Rocket League's [Stats API](https://www.rocketleague.com/developer/stats-api) locally. It runs in a separate process without injecting code or reading game memory.
 
-## Create a plugin
+1. [Enable the Stats API](docs/setup.md) and restart Rocket League. On Windows, use borderless or windowed mode.
+2. Launch `.\build-msvc\Release\rloverlay.exe` on Windows or `./build/rloverlay` on Linux.
+3. Enter Free Play and [select your account](docs/setup.md#select-your-account) to enable personal stats. Start a match to see the default widgets.
 
-[Build your first widget](docs/plugins/getting-started.md) with the [starter example](examples/starter). Developer mode supplies a sample match and reloads your widget on save.
+If the HUD doesn't appear, check [game focus](docs/overlay.md#game-focus) and [monitor selection](docs/overlay.md#monitor-selection).
 
-| Task | Guide |
-| --- | --- |
-| Define labels, artwork, layouts and animations | [Manifest and rendering](docs/plugins/manifest.md) |
-| Control where a widget appears | [Visibility](docs/plugins/visibility.md) |
-| Add options, console commands and saved data | [Settings and storage](docs/plugins/settings.md) |
-| Read the game state and subscribe to events | [Lua API](docs/plugins/events.md) and [editor definitions](sdk/rloverlay.lua) |
+## Build a plugin
 
-## Work on RLOverlay
+Follow the [tutorial](docs/plugins/getting-started.md) to customize the [starter widget](examples/starter). Developer mode simulates matches and reloads your widget on save.
 
-- [Host code, formatting and tests](docs/contributing.md)
-- [Performance benchmarks](docs/performance.md)
-- [Manual tests](BOT-TEST.md) and [roadmap](ROADMAP.md)
+Use only trusted plugins. Each plugin needs explicit permission to send Stats API commands.
+
+- [Manifest and rendering](docs/plugins/manifest.md) · [Visibility](docs/plugins/visibility.md) · [Settings and storage](docs/plugins/settings.md)
+- [Lua events and helpers](docs/plugins/events.md) · [Editor definitions](sdk/rloverlay.lua) · [JSON schema](sdk/plugin.schema.json)
+
+## Contributing
+
+[Development guide](docs/contributing.md) · [Manual tests](BOT-TEST.md) · [Performance benchmarks](docs/performance.md) · [Roadmap](ROADMAP.md)
