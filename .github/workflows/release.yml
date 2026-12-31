@@ -16,7 +16,7 @@ jobs:
   registry:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - run: python3 -m unittest discover -s tests -p test_registry.py
@@ -27,7 +27,7 @@ jobs:
     runs-on: windows-2022
     timeout-minutes: 300
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Configure binary cache
@@ -35,7 +35,7 @@ jobs:
         run: |
           New-Item -ItemType Directory -Path "$env:RUNNER_TEMP/vcpkg-cache" -Force
           "VCPKG_DEFAULT_BINARY_CACHE=$env:RUNNER_TEMP/vcpkg-cache" >> $env:GITHUB_ENV
-      - uses: actions/cache@v4
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/vcpkg-cache
           key: msvc-x64-${{ hashFiles('tools/windows/vcpkg.json') }}
@@ -61,7 +61,7 @@ jobs:
           if ($LASTEXITCODE) { throw 'Installed application test failed' }
           $remove = Start-Process "$app/unins000.exe" -WindowStyle Hidden -Wait -PassThru -ArgumentList $argsList
           if ($remove.ExitCode -or (Test-Path "$app/rloverlay.exe")) { throw 'Uninstall failed' }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: windows
           if-no-files-found: error
@@ -79,7 +79,7 @@ jobs:
           qt6-svg qt6-websockets qt6-wayland lua54 ttf-dejavu layer-shell-qt
           kwayland wayland libportal libxcb xcb-util-keysyms libxkbcommon-x11
           zlib openssl sudo
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Build and test
@@ -111,7 +111,7 @@ jobs:
           build/rloverlay --pack-plugin "plugins/$id" --output "artifacts/$id.rlplugin"
           python tools/registry.py --package "artifacts/$id.rlplugin" > artifacts/entry.json
           test "$(python -c 'import json; print(json.load(open("artifacts/entry.json"))["version"])')" = "$version"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: linux
           path: artifacts/
@@ -121,19 +121,21 @@ jobs:
     if: "!startsWith(github.ref, 'refs/tags/plugin-')"
     runs-on: ubuntu-latest
     container: debian:trixie
+    env:
+      LANG: C.UTF-8
     steps:
       - name: Install portable build dependencies
         run: |
           apt-get update
           apt-get install -y --no-install-recommends \
             build-essential ca-certificates git cmake meson ninja-build pkg-config python3 \
-            qt6-base-dev qt6-qpa-plugins qt6-svg-dev qt6-websockets-dev qt6-wayland \
+            qt6-base-dev qt6-qpa-plugins qt6-svg-dev qt6-svg-plugins qt6-websockets-dev qt6-wayland \
             qt6-wayland-dev libqt6sql6-sqlite liblayershellqtinterface-dev layer-shell-qt \
             kwayland-dev liblua5.4-dev libglib2.0-dev libwayland-dev libwayland-bin \
             libxcb-present-dev libxcb-keysyms1-dev libxcb-xtest0-dev libxcb-cursor0 \
             libxkbcommon-x11-dev libxkbcommon-dev libssl-dev zlib1g-dev fonts-dejavu-core \
             desktop-file-utils squashfs-tools
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Build libportal 0.11 for global shortcuts
@@ -159,7 +161,7 @@ jobs:
           image="$PWD/build/packages/RLOverlay-x86_64.AppImage"
           (cd "$archive" && "$image" --appimage-extract >/dev/null)
           python3 tests/packages.py "$archive/squashfs-root/AppRun"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: portable
           path: |
@@ -179,7 +181,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           merge-multiple: true
           path: dist
@@ -233,10 +235,10 @@ jobs:
       contents: write
       pull-requests: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: linux
           path: ${{ runner.temp }}/widget

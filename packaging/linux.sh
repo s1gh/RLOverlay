@@ -36,6 +36,8 @@ for group in platforms platforminputcontexts imageformats iconengines sqldrivers
 done
 find "$bundle/qt/sqldrivers" -type f ! -name libqsqlite.so -delete
 test -f "$bundle/qt/sqldrivers/libqsqlite.so"
+test -f "$bundle/qt/iconengines/libqsvgicon.so"
+test -f "$bundle/qt/imageformats/libqsvg.so"
 test -f "$bundle/qt/tls/libqopensslbackend.so"
 test -f "$bundle/qt/platforms/libqxcb.so"
 test -f "$bundle/qt/platforms/libqoffscreen.so"

@@ -319,6 +319,9 @@ static void testSettings(Focus::Gate &gate, Console *console) {
                                         {"velocity", "goal"}};
   for (auto [id, label] : animated.asKeyValueRange()) {
     click("plugin-" + id);
+    if (stage()->geometry() != previewFrame)
+      qWarning() << id << "preview moved from" << previewFrame << "to"
+                 << stage()->geometry();
     CHECK(stage()->geometry() == previewFrame);
     click("replayPreview");
     auto *field = stage()->findChild<QLabel *>(label);

@@ -343,11 +343,9 @@ void Settings::refresh(const QString &notice) {
   if (focusWidget() && scroll->isAncestorOf(focusWidget()))
     focusName = focusWidget()->objectName();
   clearPage();
-#ifdef Q_OS_WIN
-  // Reserve the scrollbar width before enabling a plugin adds more rows.
+  // Keep the preview width stable as plugin options change the scroll range.
   scroll->setVerticalScrollBarPolicy(
       page == PluginsPage ? Qt::ScrollBarAlwaysOn : Qt::ScrollBarAsNeeded);
-#endif
   auto *content = new QWidget;
   auto *body = new QVBoxLayout(content);
   const int inset = height() < 630 ? 12 : 20;
