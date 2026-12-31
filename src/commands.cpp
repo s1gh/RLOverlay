@@ -42,7 +42,7 @@ QString Overlay::confirmation(const QString &cmd) {
     return "Erase " + source + " storage for " + cmd.section(' ', 1) +
            " across all accounts. Keep settings and layouts.";
   if (cmd.startsWith("plugin.reset ") && cmd.count(' ') == 1)
-    return "Restore default settings for " + cmd.section(' ', 1) +
+    return "Restore default settings and visibility for " + cmd.section(' ', 1) +
            ". Keep saved data.";
   if (cmd == "bind reset")
     return "Restore all default shortcuts.";

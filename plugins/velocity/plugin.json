@@ -1,5 +1,9 @@
 {
   "api": 1,
+  "visibility": {
+    "match": true,
+    "goalReplay": true
+  },
   "name": "Velocity",
   "enabled": false,
   "description": "Live and peak ball speed plus the fastest goal this match",

@@ -1,7 +1,3 @@
-rl.visibleWhen(function(match)
-    return match.mode == "match"
-end)
-
 -- MatchChanged also supplies the current score when loading mid-match.
 rl.on("MatchChanged", function(match)
     local score = match.score

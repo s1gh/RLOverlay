@@ -18,6 +18,7 @@ void Focus::watch(QObject &, Gate &) {
 ShortcutSwitch registerKeys(QObject &, const Bindings &,
                             std::function<void(int)>) {
   qFatal("Shortcuts should be disabled");
+  return {};
 }
 
 static void testPreview() {
@@ -133,7 +134,7 @@ static void testPreview() {
       CHECK(widget()->error.isEmpty());
     };
     for (const auto *id :
-         {"scoreboard", "shots", "demos", "rivals", "session"}) {
+         {"scoreboard", "shots", "demos", "rivals", "session", "velocity"}) {
       enter(QString("plugin.preview ") + id);
       enter("events.emit MatchCreated");
       enter("events.emit MatchInitialized");
@@ -150,24 +151,24 @@ static void testPreview() {
       snapshot(6);
       CHECK(widget()->isVisible());
       snapshot(6, true);
-      CHECK(widget()->isVisible() == (QString(id) != "shots"));
+      CHECK(widget()->isVisible());
       enter("events.emit GoalReplayStart");
       snapshot(6, true);
-      CHECK(widget()->isVisible() == (QString(id) != "shots"));
+      CHECK(widget()->isVisible());
       enter("events.emit GoalReplayEnd");
       snapshot(6);
       CHECK(widget()->isVisible());
       enter("events.emit MatchEnded");
+      CHECK(!widget()->isVisible());
       enter("events.emit PodiumStart");
-      const bool visible = QString(id) != "scoreboard";
-      CHECK(widget()->isVisible() == visible);
+      CHECK(!widget()->isVisible());
       QSignalSpy visibility(widget()->windowHandle(), &QWindow::visibleChanged);
       for (int loop = 0; loop < 2; ++loop) {
         snapshot(6, true);
         enter("events.emit MatchPaused");
-        CHECK(widget()->isVisible() == visible);
+        CHECK(!widget()->isVisible());
         enter("events.emit MatchUnpaused");
-        CHECK(widget()->isVisible() == visible);
+        CHECK(!widget()->isVisible());
         enter("events.emit GoalReplayStart");
         snapshot(6, true);
         enter("events.emit GoalReplayWillEnd");
@@ -176,7 +177,7 @@ static void testPreview() {
       }
       enter(
           R"(events.emit UpdateState {"MatchGuid":"clip","Game":{"bReplay":true,"bHasWinner":true},"Players":[]})");
-      CHECK(widget()->isVisible() == visible);
+      CHECK(!widget()->isVisible());
       CHECK(visibility.isEmpty());
       enter("events.emit MatchDestroyed");
       snapshot(6, true);
@@ -186,15 +187,14 @@ static void testPreview() {
          {"demos", "session", "scoreboard", "shots", "velocity", "rivals"}) {
       enter(QString("plugin.preview ") + id);
       enter("events.emit MatchDestroyed");
-      const QStringList spectatorWidgets{"scoreboard", "shots", "velocity"};
       snapshot(6, false, false, false); // Before spectator fields arrive.
-      CHECK(widget()->isVisible() == spectatorWidgets.contains(id));
+      CHECK(!widget()->isVisible());
       snapshot(6, false, true);
-      CHECK(widget()->isVisible() == spectatorWidgets.contains(id));
+      CHECK(!widget()->isVisible());
       snapshot(6);
       CHECK(widget()->isVisible());
       snapshot(6, false, false, false); // Change Team directly from live play.
-      CHECK(widget()->isVisible() == spectatorWidgets.contains(id));
+      CHECK(!widget()->isVisible());
       if (QString(id) == "session") {
         enter("clear");
         enter("game.info");
@@ -203,29 +203,24 @@ static void testPreview() {
       snapshot(6, false, false, true);
       CHECK(widget()->isVisible());
       snapshot(6, false, true);
-      CHECK(widget()->isVisible() == spectatorWidgets.contains(id));
+      CHECK(!widget()->isVisible());
       snapshot(6, false, false,
                false); // Team selection, with only other players on the field.
-      CHECK(widget()->isVisible() == spectatorWidgets.contains(id));
+      CHECK(!widget()->isVisible());
       snapshot(6, false, false, true);
       CHECK(widget()->isVisible());
     }
     enter("plugin.preview velocity");
-    snapshot(9);
-    CHECK(widget()->isVisible());
-    snapshot(21);
-    CHECK(widget()->isVisible());
-    snapshot(6, true);
-    CHECK(widget()->isVisible());
-    enter("plugin.preview velocity");
     CHECK(text("speed") == "128" && text("peak") == "155" &&
           text("goal") == "113");
     enter(
-        R"(events.emit UpdateState {"MatchGuid":"next","Game":{"Ball":{"Speed":90}}})");
+        R"(events.emit UpdateState {"MatchGuid":"next","Game":{"Ball":{"Speed":90}},)"
+        R"("Players":[{"TeamNum":0,"PrimaryId":"Steam|123|0"}]})");
     CHECK(text("speed") == "90" && text("peak") == "90" && text("goal") == "—");
     enter(R"(events.emit BallHit {"Ball":{"PostHitSpeed":123}})");
     enter(R"(events.emit UpdateState {"Game":{"Ball":{"Speed":157}}})");
-    CHECK(text("speed") == "157" && text("peak") == "157");
+    CHECK(widget()->isVisible() && text("speed") == "157" &&
+          text("peak") == "157");
     enter(R"(events.emit UpdateState {"Game":{"Ball":{"Speed":27}}})");
     enter(R"(events.emit GoalScored {"GoalSpeed":90})");
     enter(R"(events.emit GoalScored {"GoalSpeed":72})");
@@ -249,25 +244,29 @@ static void testPreview() {
     CHECK(text("speed") == "90" && text("peak") == "157" &&
           text("goal") == "90");
     enter("events.emit MatchEnded");
-    CHECK(widget()->isVisible() && text("speed") == "—");
+    CHECK(!widget()->isVisible() && text("speed") == "—");
     enter("events.emit PodiumStart");
+    CHECK(!widget()->isVisible());
     enter(R"(events.emit UpdateState {"Game":{"Ball":{"Speed":203}}})");
     enter("events.emit GoalReplayStart");
     enter(
         R"(events.emit UpdateState {"Game":{"bReplay":true,"Ball":{"Speed":201}}})");
-    CHECK(text("speed") == "—" && text("peak") == "157" &&
-          text("goal") == "90");
+    CHECK(!widget()->isVisible() && text("speed") == "—" &&
+          text("peak") == "157" && text("goal") == "90");
     enter("events.emit GoalReplayEnd");
     enter(
-        R"(events.emit UpdateState {"MatchGuid":"rematch","Game":{"Ball":{"Speed":42}}})");
-    CHECK(text("speed") == "42" && text("peak") == "42" && text("goal") == "—");
+        R"(events.emit UpdateState {"MatchGuid":"rematch","Game":{"Ball":{"Speed":42}},)"
+        R"("Players":[{"TeamNum":0,"PrimaryId":"Steam|123|0"}]})");
+    CHECK(widget()->isVisible() && text("speed") == "42" &&
+          text("peak") == "42" && text("goal") == "—");
     enter("events.emit PodiumStart");
     enter(R"(events.emit UpdateState {"Game":{"Ball":{"Speed":196}}})");
-    CHECK(text("speed") == "—" && text("peak") == "42");
+    CHECK(!widget()->isVisible() && text("speed") == "—" &&
+          text("peak") == "42");
     enter("events.emit ReplayCreated");
     enter(
         R"(events.emit UpdateState {"Game":{"bReplay":true,"Ball":{"Speed":102}}})");
-    CHECK(widget()->isVisible() && text("speed") == "102" &&
+    CHECK(!widget()->isVisible() && text("speed") == "102" &&
           text("peak") == "—" && text("goal") == "—");
     enter("events.emit MatchDestroyed");
     CHECK(!widget()->isVisible() && text("speed") == "—" &&
@@ -286,13 +285,15 @@ static void testPreview() {
     CHECK(!widget()->isVisible());
     enter("events.emit CountdownBegin");
     CHECK(widget()->isVisible());
+    enter(R"(events.emit UpdateState {"Game":{"bHasWinner":true}})");
+    CHECK(!widget()->isVisible());
     enter("events.emit MatchCreated");
     snapshot(9);
-    CHECK(widget()->isVisible());
+    CHECK(!widget()->isVisible());
     enter("events.emit ReplayCreated");
     CHECK(!widget()->isVisible());
     snapshot(6, true);
-    CHECK(widget()->isVisible());
+    CHECK(!widget()->isVisible());
     enter("plugin.preview motion");
     CHECK(widget() && widget()->isVisible());
     enter("plugin.motion.play");
@@ -485,9 +486,14 @@ static void testPreview() {
     enter("plugin.preview shots");
     CHECK(text("left") == "7");
     enter("events.emit GoalReplayStart");
-    CHECK(!widget()->isVisible());
+    CHECK(widget()->isVisible() && text("left") == "7");
+    enter(R"(events.emit UpdateState {"Game":{"PlaylistId":6,"bReplay":true},"Players":[{"TeamNum":0,"Shots":2}]})");
+    CHECK(widget()->isVisible() && text("left") == "7");
     enter("events.emit GoalReplayEnd");
-    CHECK(widget()->isVisible());
+    CHECK(widget()->isVisible() && text("left") == "7");
+    enter(R"(events.emit UpdateState {"Game":{"PlaylistId":6,"bReplay":false},)"
+          R"("Players":[{"TeamNum":0,"Shots":2,"PrimaryId":"Steam|123|0"}]})");
+    CHECK(widget()->isVisible() && text("left") == "2");
     enter("events.emit MatchDestroyed");
     CHECK(!widget()->isVisible());
     enter("plugin.preview shots");
@@ -507,7 +513,8 @@ static void testPreview() {
     enter("events.emit CountdownBegin");
     CHECK(!widget()->isVisible());
     enter(
-        R"(events.emit UpdateState {"Game":{"TimeSeconds":300,"Teams":[{"TeamNum":0,"Score":0},{"TeamNum":1,"Score":0}]}})");
+        R"(events.emit UpdateState {"Game":{"TimeSeconds":300,"Teams":[{"TeamNum":0,"Score":0},{"TeamNum":1,"Score":0}]},)"
+        R"("Players":[{"TeamNum":0,"PrimaryId":"Steam|123|0"}]})");
     CHECK(widget()->isVisible());
     enter("events.emit ReplayCreated");
     enter(

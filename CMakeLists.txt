@@ -33,11 +33,24 @@ if(BUILD_CHAT_PROBE)
   target_include_directories(rl-chat-probe PRIVATE src)
 endif()
 if(WIN32)
+  if(VCPKG_TARGET_TRIPLET STREQUAL "x64-windows")
+    # vcpkg deploys linked DLLs, but Qt loads plugins at runtime. The SQLite
+    # plugin also needs a DLL that the executable doesn't link directly.
+    find_package(unofficial-sqlite3 CONFIG REQUIRED)
+    add_custom_command(TARGET rloverlay POST_BUILD
+      COMMAND Qt6::windeployqt --no-libraries --no-translations --no-compiler-runtime
+        --no-opengl-sw --no-system-d3d-compiler --no-system-dxc-compiler
+        --include-plugins qoffscreen "$<TARGET_FILE:rloverlay>"
+      COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:unofficial::sqlite3::sqlite3>"
+        "$<TARGET_FILE_DIR:rloverlay>"
+      COMMENT "Deploying Qt plugins and SQLite for Windows"
+      VERBATIM)
+  endif()
   if(BUILD_CHAT_PROBE)
-    target_link_libraries(rl-chat-probe PRIVATE user32)
+    target_link_libraries(rl-chat-probe PRIVATE user32 dwmapi)
   endif()
   target_link_libraries(overlay_widgets PRIVATE user32 dwmapi)
-  target_link_libraries(rloverlay PRIVATE user32)
+  target_link_libraries(rloverlay PRIVATE user32 dwmapi)
 else()
   find_package(LayerShellQt REQUIRED)
   if(LayerShellQt_VERSION VERSION_GREATER_EQUAL 6.6)
@@ -123,6 +136,12 @@ if(BUILD_TESTING)
   add_test(NAME game_reconnect COMMAND gamesetup_tests --socket)
   set_tests_properties(game_reconnect PROPERTIES SKIP_RETURN_CODE 77
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 12)
+  if(WIN32)
+    add_test(NAME game_retry COMMAND gamesetup_tests --retry)
+    set_tests_properties(game_retry PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 15
+      ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_FORCE_STDERR_LOGGING=1"
+      FAIL_REGULAR_EXPRESSION "wildcard call disconnects from destroyed signal of QTcpSocket")
+  endif()
   add_executable(preview_tests tests/preview.cpp)
   target_link_libraries(preview_tests PRIVATE overlay_app Qt6::Test)
   add_test(NAME preview COMMAND preview_tests --mode dev --no-shortcuts --no-motion)

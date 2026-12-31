@@ -2,6 +2,46 @@
 
 ## Current test progress
 
+### Windows borderless mode (2026-12-31)
+
+- [x] Focusing Rocket League opened the console automatically with `--console`.
+- [x] The console accepted `status` without a click.
+- [x] Clicking Play outside the console reached the game.
+- [x] F2 closed the console and restored game input.
+- [x] F2 reopened the console.
+- [x] After enabling the Stats API and restarting Rocket League, `game.info` reported Free Play (playlist 9), live updates at 60.0 Hz and one player.
+- [x] Settings detected the player in Free Play and accepted the account selection.
+- [x] After restarting RLOverlay, the account and Settings tab focus styling looked correct.
+- [x] In Free Play, outside clicks on both the console and Settings kept the cursor available.
+- [x] Alt+Tab hid the overlay. Notepad accepted typing and F2, F3 and F4 did not trigger overlay actions. Returning restored the unfinished console command. Closing the console restored game input immediately.
+- [x] F4 opened the editor. Moving, resizing, snapping, resuming a draft after Alt+Tab and saving the layout all worked.
+- [x] The updated editor and focus styling felt much better in the Windows retest.
+- [x] Closing Settings with X and opening the console with F2 no longer flashed the previous Settings frame.
+- [x] The open panel stayed visible when switching to an app on the second display.
+- [x] Starting with the console open in Free Play no longer flashed the screen when the Stats API connected.
+- [x] With Free Play already running, the first WebSocket request was closed by the server after 26 ms. Attempt 9 connected after 16,133 ms in total with the original two-second retry delay.
+- [x] The Free Play launch felt faster with shorter handshake retries. No new timing was recorded.
+- [x] With the console closed, moving Rocket League to the other monitor and reopening the console placed it on the game display. The game could not be moved with the console focused.
+- [x] The HUD followed Rocket League in both directions between 1080p and 1440p. The console fit both screens and no widgets remained on the previous display.
+- [x] In a private match with bots, clicking outside the console and Settings kept the cursor available. Closing Settings restored game input immediately.
+- [x] During a goal replay, `|` opened the console and `status` worked immediately without a click. The cursor stayed controllable and Escape restored game input without flicker.
+- [x] After using the second display and clicking back into the overlay, `|` closed and reopened the console without another click. Closing the console returned focus to Rocket League.
+- [x] The Stats API reconnected after restarting Rocket League with RLOverlay running. The HUD and shortcuts initially stayed inactive until Alt+Tab restored both.
+- [x] After the Windows focus fix, the HUD and shortcuts recovered on a game restart without Alt+Tab. The console appeared early over the small Rocket League splash screen.
+- [x] With `--console`, the console stayed hidden through the splash and the titled black startup window, then opened once when Rocket League filled the monitor.
+- [x] The standalone Windows typing test verified all 13 characters of `Amazing Save!` in three runs (614 ms, 611 ms and 612 ms).
+- [x] The Windows Unicode probe received F8 and requested two G presses and releases at 250, 271, 291 and 312 ms. The Rocket League chat field stayed empty.
+- [x] The Windows probe with `--game --scan` typed `gg` in Rocket League chat at the default timing.
+- [x] The Windows probe with `--game --scan --phrase` typed `Good Luck, Have Fun!` correctly, including case and punctuation.
+- [x] The live Windows Chat plugin worked with scan codes at 20 ms per press and gap. Typing felt slow.
+- [ ] In a private bot match, verify that `Good Luck, Have Fun!` sends once with all characters intact at 5 ms per press and gap.
+- [x] Velocity hid on the final scoreboard. Team Shots, Déjà Vu and Demolition Derby still appeared alongside Session Tracker.
+- [ ] During a goal replay, verify that Team Shots stays visible with the last live totals and updates again after play resumes.
+- [ ] With all six widgets enabled and default visibility, check that they hide on the podium and final scoreboard and return for the rematch. Confirm that Session Tracker still counts the result.
+- [ ] Turn on **After the match** for Session Tracker and **Free Play** for Velocity. Verify each override, then use **Reset visibility** to return to Matches and Goal replays only.
+
+### Hyprland checkpoint
+
 **2026-12-31 · Hyprland · Private match testing complete for this checkpoint.** These results cover the tested desktop with DP-2 (2560 × 1440) and DP-3 (1920 × 1080). Use the sections below for targeted regression checks when a related feature changes. See the [roadmap](ROADMAP.md#validation-and-remaining-work) for outstanding work.
 
 ### Connection and match visibility

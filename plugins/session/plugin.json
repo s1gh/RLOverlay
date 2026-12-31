@@ -1,5 +1,9 @@
 {
   "api": 1,
+  "visibility": {
+    "match": true,
+    "goalReplay": true
+  },
   "name": "Session Tracker",
   "enabled": false,
   "requiresPlayer": true,

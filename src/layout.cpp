@@ -10,6 +10,7 @@
 #include <QKeyEvent>
 #include <QLabel>
 #include <QMouseEvent>
+#include <QPaintEvent>
 #include <QPainter>
 #include <QPainterPath>
 #include <QPushButton>
@@ -247,7 +248,7 @@ Editor::Editor(QSize screen, QList<Item> widgets, QString mode,
 
 void Editor::setTheme(const Theme &colors) {
   theme = colors;
-  bar->setStyleSheet(theme.style(R"(
+  bar->setStyleSheet(theme.panelStyle(R"(
     #tools { background:@base; border:1px solid @border; border-radius:12px; }
     QPushButton { color:@text; font-size:14px; font-weight:600; border:0; padding:9px 12px; border-radius:6px; }
     QPushButton:hover {background:@hover;}
@@ -255,7 +256,7 @@ void Editor::setTheme(const Theme &colors) {
     #save {background:@accent;color:@base;}
     #save:hover {background:@text;}
   )"));
-  controls->setStyleSheet(theme.style(R"(
+  controls->setStyleSheet(theme.panelStyle(R"(
     QLabel { color:@text; font-size:13px; font-weight:600; }
     #dimensions { color:@muted; font-size:12px; font-weight:400; }
     QPushButton { background:transparent; border:0; border-radius:5px; }
@@ -473,7 +474,7 @@ void Editor::reset() {
         Placement::fromRect(item.original, size(), item.original.size());
   refreshSizes();
 }
-void Editor::paintEvent(QPaintEvent *) {
+void Editor::paintEvent(QPaintEvent *event) {
   // Let Qt flush the editor's backing store before hiding the live widgets.
   if (firstFrame && isVisible() && windowHandle()->isExposed())
     QTimer::singleShot(0, this, std::exchange(firstFrame, {}));
@@ -483,11 +484,15 @@ void Editor::paintEvent(QPaintEvent *) {
   QColor shade(theme.base), grid(theme.muted);
   shade.setAlpha(132);
   grid.setAlpha(55);
-  p.fillRect(rect(), shade);
+  p.fillRect(event->rect(), shade);
   const QColor accent(theme.accent);
   p.setPen(grid);
-  for (int x = width() / 2 % 32; x < width(); x += 32)
-    for (int y = height() / 2 % 32; y < height(); y += 32)
+  // Keep the grid anchored to the screen even for a small partial repaint.
+  const auto area = event->rect().adjusted(-1, -1, 1, 1).intersected(rect());
+  const int x0 = area.left() + (width() / 2 % 32 + 32 - area.left() % 32) % 32;
+  const int y0 = area.top() + (height() / 2 % 32 + 32 - area.top() % 32) % 32;
+  for (int x = x0; x <= area.right(); x += 32)
+    for (int y = y0; y <= area.bottom(); y += 32)
       p.drawPoint(x, y);
   p.setPen(QPen(accent, 1, Qt::DashLine));
   if (guideX >= 0)
@@ -496,6 +501,8 @@ void Editor::paintEvent(QPaintEvent *) {
     p.drawLine(0, guideY, width(), guideY);
   for (int i = 0; i < items.size(); ++i) {
     auto r = box(i);
+    if (!event->region().intersects(r.adjusted(-5, -5, 5, 5)))
+      continue;
     p.setOpacity(items[i].place.hidden ? .36 : 1.);
     if (dragging && i == selected &&
         items[i].resizeMode == ResizeMode::Responsive)
@@ -591,6 +598,8 @@ void Editor::mousePressEvent(QMouseEvent *e) {
 }
 void Editor::adjust(QRect r, bool snap) {
   auto &item = items[selected];
+  const auto before = box(selected);
+  const int oldX = guideX, oldY = guideY;
   guideX = guideY = -1;
   if (snap) {
     auto align = [&](bool horizontal, int &guide) {
@@ -617,7 +626,24 @@ void Editor::adjust(QRect r, bool snap) {
       Placement::fromRect(r, size(), item.original.size(), item.place.hidden);
   if (item.resizeMode == ResizeMode::Proportional)
     item.place.scaleY = item.place.scale;
-  update();
+  // The selection handles extend four pixels beyond the widget. Repaint
+  // both positions and only the guide lines that appeared or disappeared.
+  const auto after = box(selected);
+  QRegion dirty;
+  if (before != after) {
+    dirty += before.adjusted(-5, -5, 5, 5);
+    dirty += after.adjusted(-5, -5, 5, 5);
+  }
+  if (oldX != guideX)
+    for (int x : {oldX, guideX})
+      if (x >= 0)
+        dirty += QRect(x - 2, 0, 5, height());
+  if (oldY != guideY)
+    for (int y : {oldY, guideY})
+      if (y >= 0)
+        dirty += QRect(0, y - 2, width(), 5);
+  if (!dirty.isEmpty())
+    update(dirty);
 }
 void Editor::mouseMoveEvent(QMouseEvent *e) {
   auto pt = e->position().toPoint();

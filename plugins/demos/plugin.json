@@ -1,5 +1,9 @@
 {
   "api": 1,
+  "visibility": {
+    "match": true,
+    "goalReplay": true
+  },
   "name": "Demolition Derby",
   "enabled": false,
   "requiresPlayer": true,

@@ -5,6 +5,8 @@
 #include <QWindow>
 #ifdef Q_OS_WIN
 #include <windows.h>
+
+#include <dwmapi.h>
 #else
 #include "hyprfocus.h"
 #include "waylandkeys.h"
@@ -27,50 +29,112 @@ static Window nativeWindow(WId id, bool game) {
 #ifdef Q_OS_WIN
 static Gate *current;
 static HWND gameWindowHandle;
+static DWORD gamePid;
 static HWINEVENTHOOK moveHook;
+static QTimer *focusCheck;
+
+static QRect boundsOf(const RECT &r) {
+  return {r.left, r.top, r.right - r.left, r.bottom - r.top};
+}
+
+static Window gameWindowKind(HWND window) {
+  RECT bounds{};
+  POINT origin{};
+  MONITORINFO info{};
+  info.cbSize = sizeof(info);
+  const auto monitor = MonitorFromWindow(window, MONITOR_DEFAULTTONULL);
+  if (!monitor || !GetClientRect(window, &bounds) ||
+      !ClientToScreen(window, &origin) || !GetMonitorInfoW(monitor, &info))
+    return Window::Other;
+  OffsetRect(&bounds, origin.x, origin.y);
+  wchar_t name[256]{};
+  GetClassNameW(window, name, 256);
+  const auto style = GetWindowLongW(window, GWL_STYLE);
+  const bool framed = (style & WS_CAPTION) == WS_CAPTION &&
+                      !(GetWindowLongW(window, GWL_EXSTYLE) & WS_EX_TOOLWINDOW);
+  return windowsGameWindow(QString::fromWCharArray(name), framed,
+                           boundsOf(bounds), boundsOf(info.rcMonitor));
+}
 
 static QScreen *gameScreen(HWND window) {
-  MONITORINFOEXW info{};
+  MONITORINFO info{};
   info.cbSize = sizeof(info);
   auto monitor = MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST);
   if (GetMonitorInfoW(monitor, &info)) {
+    // Qt may report a friendly name instead of the Win32 display device.
+    const QPoint origin(info.rcMonitor.left, info.rcMonitor.top);
     for (auto *screen : qApp->screens())
-      if (screen->name() == QString::fromWCharArray(info.szDevice))
+      if (screen->geometry().topLeft() == origin)
         return screen;
   }
   return nullptr;
+}
+
+static bool gameVisible() {
+  DWORD pid = 0;
+  if (!gameWindowHandle || !IsWindowVisible(gameWindowHandle) ||
+      IsIconic(gameWindowHandle) ||
+      !GetWindowThreadProcessId(gameWindowHandle, &pid) || pid != gamePid)
+    return false;
+  DWORD cloaked = 0;
+  if (SUCCEEDED(DwmGetWindowAttribute(gameWindowHandle, DWMWA_CLOAKED,
+                                      &cloaked, sizeof(cloaked))) && cloaked)
+    return false;
+  return MonitorFromWindow(gameWindowHandle, MONITOR_DEFAULTTONULL) != nullptr;
+}
+
+static bool otherMonitor(HWND window) {
+  if (!window)
+    return false;
+  const auto monitor = MonitorFromWindow(window, MONITOR_DEFAULTTONULL);
+  if (!monitor || monitor == MonitorFromWindow(gameWindowHandle, MONITOR_DEFAULTTONULL))
+    return false;
+  // A pinned overlay on another display must not cover the user's work.
+  auto *screen = gameScreen(gameWindowHandle);
+  return screen && screen->name() == qApp->property("targetMonitor").toString();
 }
 
 static void CALLBACK moved(HWINEVENTHOOK, DWORD, HWND window, LONG object,
                            LONG child, DWORD, DWORD) {
   if (current && window == gameWindowHandle && object == OBJID_WINDOW &&
       child == CHILDID_SELF && window == GetForegroundWindow() &&
-      !IsIconic(window))
-    current->update(Window::Game, gameScreen(window));
+      !IsIconic(window) && IsWindowVisible(window)) {
+    const auto kind = gameWindowKind(window);
+    if (kind != Window::Other)
+      current->update(kind, gameScreen(window));
+  }
 }
 
 static void trackMoves(HWND window, DWORD pid) {
-  if (gameWindowHandle == window)
+  if (gameWindowHandle == window && gamePid == pid)
     return;
   if (moveHook)
     UnhookWinEvent(moveHook);
   gameWindowHandle = window;
-  moveHook = window ? SetWinEventHook(EVENT_OBJECT_LOCATIONCHANGE,
-                                      EVENT_OBJECT_LOCATIONCHANGE, nullptr,
-                                      moved, pid, 0, WINEVENT_OUTOFCONTEXT)
-                    : nullptr;
+  gamePid = pid;
+  moveHook = nullptr;
+  // Even a pinned overlay needs the resize event when startup finishes.
+  if (window)
+    moveHook = SetWinEventHook(EVENT_OBJECT_LOCATIONCHANGE,
+                               EVENT_OBJECT_LOCATIONCHANGE, nullptr, moved,
+                               pid, 0, WINEVENT_OUTOFCONTEXT);
 }
 
-static void CALLBACK foreground(HWINEVENTHOOK, DWORD, HWND, LONG, LONG, DWORD,
-                                DWORD) {
+static void waitForGameWindow() {
+  // Startup may replace the splash or expand the same HWND without a new
+  // foreground event. Keep pending panels closed while the window settles.
+  trackMoves(nullptr, 0);
+  current->update(Window::Other);
+  focusCheck->start();
+}
+
+static void refreshForeground() {
   HWND window = GetForegroundWindow();
   if (!current)
     return;
-  if (!window || IsIconic(window) || !IsWindowVisible(window)) {
-    trackMoves(nullptr, 0);
-    current->update(Window::Other);
-    return;
-  }
+  focusCheck->stop();
+  if (!window || IsIconic(window) || !IsWindowVisible(window))
+    return waitForGameWindow();
   DWORD pid = 0;
   GetWindowThreadProcessId(window, &pid);
   bool game = false;
@@ -86,10 +150,26 @@ static void CALLBACK foreground(HWINEVENTHOOK, DWORD, HWND, LONG, LONG, DWORD,
       CloseHandle(process);
     }
   }
-  trackMoves(game && current->selectScreen ? window : nullptr, pid);
-  current->update(nativeWindow(reinterpret_cast<WId>(window), game),
-                  game ? gameScreen(window) : nullptr);
+  const auto kind = game ? gameWindowKind(window)
+                         : nativeWindow(reinterpret_cast<WId>(window), false);
+  if (game && kind == Window::Other)
+    return waitForGameWindow();
+  if (game)
+    trackMoves(window, pid);
+  const bool visible = !game && current->hudVisible && gameVisible();
+  const auto next = windowsFocus(kind, visible, visible && otherMonitor(window));
+  if (next == Window::Other)
+    trackMoves(nullptr, 0);
+  if (next == Window::Passive || (next == Window::WindowedGame && !moveHook))
+    focusCheck->start();
+  current->update(next, game ? gameScreen(window) : nullptr);
 }
+
+static void CALLBACK foreground(HWINEVENTHOOK, DWORD, HWND, LONG, LONG, DWORD,
+                                DWORD) {
+  refreshForeground();
+}
+
 void watch(QObject &owner, Gate &gate) {
   auto hook = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND,
                               nullptr, foreground, 0, 0, WINEVENT_OUTOFCONTEXT);
@@ -98,12 +178,33 @@ void watch(QObject &owner, Gate &gate) {
     return;
   }
   current = &gate;
+  gate.refreshForeground = refreshForeground;
+  gate.returnToGame = [](WId panel) {
+    // Hiding a foreground panel can otherwise reactivate the last app on
+    // the other monitor. Never take focus back if the user already left.
+    if (gameVisible() && GetForegroundWindow() == reinterpret_cast<HWND>(panel))
+      SetForegroundWindow(gameWindowHandle);
+  };
+  // Only check while waiting for the main foreground window or while
+  // another monitor has focus. No polling during normal gameplay.
+  focusCheck = new QTimer(&owner);
+  focusCheck->setInterval(250);
+  QObject::connect(focusCheck, &QTimer::timeout, &owner, [] {
+    HWND window = GetForegroundWindow();
+    if (!gameWindowHandle) {
+      if (window && IsWindowVisible(window) && !IsIconic(window))
+        refreshForeground();
+    } else if (!gameVisible() || !otherMonitor(window)) {
+      refreshForeground();
+    }
+  });
   QObject::connect(&owner, &QObject::destroyed, [hook] {
     trackMoves(nullptr, 0);
     current = nullptr;
+    focusCheck = nullptr;
     UnhookWinEvent(hook);
   });
-  foreground(nullptr, 0, nullptr, 0, 0, 0, 0);
+  refreshForeground();
 }
 #else
 static QScreen *x11Screen(xcb_connection_t *c, xcb_window_t root,

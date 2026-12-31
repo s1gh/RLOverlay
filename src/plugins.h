@@ -24,6 +24,7 @@ public:
                                       Motion &animator,
                                       QWidget *parent = nullptr) const;
   QString setOption(const QString &id, const QString &key, const QString &text);
+  QString saveVisibility(const QString &id, const QJsonObject &overrides);
   QString resetOptions(const QString &id);
   QString load(QString id = {}, std::optional<bool> enable = {},
                bool clearStorage = false);
@@ -49,7 +50,8 @@ private:
   QTimer timer;
   bool valid = true, dirty = false;
   void scheduleSave();
-  QString saveSettings(Plugin &plugin, const QJsonObject &settings);
+  QString saveSettings(Plugin &plugin, const QJsonObject &settings,
+                       bool resetVisibility = false);
   bool save();
   bool commit(const QString &id, const QJsonObject &config);
 };

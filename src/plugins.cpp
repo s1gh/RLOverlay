@@ -423,9 +423,28 @@ QString Plugins::execute(const QString &line) {
   return "Unknown plugin command";
 }
 
+QString Plugins::saveVisibility(const QString &id, const QJsonObject &overrides) {
+  auto *p = find(id);
+  if (!p && !installedIds().contains(id))
+    return "Unknown plugin: " + id;
+  for (auto it = overrides.begin(); it != overrides.end(); ++it)
+    if (!WidgetVisibility::keys.contains(it.key()) || !it.value().isBool())
+      return "Invalid visibility setting: " + it.key();
+  auto config = saved.value(id).toObject();
+  if (overrides.isEmpty())
+    config.remove("visibility");
+  else
+    config["visibility"] = overrides;
+  if (!commit(id, config))
+    return "Could not save widget visibility.";
+  if (p && p->applyVisibility(overrides) && visibilityChanged)
+    visibilityChanged();
+  return {};
+}
+
 QString Plugins::resetOptions(const QString &id) {
   auto *p = find(id);
-  return p ? saveSettings(*p, p->defaults) : "Plugin disabled";
+  return p ? saveSettings(*p, p->defaults, true) : "Plugin disabled";
 }
 
 QString Plugins::setOption(const QString &id, const QString &key,
@@ -452,7 +471,8 @@ QString Plugins::setOption(const QString &id, const QString &key,
   return error.isEmpty() ? saveSettings(*p, settings) : error;
 }
 
-QString Plugins::saveSettings(Plugin &plugin, const QJsonObject &settings) {
+QString Plugins::saveSettings(Plugin &plugin, const QJsonObject &settings,
+                              bool resetVisibility) {
   const auto &id = plugin.id;
   auto config = saved.value(id).toObject();
   QJsonObject overrides;
@@ -460,10 +480,14 @@ QString Plugins::saveSettings(Plugin &plugin, const QJsonObject &settings) {
     if (plugin.defaults.value(it.key()) != it.value())
       overrides.insert(it.key(), it.value());
   config["settings"] = overrides;
+  if (resetVisibility)
+    config.remove("visibility");
   if (!commit(id, config))
     return "Could not save plugin settings";
   plugin.settings = settings;
   const bool wasVisible = plugin.visibleInMatch();
+  if (resetVisibility)
+    plugin.applyVisibility({});
   plugin.deliver("SettingsChanged", settings, false);
   if (visibilityChanged && wasVisible != plugin.visibleInMatch())
     visibilityChanged();

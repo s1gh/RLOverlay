@@ -1,5 +1,8 @@
 #pragma once
 #include <QFile>
+#ifdef Q_OS_WIN
+#include <QElapsedTimer>
+#endif
 #include <QTimer>
 #include <QWebSocket>
 #include <functional>
@@ -44,10 +47,19 @@ private:
   double hz = 0;
 };
 
+#ifdef Q_OS_WIN
+struct HandshakeRetries {
+  int delayMs(bool upgradePending, QAbstractSocket::SocketError error);
+
+private:
+  int earlyCloses = 0;
+};
+#endif
+
 // Each run selects one source. All sources deliver Stats API envelopes.
 class Feed : public QObject {
 public:
-  ~Feed() override { socket.disconnect(this); }
+  ~Feed() override;
   std::function<void(const QByteArray &)> receive;
   std::function<void(bool)> connectionChanged;
   void live(int port);
@@ -68,4 +80,13 @@ private:
   QFile input;
   QWebSocket socket;
   int webPort = 0;
+#ifdef Q_OS_WIN
+  struct {
+    QElapsedTimer clock;
+    int attempts = 0;
+    HandshakeRetries retries;
+    qint64 started = 0, written = -1;
+    QString lastError;
+  } connectionTrace;
+#endif
 };

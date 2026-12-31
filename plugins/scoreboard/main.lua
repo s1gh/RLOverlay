@@ -1,12 +1,6 @@
--- Keep the score during goal replays, but never show an empty menu clock.
+-- Wait for the first complete score and clock.
 rl.visibleWhen(function(m)
-    return m.mode == "match"
-        and m.score ~= nil
-        and m.seconds ~= nil
-        and m.phase ~= "none"
-        and m.phase ~= "lobby"
-        and m.phase ~= "ended"
-        and m.phase ~= "podium"
+    return m.score ~= nil and m.seconds ~= nil
 end)
 
 local function reset()

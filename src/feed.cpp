@@ -5,6 +5,8 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QNetworkProxy>
+#include <QTcpSocket>
+#include <iterator>
 
 static constexpr int staleMs = 2500;
 
@@ -32,10 +34,79 @@ QString SnapshotRate::description(qint64 now) const {
   return hz > 0 ? QString::number(hz, 'f', 1) + " Hz" : "Measuring update rate";
 }
 
+// Qt 6.9.1 calls disconnect() on the old TCP socket in open() and teardown.
+// Detach its destroyed hook explicitly just before Qt discards the socket,
+// avoiding the wildcard warning without filtering application diagnostics.
+static void prepareSocketRelease(QWebSocket &socket) {
+#if defined(Q_OS_WIN) && QT_VERSION == QT_VERSION_CHECK(6, 9, 1)
+  for (auto *tcp : socket.findChildren<QTcpSocket *>(Qt::FindDirectChildrenOnly))
+    QObject::disconnect(tcp, &QObject::destroyed, &socket, nullptr);
+#else
+  Q_UNUSED(socket)
+#endif
+}
+
+Feed::~Feed() {
+  socket.disconnect(this);
+  prepareSocketRelease(socket);
+}
+
+#ifdef Q_OS_WIN
+int HandshakeRetries::delayMs(bool upgradePending,
+                              QAbstractSocket::SocketError error) {
+  // Rocket League can accept TCP and close the socket during the WebSocket
+  // upgrade. Limit fast retries to a brief burst, then back off.
+  static constexpr int retryMs[] = {125, 125, 125, 125, 125, 125,
+                                    125, 125, 250, 500, 1000};
+  if (!upgradePending || error != QAbstractSocket::RemoteHostClosedError)
+    earlyCloses = 0;
+  else if (earlyCloses < std::ssize(retryMs))
+    return retryMs[earlyCloses++];
+  return 2000;
+}
+#endif
+
 void Feed::live(int port) {
   socket.setProxy(QNetworkProxy::NoProxy);
   socket.setMaxAllowedIncomingMessageSize(1024 * 1024);
   socket.setMaxAllowedIncomingFrameSize(1024 * 1024);
+#ifdef Q_OS_WIN
+  // Time the WebSocket opening separately from the retry delay. The first
+  // write is the upgrade request, before any Stats API commands can run.
+  connect(&socket, &QWebSocket::bytesWritten, this, [this](qint64 bytes) {
+    auto &trace = connectionTrace;
+    if (trace.attempts && trace.written < 0 && bytes > 0)
+      trace.written = trace.clock.elapsed() - trace.started;
+  });
+  connect(&socket, &QWebSocket::errorOccurred, this,
+          [this](QAbstractSocket::SocketError error) {
+            auto &trace = connectionTrace;
+            if (!trace.attempts)
+              return;
+            const auto reason = socket.errorString().simplified().left(160);
+            if (reason == trace.lastError && !trace.lastError.isNull())
+              return;
+            trace.lastError = reason;
+            qInfo() << "Stats API port" << webPort << "attempt" << trace.attempts
+                    << "failed after" << trace.clock.elapsed() - trace.started
+                    << "ms" << (trace.written < 0 ? "before first write"
+                                                  : "after first write")
+                    << error << reason;
+          });
+  connect(&socket, &QWebSocket::connected, this, [this] {
+    auto &trace = connectionTrace;
+    const auto total = trace.clock.elapsed();
+    if (trace.attempts > 1 || total >= 1000) {
+      auto log = qInfo();
+      log << "Stats API port" << webPort << "connected on attempt"
+          << trace.attempts << "after" << total << "ms, final attempt"
+          << total - trace.started << "ms";
+      if (trace.written >= 0)
+        log << "with first write at" << trace.written << "ms";
+    }
+    trace = {};
+  });
+#endif
   connect(&socket, &QWebSocket::textMessageReceived, this,
           [this](const QString &s) { receive(s.toUtf8()); });
   connect(&socket, &QWebSocket::binaryMessageReceived, this, receive);
@@ -43,13 +114,29 @@ void Feed::live(int port) {
           [this] { connectionChanged(true); });
   connect(&socket, &QWebSocket::stateChanged, this,
           [this](QAbstractSocket::SocketState state) {
-            if (state == QAbstractSocket::UnconnectedState) {
-              connectionChanged(false);
-              timer.start(2000);
-            }
+            if (state != QAbstractSocket::UnconnectedState)
+              return;
+#ifdef Q_OS_WIN
+            // A completed upgrade clears the trace, including the retry count.
+            auto &trace = connectionTrace;
+            const int delay = trace.retries.delayMs(trace.written >= 0, socket.error());
+#else
+            constexpr int delay = 2000;
+#endif
+            connectionChanged(false);
+            timer.start(delay);
           });
   timer.setSingleShot(true);
   connect(&timer, &QTimer::timeout, this, [this] {
+    prepareSocketRelease(socket);
+#ifdef Q_OS_WIN
+    auto &trace = connectionTrace;
+    if (trace.attempts == 0)
+      trace.clock.start();
+    ++trace.attempts;
+    trace.started = trace.clock.elapsed();
+    trace.written = -1;
+#endif
     socket.open(QUrl(QString("ws://127.0.0.1:%1").arg(webPort)));
   });
   setPort(port);
@@ -60,6 +147,9 @@ void Feed::setPort(int port) {
     return;
   webPort = port;
   socket.abort();
+#ifdef Q_OS_WIN
+  connectionTrace = {};
+#endif
   timer.start(0);
 }
 

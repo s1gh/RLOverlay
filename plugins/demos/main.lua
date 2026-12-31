@@ -1,10 +1,6 @@
 -- Only the game clock spends combo time. Replays and countdowns cost nothing.
 local window = 20
 
-rl.visibleWhen(function(m)
-    return m.mode == "match" and m.phase ~= "lobby" and not m.isSpectating and m.isOnTeam ~= false
-end)
-
 -- Each position is a streak count. Keep the final treatment above ×20.
 local tiers = {
     [0] = { "READY", "idle" },

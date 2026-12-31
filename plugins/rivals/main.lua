@@ -140,8 +140,8 @@ local function refresh()
     return render(rl.players())
 end
 
-rl.visibleWhen(function(m)
-    return m.mode == "match" and m.phase ~= "lobby" and not m.isSpectating and m.isOnTeam ~= false and hasOtherPlayers
+rl.visibleWhen(function()
+    return hasOtherPlayers
 end)
 
 -- A join packet has no team. The next live roster tells us who is an opponent.

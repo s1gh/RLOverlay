@@ -9,6 +9,10 @@
 #include "settings.h"
 #include <QApplication>
 #include <QGraphicsOpacityEffect>
+#ifdef Q_OS_WIN
+#include <QPainter>
+#include <QStyleOptionFocusRect>
+#endif
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QSignalSpy>
@@ -59,6 +63,14 @@ static void testDisplays(Focus::Gate &gate, Plugin *hud, Console *console) {
             QRect(QPoint(), screen->size()).bottomRight());
     }
   };
+#ifdef Q_OS_WIN
+  // Manually opening in windowed mode consumes the pending --console.
+  // The subsequent resize must leave the console open.
+  gate.update(Window::WindowedGame, main);
+  CHECK(registered && !console->isVisible());
+  shortcut(1);
+  CHECK(console->isVisible());
+#endif
   gate.update(Window::Game, side);
   verify(expected);
   gate.update(Window::Game, main);
@@ -152,6 +164,28 @@ static void testSettings(Focus::Gate &gate, Console *console) {
   click("page-5");
   click("theme-rose-pine");
   CHECK(console->appearance().theme->id == "rose-pine");
+#ifdef Q_OS_WIN
+  // The theme provides its own focus cues. The native focus primitive
+  // must not draw a second dotted rectangle, even after a theme change.
+  auto checkFocusFrame = [](QWidget *control) {
+    CHECK(control);
+    QStyleOptionFocusRect option;
+    option.initFrom(control);
+    option.state |= QStyle::State_HasFocus | QStyle::State_KeyboardFocusChange;
+    option.rect = QRect(4, 4, 72, 24);
+    QImage blank(80, 32, QImage::Format_ARGB32_Premultiplied);
+    blank.fill(Qt::black);
+    QImage painted = blank;
+    QPainter painter(&painted);
+    control->style()->drawPrimitive(QStyle::PE_FrameFocusRect, &option,
+                                    &painter, control);
+    painter.end();
+    CHECK(painted == blank);
+  };
+  checkFocusFrame(panel->findChild<QPushButton *>("page-5"));
+  checkFocusFrame(panel->findChild<QPushButton *>("done"));
+  checkFocusFrame(panel->findChild<QSlider *>("settingsOpacity"));
+#endif
   auto opacity = [panel](QString id, int value) {
     auto *slider = panel->findChild<QSlider *>(id);
     CHECK(slider && slider->isVisible());
@@ -247,6 +281,42 @@ static void testSettings(Focus::Gate &gate, Console *console) {
   click("togglePlugin");
   auto *session = plugin("session");
   CHECK(session && session->storage.isEmpty() && session->isVisible());
+  CHECK(previewRect() == sessionPreview);
+
+  click("pluginVisibility");
+  auto visibilityOption = [panel](QString key) {
+    auto *control = panel->findChild<QPushButton *>("visibility-" + key);
+    CHECK(control && control->isVisible() &&
+          !control->accessibleName().isEmpty());
+    return control->isChecked();
+  };
+  for (const auto &key : WidgetVisibility::keys)
+    CHECK(visibilityOption(key) ==
+          session->visibilityOptions().defaultFor(key));
+  CHECK(!panel->findChild<QPushButton *>("resetVisibility")->isEnabled());
+  click("visibility-match");
+  CHECK(!visibilityOption("match") && !session->isVisible());
+  click("visibility-freeplay");
+  CHECK(visibilityOption("freeplay") && !session->isVisible());
+  CHECK(plugin("session") == session && session->storage.isEmpty());
+  click("plugin-shots");
+  CHECK(visibilityOption("match") && !visibilityOption("freeplay"));
+  click("plugin-session");
+  CHECK(!visibilityOption("match") && visibilityOption("freeplay"));
+  click("resetVisibility");
+  CHECK(session->isVisible() &&
+        session->visibilityOptions().overrides.isEmpty());
+  click("plugin-velocity");
+  CHECK(!plugin("velocity") && !visibilityOption("postMatch"));
+  click("visibility-postMatch");
+  CHECK(!plugin("velocity") && visibilityOption("postMatch"));
+  click("togglePlugin");
+  CHECK(plugin("velocity")->visibilityOptions().enabled("postMatch"));
+  click("visibility-postMatch");
+  CHECK(plugin("velocity")->visibilityOptions().overrides.isEmpty());
+  click("togglePlugin");
+  click("plugin-session");
+  click("pluginOverview");
   CHECK(previewRect() == sessionPreview);
 
   // Toggling an unrelated plugin must never unmap the live HUD.
@@ -755,6 +825,11 @@ void Focus::watch(QObject &owner, Gate &gate) {
       shortcut(id);
     CHECK(!console->isVisible() && !window<Editor>());
 
+#ifdef Q_OS_WIN
+    // The titled startup window has focus before it fills the monitor.
+    gate.update(Window::WindowedGame);
+    CHECK(registered && !console->isVisible());
+#endif
     gate.update(Window::Game);
     CHECK(registered && hud->isVisible() && console->isVisible());
     auto *input = console->findChild<QLineEdit *>("command");

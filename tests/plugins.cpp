@@ -7,8 +7,80 @@
 #include <QTemporaryDir>
 #include <QtTest/QTest>
 
+static void testVisibilityPreferences() {
+  QTemporaryDir tmp;
+  CHECK(tmp.isValid());
+  const auto path = tmp.filePath("plugins.json");
+  const QDir root("plugins");
+  Api api;
+  api.mode = "match";
+  api.phase = "live";
+  Motion motion;
+  const QJsonObject changes{{"match", false}, {"postMatch", true}};
+  {
+    Plugins host(root, path, api, motion, {});
+    CHECK(host.load("velocity", true).isEmpty());
+    auto *v = host.find("velocity");
+    CHECK(v && v->visibleInMatch());
+    CHECK(host.setOption("velocity", "units", "mph").contains("saved"));
+    int transitions = 0;
+    host.visibilityChanged = [&] { ++transitions; };
+    auto options = v->visibilityOptions();
+    options.set("freeplay", true);
+    CHECK(options.overrides.value("freeplay").toBool());
+    options.set("freeplay", false);
+    options.set("match", false);
+    options.set("postMatch", true);
+    CHECK(options.overrides == changes);
+    CHECK(host.saveVisibility("velocity", changes).isEmpty());
+    CHECK(!v->visibleInMatch() && transitions == 1);
+    CHECK(host.find("velocity") == v && v->settings["units"] == "mph");
+    CHECK(!host.saveVisibility("velocity", {{"freePlay", true}}).isEmpty());
+    CHECK(!host.saveVisibility("velocity", {{"match", "no"}}).isEmpty());
+    CHECK(v->visibilityOptions().overrides == changes);
+    CHECK(host.load("velocity").isEmpty());
+    CHECK(!host.find("velocity")->visibleInMatch());
+  }
+  {
+    Plugins host(root, path, api, motion, {});
+    CHECK(host.load().isEmpty());
+    auto *v = host.find("velocity");
+    CHECK(v && !v->visibleInMatch() &&
+          v->visibilityOptions().overrides == changes);
+    CHECK(host.find("shots")->visibleInMatch());
+    auto *score = host.find("scoreboard");
+    CHECK(!score->visibleInMatch()); // The Lua rule needs a score and clock.
+    CHECK(host.saveVisibility("scoreboard", {{"postMatch", true}}).isEmpty());
+    score->updateVisibility({{"mode", "match"}, {"phase", "ended"}});
+    CHECK(!score->visibleInMatch());
+    v->updateVisibility({{"mode", "match"}, {"phase", "ended"}});
+    CHECK(v->visibleInMatch());
+    CHECK(host.saveVisibility("velocity", {}).isEmpty());
+    CHECK(!v->visibleInMatch() && v->settings["units"] == "mph");
+    CHECK(host.saveVisibility("velocity", changes).isEmpty());
+    CHECK(host.resetOptions("velocity").contains("saved"));
+    CHECK(!v->visibleInMatch() && v->settings == v->defaults);
+    CHECK(v->visibilityOptions().overrides.isEmpty());
+  }
+  QFile file(path);
+  CHECK(file.open(QIODevice::ReadOnly));
+  const auto saved = QJsonDocument::fromJson(file.readAll())
+                         .object()
+                         .value(root.absolutePath())
+                         .toObject();
+  CHECK(!saved.value("velocity").toObject().contains("visibility"));
+  CHECK(saved.value("scoreboard").toObject().contains("visibility"));
+  // A failed save must leave the running widget and its preferences intact.
+  Plugins blocked(root, path + "/blocked.json", api, motion, {});
+  CHECK(blocked.load().isEmpty());
+  CHECK(!blocked.saveVisibility("shots", {{"match", false}}).isEmpty());
+  CHECK(blocked.find("shots")->visibleInMatch());
+  CHECK(blocked.find("shots")->visibilityOptions().overrides.isEmpty());
+}
+
 int main(int argc, char **argv) {
   QApplication app(argc, argv);
+  testVisibilityPreferences();
   QTemporaryDir tmp;
   CHECK(tmp.isValid());
   auto file = tmp.filePath("plugins.json");

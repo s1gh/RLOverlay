@@ -125,7 +125,9 @@ static QString snapshotMode(const QJsonObject &data, const QJsonObject &game,
   // bReplay can arrive one packet before GoalReplayStart.
   if (game["bReplay"].toBool())
     return inMatch ? "match" : "replay";
-  if (playlist == 6 || !data["MatchGuid"].toString().isEmpty() ||
+  // A partial snapshot (for example, just ball speed) does not end an
+  // established match. Explicit practice and replay signals take priority.
+  if (inMatch || playlist == 6 || !data["MatchGuid"].toString().isEmpty() ||
       (game["TimeSeconds"].isDouble() && game["Teams"].toArray().size() >= 2))
     return "match";
   return "unknown";

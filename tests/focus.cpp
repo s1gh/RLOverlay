@@ -84,5 +84,43 @@ int main() {
   gate.update(Window::Passive);
   gate.update(Window::Other);
   CHECK(!gate.active && !gate.hudVisible);
+#ifdef Q_OS_WIN
+  const QRect display(-1920, 0, 1920, 1080);
+  const QRect splash(-1360, 320, 800, 440);
+  CHECK(windowsGameWindow(u"SplashScreen", true, splash, display) == Window::Other);
+  CHECK(windowsGameWindow(u"Popup", false, splash, display) == Window::Other);
+  CHECK(windowsGameWindow(u"Game", false, display.translated(400, 0), display) ==
+        Window::Other);
+  CHECK(windowsGameWindow(u"Game", false, display, display) == Window::Game);
+  CHECK(windowsGameWindow(u"Game", true, {}, display) == Window::Other);
+  const auto startup = windowsGameWindow(u"Game", true, {-1600, 180, 1280, 720}, display);
+  CHECK(startup == Window::WindowedGame);
+  int opens = 0;
+  gate.redraw = [&] { opens += gate.autoOpenPanels; };
+  gate.update(windowsFocus(startup, false, false));
+  CHECK(gate.active && !gate.autoOpenPanels && opens == 0);
+  const int beforeResize = changes;
+  gate.update(windowsFocus(Window::Game, false, false));
+  gate.update(windowsFocus(Window::Game, false, false));
+  CHECK(opens == 1 && changes == beforeResize);
+  gate.update(windowsFocus(Window::Overlay, true, false));
+  CHECK(gate.active && gate.hudVisible);
+  const int beforeSwitch = changes;
+  gate.update(windowsFocus(Window::Other, true, true));
+  gate.update(windowsFocus(Window::Other, true, true));
+  CHECK(!gate.active && gate.hudVisible && changes == beforeSwitch + 1);
+  // Clicking directly back into the panel restores the overlay shortcuts.
+  gate.update(windowsFocus(Window::Overlay, true, false));
+  CHECK(gate.active && gate.hudVisible && changes == beforeSwitch + 2);
+  gate.update(windowsFocus(Window::Other, true, false));
+  CHECK(!gate.active && !gate.hudVisible);
+  gate.update(windowsFocus(Window::Other, true, true));
+  CHECK(!gate.hudVisible);
+  gate.update(windowsFocus(Window::Game, false, false));
+  gate.update(windowsFocus(Window::Other, true, true));
+  // The game was minimized while the other display still had focus.
+  gate.update(windowsFocus(Window::Other, false, true));
+  CHECK(!gate.active && !gate.hudVisible);
+#endif
   return 0;
 }

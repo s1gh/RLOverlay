@@ -4,6 +4,9 @@
 #include <QApplication>
 #include <QJsonArray>
 #include <QJsonDocument>
+#ifdef Q_OS_WIN
+#include <QScopedValueRollback>
+#endif
 
 Overlay::Overlay(const QCommandLineParser &options, Profile &player,
                  QScreen *screen, const QString &layoutPath, bool liveGame)
@@ -13,8 +16,9 @@ Overlay::Overlay(const QCommandLineParser &options, Profile &player,
       configDir(QFileInfo(file).absolutePath()), target(screen),
       store(file, screen->name(), cli.value("layout")),
       panelSurface(!dev && !listener && !cli.isSet("preview") &&
-                           QGuiApplication::platformName().startsWith("wayland")
-                       ? std::make_unique<QWidget>()
+                           (QGuiApplication::platformName().startsWith("wayland") ||
+                            (live && QGuiApplication::platformName() == "windows"))
+                       ? std::make_unique<PanelSurface>()
                        : nullptr),
       console(configDir + "/console.ini", panelSurface.get()),
       shortcuts(configDir + "/shortcuts.json"), chat(configDir + "/chat.json"),
@@ -25,6 +29,11 @@ Overlay::Overlay(const QCommandLineParser &options, Profile &player,
               live ? cli.values("allow-commands") : QStringList{}),
       metrics(cli.isSet("diagnostics") && !cli.value("warmup").toInt()) {
   qApp->setProperty("targetMonitor", screen->name());
+#ifdef Q_OS_WIN
+  // Preserve menu clicks before the first Stats API connection.
+  if (panelSurface && !cli.isSet("no-menu-click-through"))
+    PanelInput::setMenuClickThrough(*panelSurface, true);
+#endif
   profile.api.display = screenInfo(screen);
   configureMotion(cli.isSet("profile") ? cli.value("profile")
                                        : store.profile());
@@ -163,6 +172,14 @@ void Overlay::send(const QString &event, const QJsonObject &data) {
   const auto oldMode = profile.api.mode;
   const bool wasSavedReplay = profile.api.historyReplay;
   const bool hadSnapshot = !profile.api.state.isEmpty();
+#ifdef Q_OS_WIN
+  // On a game restart Windows can announce the foreground window before
+  // it's visible. Recheck the actual foreground, never infer focus from data.
+  if (live && focus.refreshForeground &&
+      (event == "Connected" ||
+       (!focus.autoOpenPanels && !hadSnapshot && event == "UpdateState")))
+    focus.refreshForeground();
+#endif
   const bool wasReady = gameReady;
   const auto previousMatch = profile.matchId();
   const bool wasPlaying = wasReady && oldMode == "match" && profile.api.onTeam;
@@ -176,7 +193,11 @@ void Overlay::send(const QString &event, const QJsonObject &data) {
       !cli.isSet("no-menu-click-through")) {
     const bool menu = feed.connected() && api.state.isEmpty() &&
                       api.phase == "none" && !api.historyReplay;
+#ifdef Q_OS_WIN
+    PanelInput::setMenuClickThrough(*panelSurface, menu || !feed.connected());
+#else
     PanelInput::setMenuClickThrough(*panelSurface, menu);
+#endif
   }
   if (previousMatch != profile.matchId() || !gameReady)
     chat.cancel();
@@ -214,7 +235,8 @@ void Overlay::send(const QString &event, const QJsonObject &data) {
         match = item.data;
         break;
       }
-  } else if (oldPhase != profile.api.phase || oldMode != profile.api.mode ||
+  } else if (event == "IdentityChanged" || oldPhase != profile.api.phase ||
+             oldMode != profile.api.mode ||
              wasSavedReplay != profile.api.historyReplay ||
              (hadSnapshot && profile.api.state.isEmpty())) {
     match = Events::match(profile.api);
@@ -281,6 +303,10 @@ void Overlay::edit() {
   }
   if (!target)
     return;
+#ifdef Q_OS_WIN
+  // Switching from a panel to the editor keeps focus in the overlay.
+  QScopedValueRollback handoff(focus.returnToGame, std::function<void(WId)>{});
+#endif
   console.dismiss();
   if (settings)
     settings->hide();
@@ -355,6 +381,9 @@ void Overlay::action(int id) {
     chat.trigger(id - 4);
     return;
   }
+  // A manual panel shortcut supersedes a deferred launch or resume.
+  if (id != 2)
+    pendingAction = 0;
   chat.cancel();
   if (id == 1 && settings && settings->playerNoticeVisible())
     id = openSettings;
@@ -556,11 +585,11 @@ int Overlay::run() {
 
   if (!listener) {
     watchMonitors();
-    int pendingAction = dev                                     ? 1
-                        : (onboarding || cli.isSet("settings")) ? openSettings
-                        : cli.isSet("edit")                     ? 3
-                        : cli.isSet("console")                  ? 1
-                                                                : 0;
+    pendingAction = dev                                     ? 1
+                    : (onboarding || cli.isSet("settings")) ? openSettings
+                    : cli.isSet("edit")                     ? 3
+                    : cli.isSet("console")                  ? 1
+                                                            : 0;
     installShortcuts();
     focus.changed = [this](bool active) {
       if (!active)
@@ -582,10 +611,11 @@ int Overlay::run() {
       }
     };
     // The game can stay visible while another monitor has keyboard focus.
-    focus.redraw = [this, pendingAction, resumeConsole = false]() mutable {
+    focus.redraw = [this] {
       if (!focus.hudVisible && console.isVisible()) {
         // An explicit close may still be animating when focus changes.
-        resumeConsole = console.isOpen();
+        if (console.isOpen())
+          pendingAction = resumeConsole;
         console.dismiss();
       }
       if (!focus.hudVisible && closingEditor)
@@ -600,16 +630,23 @@ int Overlay::run() {
         pendingAction = openSettings;
         settings->hide();
       }
-      if (focus.active && resumeConsole) {
-        resumeConsole = false;
-        console.resume();
-      } else if (focus.active && pendingAction) {
+      if (focus.autoOpenPanels && pendingAction) {
         int id = pendingAction;
         pendingAction = 0;
-        action(id);
+        if (id == resumeConsole)
+          console.resume();
+        else
+          action(id);
       }
       showHud();
     };
+#ifdef Q_OS_WIN
+    if (panelSurface)
+      panelSurface->returnToGame = [this](WId panel) {
+        if (focus.active && focus.returnToGame)
+          focus.returnToGame(panel);
+      };
+#endif
     if (dev || cli.isSet("preview"))
       focus.update(Focus::Window::Game);
     else
@@ -646,8 +683,13 @@ int Overlay::run() {
         qInfo() << "Connected to Stats API";
       } else if (!offline) {
         console.setConnection("Reconnecting", true);
+#ifdef Q_OS_WIN
+        console.write("Stats API unavailable. Retrying automatically.",
+                      Console::Warning);
+#else
         console.write("Stats API unavailable. Retrying every two seconds.",
                       Console::Warning);
+#endif
         send("Disconnected", {});
       }
       offline = !connected;

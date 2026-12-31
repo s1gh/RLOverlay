@@ -53,6 +53,61 @@ public:
 
 int main(int argc, char **argv) {
   QApplication app(argc, argv);
+#ifdef Q_OS_WIN
+  // Inspect the probe events without inserting any input into the desktop.
+  ChatKeyboard probe{"gg", 20};
+  CHECK(!probe.scanText);
+  const HKL layout = GetKeyboardLayout(0);
+  CHECK(!chatTextScan(L'\r', layout).scan);
+  CHECK(!chatTextScan(L'g', nullptr).scan);
+  ChatKeyboard embedded{"tg\rg\r", 20, true};
+  CHECK(embedded.scanText);
+  CHECK(!embedded.resolve(layout) && embedded.scans.isEmpty());
+  ChatKeyboard noSubmit{"tgg", 20, true};
+  CHECK(!noSubmit.resolve(layout));
+  if (chatTextScan(L'g', layout).scan) {
+    for (const auto binding : {QChar('t'), QChar('y')}) {
+      ChatKeyboard live{binding + QStringLiteral("gg\r"), 20, true};
+      CHECK(live.scanText && live.resolve(layout));
+      CHECK(live.scans.size() == 4);
+      CHECK(live.scans.first().scan ==
+            MapVirtualKeyExW(binding.toUpper().unicode(), MAPVK_VK_TO_VSC_EX,
+                             layout));
+      CHECK(!live.scans.first().shift && !live.scans.last().shift);
+      CHECK(live.scans[1].scan == chatTextScan(L'g', layout).scan);
+      CHECK(live.scans[2].scan == live.scans[1].scan);
+      CHECK(live.scans.last().scan ==
+            MapVirtualKeyExW(VK_RETURN, MAPVK_VK_TO_VSC_EX, layout));
+    }
+  }
+  for (const auto c : QStringLiteral("gg Good Luck, Have Fun!")) {
+    const auto key = chatTextScan(c.unicode(), layout);
+    const SHORT vk = VkKeyScanExW(c.unicode(), layout);
+    if (vk == -1 || HIBYTE(vk) > 1) {
+      CHECK(!key.scan);
+      continue;
+    }
+    CHECK(key.scan && MapVirtualKeyExW(key.scan, MAPVK_VSC_TO_VK_EX, layout) ==
+                          LOBYTE(vk));
+    CHECK(bool(key.shift) == bool(HIBYTE(vk)));
+    if (key.shift)
+      CHECK(MapVirtualKeyExW(key.shift, MAPVK_VSC_TO_VK_EX, layout) == VK_LSHIFT);
+    INPUT press[2]{}, release[2]{};
+    const UINT count = chatScanEvents(key, true, press);
+    CHECK(count == (key.shift ? 2u : 1u));
+    CHECK(chatScanEvents(key, false, release) == count);
+    CHECK(release[0].ki.wScan == key.scan);
+    if (key.shift)
+      CHECK(press[0].ki.wScan == key.shift);
+    for (UINT i = 0; i < count; ++i) {
+      const auto &up = release[count - 1 - i];
+      CHECK(press[i].type == INPUT_KEYBOARD && !press[i].ki.wVk);
+      CHECK(press[i].ki.dwFlags == KEYEVENTF_SCANCODE);
+      CHECK(up.ki.dwFlags == (KEYEVENTF_SCANCODE | KEYEVENTF_KEYUP));
+      CHECK(press[i].ki.wScan == up.ki.wScan);
+    }
+  }
+#endif
 #ifdef Q_OS_LINUX
   QTemporaryFile sharedMap;
   CHECK(sharedMap.open() && sharedMap.write("layout") == 6 &&

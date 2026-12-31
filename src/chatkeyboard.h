@@ -28,19 +28,64 @@ struct ChatKeyboard {
 
 #ifdef Q_OS_WIN
   HWND target = nullptr;
+  bool scanText = chat;
+  HKL layout = nullptr;
+  QList<ChatScanKey> scans;
   bool prepare() { return true; }
+  bool resolve(HKL gameLayout) {
+    layout = gameLayout;
+    scans.clear();
+    unsupported = {};
+    if (!layout || (chat && (message.size() < 3 || !message.endsWith('\r'))))
+      return false;
+    for (int i = 0; i < message.size(); ++i) {
+      const auto c = message.at(i);
+      ChatScanKey key;
+      if (chat && i == 0) {
+        if (c < 'a' || c > 'z')
+          return false;
+        key = chatBindingScan(c.unicode() - 'a' + 'A', layout);
+      } else if (chat && i == message.size() - 1) {
+        key = chatBindingScan(VK_RETURN, layout);
+      } else {
+        key = chatTextScan(c.unicode(), layout);
+      }
+      if (!key.scan) {
+        unsupported = c;
+        scans.clear();
+        return false;
+      }
+      scans.append(key);
+    }
+    return true;
+  }
   bool start() {
     target = GetForegroundWindow();
-    return target != nullptr;
+    if (!scanText || !target)
+      return target != nullptr;
+    const DWORD thread = GetWindowThreadProcessId(target, nullptr);
+    return thread && resolve(GetKeyboardLayout(thread));
   }
   void stop() {}
 
   bool send(int index, bool pressed) {
     if (pressed && GetForegroundWindow() != target)
       return false;
-    return sendChatKey(message.at(index).unicode(),
-                       chat && (index == 0 || index == message.size() - 1),
-                       pressed);
+    if (scanText) {
+      if (pressed) {
+        const DWORD thread = GetWindowThreadProcessId(target, nullptr);
+        if (!thread || GetKeyboardLayout(thread) != layout ||
+            (GetKeyState(VK_CAPITAL) & 1) ||
+            (GetAsyncKeyState(VK_CONTROL) & 0x8000) ||
+            (GetAsyncKeyState(VK_MENU) & 0x8000) ||
+            (GetAsyncKeyState(VK_SHIFT) & 0x8000) ||
+            (GetAsyncKeyState(VK_LWIN) & 0x8000) ||
+            (GetAsyncKeyState(VK_RWIN) & 0x8000))
+          return false;
+      }
+      return sendChatScan(scans.at(index), pressed);
+    }
+    return sendChatUnicode(message.at(index).unicode(), pressed);
   }
 #else
   zwp_virtual_keyboard_manager_v1 *manager = nullptr;

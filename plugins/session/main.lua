@@ -1,10 +1,6 @@
 -- One result per match ID, scoped to the selected account.
 local account, results, seen, session
 
-rl.visibleWhen(function(m)
-    return m.mode == "match" and not m.isSpectating and m.isOnTeam ~= false
-end)
-
 local function newSession()
     return { wins = 0, losses = 0, streak = 0, best = 0, recent = "" }
 end

@@ -98,6 +98,56 @@ static void push(lua_State *vm, const QJsonValue &value, int depth = 0) {
     lua_pushnil(vm);
 }
 
+const QStringList WidgetVisibility::keys{"match", "goalReplay", "postMatch",
+                                         "spectator", "freeplay", "training",
+                                         "savedReplay"};
+
+void WidgetVisibility::set(const QString &key, bool value) {
+  if (value == defaultFor(key))
+    overrides.remove(key);
+  else
+    overrides.insert(key, value);
+}
+
+static QString validateVisibility(const QJsonValue &value) {
+  if (!value.isObject())
+    return "plugin.json: Expected a visibility object";
+  const auto &keys = WidgetVisibility::keys;
+  const auto fields = value.toObject();
+  for (auto it = fields.begin(); it != fields.end(); ++it) {
+    if (!keys.contains(it.key()))
+      return "plugin.json: Unknown visibility." + it.key() +
+             ". Expected one of " + keys.join(", ");
+    if (!it.value().isBool())
+      return "plugin.json: Expected a boolean for visibility." + it.key();
+  }
+  return {};
+}
+
+// Select one activity. Spectator permission only widens the audience for
+// enabled match activities, including team selection before joining a side.
+bool WidgetVisibility::allows(const QJsonObject &m) const {
+  const auto mode = m.value("mode");
+  if (mode == "freeplay" || mode == "training")
+    return enabled(mode.toString());
+  if (mode == "replay" || m.value("isSavedReplay").toBool())
+    return enabled("savedReplay");
+  if (mode != "match")
+    return !defaults;
+  if ((m.value("isSpectating").toBool() || !m.value("isOnTeam").toBool(true)) &&
+      !enabled("spectator"))
+    return false;
+  const auto phase = m.value("phase");
+  if (phase == "none" || phase == "lobby")
+    return !defaults;
+  if (phase == "ended" || phase == "podium")
+    return enabled("postMatch");
+  if (phase == "replay" || m.value("isReplay").toBool())
+    return enabled("goalReplay");
+  // A mid-match connection can have a known mode but an unknown phase.
+  return enabled("match");
+}
+
 Plugin::Plugin(const QString &path, Api &game, bool allowCommands,
                Motion &animator, const QJsonObject &config)
     : motion(animator), api(game), commands(allowCommands) {
@@ -132,6 +182,16 @@ Plugin::Plugin(const QString &path, Api &game, bool allowCommands,
   enabled = config["enabled"].toBool(spec.value("enabled").toBool(true));
   if (!enabled)
     return;
+  if (spec.contains("visibility")) {
+    error = validateVisibility(spec.value("visibility"));
+    if (!error.isEmpty())
+      return;
+    visibility.defaults = spec.value("visibility").toObject();
+  }
+  const auto savedVisibility = config.value("visibility").toObject();
+  for (const auto &key : WidgetVisibility::keys)
+    if (const auto value = savedVisibility.value(key); value.isBool())
+      visibility.set(key, value.toBool());
   if (spec.contains("settings") && !spec.value("settings").isObject()) {
     error = "plugin.json: Expected a settings object";
     return;
@@ -348,12 +408,11 @@ Plugin::Plugin(const QString &path, Api &game, bool allowCommands,
         "Choose a non-reserved plugin directory name without spaces or dots";
     return;
   }
-  if (handlers.isEmpty() && !visibilityRule) {
+  if (handlers.isEmpty() && !visibilityRule && !visibility.defaults) {
     error = "main.lua: Register an event, visibility rule or console command";
     return;
   }
-  if (visibilityRule)
-    updateVisibility(Events::match(api));
+  updateVisibility(Events::match(api));
 }
 // Rasterize once per size, never on a match update.
 void Plugin::renderArt() {
@@ -660,11 +719,22 @@ void Plugin::paintEvent(QPaintEvent *event) {
   QWidget::paintEvent(event);
 }
 
+bool Plugin::applyVisibility(const QJsonObject &overrides) {
+  const bool before = visibleInMatch();
+  visibility.overrides = overrides;
+  contextVisible = visibility.allows(lastMatch);
+  return before != visibleInMatch();
+}
+
 bool Plugin::updateVisibility(const QJsonObject &match) {
-  if (!visibilityRule || !error.isEmpty() || match == lastMatch)
+  if (!error.isEmpty() || match == lastMatch)
     return false;
+  const bool before = visibleInMatch();
   lastMatch = match;
-  return invoke(visibilityRule, "rl.visibleWhen", match, false);
+  contextVisible = visibility.allows(match);
+  if (visibilityRule)
+    invoke(visibilityRule, "rl.visibleWhen", match, false);
+  return before != visibleInMatch();
 }
 
 bool Plugin::deliver(const QString &event, const QJsonObject &payload,

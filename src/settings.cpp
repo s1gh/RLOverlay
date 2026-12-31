@@ -288,7 +288,7 @@ void Settings::applyStyle() {
   QColor background(look.theme->base);
   background.setAlphaF(look.settingsOpacity / 100.);
   surface->setStyleSheet(look.theme
-                             ->style(R"(
+                             ->panelStyle(R"(
     #settings {background:%1;border:1px solid @border;border-radius:15px;}
     QWidget {background:transparent;color:@text;font-size:14px;}
     QLabel {color:@muted;}
@@ -338,6 +338,10 @@ void Settings::applyStyle() {
     QPushButton:pressed {background:@hover;}
     QPushButton:checked {background:@selected;border-color:@border;color:@accent;}
     QPushButton[kind="nav"]:checked {border-color:transparent;border-bottom:2px solid @accent;color:@accent;background:transparent;}
+    QPushButton[kind="pluginTab"] {padding:5px 10px;color:@muted;background:transparent;border-color:transparent;}
+    QPushButton[kind="pluginTab"]:hover {background:@hover;color:@text;}
+    QPushButton[kind="pluginTab"]:checked {background:@selected;border-color:@border;color:@accent;}
+    QPushButton[kind="pluginTab"]:focus {border-color:@accent;}
     QPushButton[kind="primary"] {background:@accent;color:@base;border-color:@accent;}
     QPushButton[kind="primary"]:hover, QPushButton[kind="primary"]:focus {background:@accent;border-color:@text;}
     QPushButton[kind="danger"] {color:@error;}
@@ -466,6 +470,7 @@ Settings::Settings(Overlay &session)
 
 void Settings::open() {
   allAccounts = false;
+  editingVisibility = false;
   waitingForPlayer = false;
   playerNotice.reset();
   auto size = app.target->size();
@@ -546,6 +551,11 @@ void Settings::refresh(const QString &notice) {
   if (focusWidget() && scroll->isAncestorOf(focusWidget()))
     focusName = focusWidget()->objectName();
   clearPage();
+#ifdef Q_OS_WIN
+  // Reserve the scrollbar width before enabling a plugin adds more rows.
+  scroll->setVerticalScrollBarPolicy(page == PluginsPage ? Qt::ScrollBarAlwaysOn
+                                                         : Qt::ScrollBarAsNeeded);
+#endif
   auto *content = new QWidget;
   auto *body = new QVBoxLayout(content);
   const int inset = height() < 630 ? 12 : 20;
@@ -790,26 +800,55 @@ void Settings::pluginPage(QVBoxLayout *body) {
     description->setContentsMargins(0, 5, 0, 5);
     details->addWidget(description);
   }
+  auto *views = row(details);
+  views->setSpacing(5);
+  auto *group = new QButtonGroup(views);
+  for (bool visibility : {false, true}) {
+    auto *tab = button(
+        visibility ? "Visibility" : "Overview",
+        visibility ? "pluginVisibility" : "pluginOverview",
+        [this, visibility] {
+          if (editingVisibility != visibility) {
+            editingVisibility = visibility;
+            refresh();
+          }
+        },
+        "pluginTab");
+    tab->setCheckable(true);
+    tab->setChecked(editingVisibility == visibility);
+    group->addButton(tab);
+    views->addWidget(tab);
+  }
+  views->addStretch();
+  if (editingVisibility) {
+    if (plugin) {
+      visibilityPage(details, *plugin, true);
+    } else {
+      // Use the same isolated sample as Overview, without enabling the HUD.
+      WidgetPreview preview(app.manager, id, app.profile.api.display,
+                            app.rendering, app.console.appearance());
+      visibilityPage(details, preview.sample(), false);
+    }
+    details->addStretch();
+    return;
+  }
   auto *preview = new WidgetPreview(app.manager, id, app.profile.api.display,
                                     app.rendering, app.console.appearance());
   const auto &sample = preview->sample();
   // Keep the preview frame stable when switching plugins or toggling options.
   preview->setFixedHeight(height() < 630 ? 248 : 272);
   details->addWidget(preview);
-  auto *caption = row(details);
-  caption->addWidget(label("PREVIEW", "section"));
   if (sample.error.isEmpty()) {
-    caption->addWidget(label(QString("%1 × %2 px")
-                                 .arg(sample.original.width())
-                                 .arg(sample.original.height()),
-                             "hint"));
-    caption->addStretch();
+    views->addWidget(label(QString("%1 × %2 px")
+                               .arg(sample.original.width())
+                               .arg(sample.original.height()),
+                           "hint"));
     if (app.motion)
-      caption->addWidget(button(
+      views->addWidget(button(
           "▶   Replay animation", "replayPreview",
           [preview] { preview->replay(); }, "quiet"));
     else
-      caption->addWidget(label("Animations off", "hint"));
+      views->addWidget(label("Animations off", "hint"));
   }
   if (!plugin) {
     if (!sample.settings.isEmpty())
@@ -842,6 +881,70 @@ void Settings::pluginPage(QVBoxLayout *body) {
         }));
   }
   details->addStretch();
+}
+
+void Settings::visibilityPage(QVBoxLayout *body, const Plugin &plugin,
+                              bool enabled) {
+  if (!plugin.error.isEmpty()) {
+    body->addWidget(label(plugin.error));
+    return;
+  }
+  const auto id = plugin.id;
+  const auto options = plugin.visibilityOptions();
+  auto *head = row(body);
+  head->addWidget(label("SHOW WIDGET", "section"));
+  head->addStretch();
+  auto *reset = button(
+      "Reset visibility", "resetVisibility",
+      [this, id] { refreshPluginOptions(app.manager.saveVisibility(id, {})); },
+      "quiet");
+  reset->setEnabled(!options.overrides.isEmpty());
+  head->addWidget(reset);
+  if (!enabled)
+    body->addWidget(
+        label("These choices take effect when you enable the plugin.", "hint"));
+  if (plugin.hasVisibilityRule())
+    body->addWidget(
+        label("The plugin can also hide itself when its conditions aren't met.",
+              "hint"));
+
+  auto add = [this, body, id, options](const QString &key, const QString &name,
+                                       const QString &hint = {}) {
+    auto *line = row(body);
+    auto *copy = new QVBoxLayout;
+    copy->setSpacing(2);
+    copy->addWidget(label(name, "rowTitle"));
+    if (!hint.isEmpty())
+      copy->addWidget(label(hint, "hint"));
+    line->addLayout(copy, 1);
+    const bool on = options.enabled(key);
+    const QString initial =
+        options.defaultFor(key) ? "Default on" : "Default off";
+    if (options.overrides.contains(key))
+      line->addWidget(label(initial, "hint"));
+    auto *toggle = button(
+        on ? "On" : "Off", "visibility-" + key, [this, id, key, options, on] {
+          auto next = options;
+          next.set(key, !on);
+          refreshPluginOptions(app.manager.saveVisibility(id, next.overrides));
+        });
+    toggle->setAccessibleName(name);
+    toggle->setAccessibleDescription(hint + " " + initial);
+    toggle->setToolTip(initial);
+    toggle->setCheckable(true);
+    toggle->setChecked(on);
+    toggle->setMinimumWidth(72);
+    line->addWidget(toggle);
+  };
+  separator(body);
+  add("match", "Matches", "Includes countdowns, pauses and overtime.");
+  add("goalReplay", "Goal replays");
+  add("postMatch", "After the match", "Podium, final scoreboard and highlights.");
+  add("spectator", "While spectating", "Extends the match choices above to spectators.");
+  separator(body);
+  add("freeplay", "Free Play");
+  add("training", "Custom Training");
+  add("savedReplay", "Saved replays");
 }
 
 static QLabel *presetMap(const LayoutStore &preset, const Plugins &plugins,

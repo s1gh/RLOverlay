@@ -5,9 +5,25 @@
 #include "option.h"
 #include <QLabel>
 #include <QWidget>
+#include <optional>
 enum class HudState;
 struct lua_State;
 class HudLabel;
+
+struct WidgetVisibility {
+  static const QStringList keys;
+  std::optional<QJsonObject> defaults;
+  QJsonObject overrides;
+  bool defaultFor(const QString &key) const {
+    return !defaults || defaults->value(key).toBool();
+  }
+  bool enabled(const QString &key) const {
+    return overrides.value(key).toBool(defaultFor(key));
+  }
+  void set(const QString &key, bool value);
+  bool allows(const QJsonObject &match) const;
+};
+
 class Plugin final : public QWidget {
 public:
   explicit Plugin(const QString &path, Api &game, bool allowCommands,
@@ -30,7 +46,10 @@ public:
   QRect original, placed;
   ResizeMode resizeMode = ResizeMode::Proportional;
   bool updateVisibility(const QJsonObject &match);
-  bool visibleInMatch() const { return ruleVisible; }
+  const WidgetVisibility &visibilityOptions() const { return visibility; }
+  bool hasVisibilityRule() const { return visibilityRule != 0; }
+  bool applyVisibility(const QJsonObject &overrides);
+  bool visibleInMatch() const { return contextVisible && ruleVisible; }
   bool hiddenByUser = false;
   void place(QRect r);
   QPixmap editorImage(QSize previewSize = {});
@@ -80,6 +99,8 @@ private:
   Api &api;
   bool commands;
   bool loading = true;
+  WidgetVisibility visibility;
+  bool contextVisible = true;
   int visibilityRule = 0;
   bool ruleVisible = true;
   QJsonObject lastMatch;

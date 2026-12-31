@@ -393,7 +393,7 @@ void Console::style() {
   QColor background(look.theme == &themes[0] ? QString("#0c1320") : theme.base);
   background.setAlphaF(look.consoleOpacity);
   panel->setStyleSheet(theme
-                           .style(R"(
+                           .panelStyle(R"(
     #surface { background:%1;border:1px solid @border;border-top:none;border-bottom-left-radius:14px;border-bottom-right-radius:14px; }
     QLabel,QPushButton {font-size:14px;font-weight:600;color:@muted;background:transparent;}
     #brand {font-size:16px;color:@text;}

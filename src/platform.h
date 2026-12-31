@@ -6,8 +6,16 @@
 enum class HudState { Visible, Hidden, Transparent };
 HudState configureHudTransitions();
 void showHudWindow(QWidget &widget, QWidget *openPanel);
-// Console and Settings share one input surface over the game on Wayland.
-// Elsewhere each panel is its own window.
+// Keep one window mapped when switching between Console and Settings.
+class PanelSurface final : public QWidget {
+#ifdef Q_OS_WIN
+  void paintEvent(QPaintEvent *) override;
+
+public:
+  std::function<void(WId)> returnToGame;
+#endif
+};
+
 class PanelInput final : public QTimer {
   QWidget &panel;
   QWidget &surface;

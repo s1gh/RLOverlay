@@ -8,6 +8,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
+#include <QTcpSocket>
 #include <QTemporaryDir>
 #include <QWebSocketServer>
 #include <QtTest/QTest>
@@ -19,6 +20,40 @@ static void put(const QString &path, const QByteArray &bytes) {
   CHECK(f.open(QIODevice::WriteOnly));
   CHECK(f.write(bytes) == bytes.size());
 }
+
+#ifdef Q_OS_WIN
+static void testHandshakeRetries() {
+  HandshakeRetries retries;
+  const auto closed = QAbstractSocket::RemoteHostClosedError;
+  int total = 0;
+  for (int i = 0; i < 8; ++i)
+    total += retries.delayMs(true, closed);
+  CHECK(total == 1000);
+  for (int delay : {250, 500, 1000, 2000, 2000})
+    CHECK(retries.delayMs(true, closed) == delay);
+  CHECK(retries.delayMs(true, QAbstractSocket::ConnectionRefusedError) == 2000);
+  CHECK(retries.delayMs(true, closed) == 125);
+  CHECK(retries.delayMs(false, closed) == 2000);
+  CHECK(retries.delayMs(false, QAbstractSocket::SocketAccessError) == 2000);
+}
+
+static int retryTest() {
+  // Reserve an unused loopback port without accepting connections.
+  QTcpSocket reserved;
+  if (!reserved.bind(QHostAddress::LocalHost, 0, QAbstractSocket::DontShareAddress))
+    return 77;
+  int failures = 0;
+  Feed feed;
+  feed.connectionChanged = [&](bool connected) {
+    CHECK(!connected);
+    ++failures;
+  };
+  feed.receive = [](const QByteArray &) {};
+  feed.live(reserved.localPort());
+  CHECK(QTest::qWaitFor([&] { return failures >= 2; }, 10000));
+  return 0;
+}
+#endif
 
 static int reconnectTest() {
   QWebSocketServer first("one", QWebSocketServer::NonSecureMode);
@@ -42,6 +77,11 @@ static int reconnectTest() {
 
 int main(int argc, char **argv) {
   QApplication app(argc, argv);
+#ifdef Q_OS_WIN
+  testHandshakeRetries();
+  if (app.arguments().contains("--retry"))
+    return retryTest();
+#endif
   if (app.arguments().contains("--socket"))
     return reconnectTest();
   QTemporaryDir temp;

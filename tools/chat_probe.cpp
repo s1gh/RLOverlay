@@ -29,7 +29,10 @@ int gameTest(QApplication &app, ChatKeyboard &keyboard) {
     if (action != 1 || !gate.active || step.isActive())
       return;
     if (!keyboard.start()) {
-      qCritical("Could not create the virtual keyboard");
+      if (!keyboard.unsupported.isNull())
+        qCritical() << "Keyboard layout cannot type" << keyboard.unsupported;
+      else
+        qCritical("Could not prepare keyboard input");
       app.exit(1);
       return;
     }
@@ -43,7 +46,7 @@ int gameTest(QApplication &app, ChatKeyboard &keyboard) {
     if (!active && step.isActive()) {
       step.stop();
       keyboard.cancel(sent);
-      qWarning("Stopped · Rocket League lost focus");
+      qWarning("Stopped - Rocket League lost focus");
       app.exit(1);
     }
     enable(active);
@@ -59,7 +62,7 @@ int gameTest(QApplication &app, ChatKeyboard &keyboard) {
     const auto ms = elapsed.elapsed();
     const auto letter = keyboard.message.at(sent);
     if (!gate.active || !keyboard.advance(sent)) {
-      qWarning("Stopped · Game focus or input unavailable");
+      qWarning("Stopped - Game focus or input unavailable");
       app.exit(1);
       return;
     }
@@ -69,6 +72,8 @@ int gameTest(QApplication &app, ChatKeyboard &keyboard) {
                       << (keyboard.down ? "down" : "up") << ms << "ms";
   });
   QTimer::singleShot(60000, &owner, [&] {
+    if (step.isActive()) // F8 was pressed before the deadline.
+      return;
     qWarning("Test timed out");
     app.exit(1);
   });
@@ -87,7 +92,10 @@ int main(int argc, char **argv) {
   parser.addHelpOption();
   parser.addOption(
       {"game", "Test gg once in manually opened Rocket League chat."});
-  parser.addOption({"phrase", "Use the fixed sample “Good Luck, Have Fun!”."});
+  parser.addOption({"phrase", "Use the fixed sample \"Good Luck, Have Fun!\"."});
+#ifdef Q_OS_WIN
+  parser.addOption({"scan", "Use Windows scan codes with --game or --game --phrase."});
+#endif
   parser.addOption(
       {"hold", "Key hold in milliseconds (20, 30 or 40). The gap is 20 ms.",
        "ms", "20"});
@@ -102,6 +110,16 @@ int main(int argc, char **argv) {
                            ? QStringLiteral("Good Luck, Have Fun!")
                            : (game ? QStringLiteral("gg") : sample);
   ChatKeyboard keyboard{text, hold};
+#ifdef Q_OS_WIN
+  if (parser.isSet("scan")) {
+    if (!game) {
+      qCritical("--scan requires --game.");
+      return 2;
+    }
+    keyboard.scanText = true;
+    qInfo("Testing keyboard scan codes with a %d ms hold.", hold);
+  }
+#endif
   if (!keyboard.prepare()) {
     qCritical("Virtual keyboard unavailable or layout cannot type the sample.");
     return 1;
@@ -141,7 +159,8 @@ int main(int argc, char **argv) {
     keyboard.cancel(sent);
     elapsed.invalidate();
     result.setText(status);
-    qInfo().noquote() << status;
+    // The Windows terminal and Qt can use different code pages.
+    qInfo().noquote() << status.replace(QChar(0x00b7), QLatin1Char('-'));
   };
   auto focused = [&] {
 #ifdef Q_OS_WIN

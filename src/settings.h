@@ -4,6 +4,7 @@
 #include <memory>
 
 class Overlay;
+class Plugin;
 class LayoutStore;
 class QHBoxLayout;
 class QLabel;
@@ -39,6 +40,7 @@ private:
   PanelInput panelInput{*this};
   Page page = PluginsPage;
   QString selected;
+  bool editingVisibility = false;
   QWidget *tabs, *surface;
   void applyStyle();
   void appearancePage(QVBoxLayout *body);
@@ -52,6 +54,7 @@ private:
   void ask(const QString &question, std::function<void()> action);
   void refreshPluginOptions(const QString &notice);
   void pluginPage(QVBoxLayout *body);
+  void visibilityPage(QVBoxLayout *body, const Plugin &plugin, bool enabled);
   void layoutPage(QVBoxLayout *body);
   void activatePreset(LayoutStore next, const QString &notice);
   void deletePreset(const QString &name);

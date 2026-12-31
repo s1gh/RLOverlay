@@ -234,7 +234,14 @@ function rl.raw.on(name, callback) end
 ---@return RL.RawState?
 function rl.raw.state() end
 
----Register one visibility rule at startup. Hidden widgets still receive events.
+---Optional extra filter registered once at startup. Return a boolean.
+---Prefer plugin.json visibility for match, goalReplay, postMatch, freeplay,
+---training and savedReplay. spectator also permits viewing enabled match
+---contexts off-team. Omitted keys default to false when visibility is present.
+---Without that object all contexts default to allowed. Players can override
+---context defaults in Settings. This rule must still return true to show
+---the widget. Hidden widgets still receive events.
+---See README.md (Widget visibility) and examples/starter/plugin.json.
 ---@param rule fun(match: RL.Match): boolean
 function rl.visibleWhen(rule) end
 

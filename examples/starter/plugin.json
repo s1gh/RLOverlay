@@ -1,5 +1,9 @@
 {
   "api": 1,
+  "visibility": {
+    "match": true,
+    "spectator": true
+  },
   "name": "Shot Race",
   "description": "Compare blue and orange shots on goal",
   "x": 28,

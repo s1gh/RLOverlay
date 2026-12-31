@@ -1,15 +1,18 @@
 #include "console.h"
 #include "check.h"
 #include <QApplication>
+#ifdef Q_OS_WIN
+#include <QBackingStore>
+#endif
 #include <QScrollBar>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTextBlock>
 #include <QtTest/QTest>
 
-// Exercise the game-sized Wayland panel arrangement on the test desktop.
+// Exercise the game-sized Windows and Wayland panels on the test desktop.
 static void testSharedSurface(const QString &file) {
-  QWidget surface;
+  PanelSurface surface;
   Console console(file, &surface);
   QWidget settings(&surface);
   settings.hide();
@@ -28,7 +31,12 @@ static void testSharedSurface(const QString &file) {
   auto *input = console.findChild<QLineEdit *>("command");
   auto outside = surface.rect().bottomRight() - QPoint(5, 5);
   CHECK(!console.geometry().contains(outside));
-  CHECK(surface.grab().toImage().pixelColor(outside).alpha() == 0);
+  const int outsideAlpha = surface.grab().toImage().pixelColor(outside).alpha();
+#ifdef Q_OS_WIN
+  CHECK(outsideAlpha == 1);
+#else
+  CHECK(outsideAlpha == 0);
+#endif
   QTest::mouseMove(input);
   QTest::mouseMove(&surface, outside);
   QTest::mouseClick(&surface, Qt::LeftButton, {}, outside);
@@ -36,10 +44,44 @@ static void testSharedSurface(const QString &file) {
   QTest::keyClick(QGuiApplication::focusWindow(), Qt::Key_A);
   CHECK(input->text() == "a");
   const QPoint consoleOrigin = console.pos();
-  PanelInput::setMenuClickThrough(surface, true);
-  CHECK(surface.rect() == console.geometry());
-  CHECK(!surface.rect().contains(outside));
   QSignalSpy hidden(surface.windowHandle(), &QWindow::visibleChanged);
+#ifdef Q_OS_WIN
+  QSignalSpy resized(surface.windowHandle(), &QWindow::heightChanged);
+  QSignalSpy moved(surface.windowHandle(), &QWindow::xChanged);
+  int returnsToGame = 0;
+  QWidget game;
+  surface.returnToGame = [&](WId closing) {
+    CHECK(closing == surface.winId() && surface.isVisible());
+    CHECK(!console.isVisible() && !settings.isVisible());
+    ++returnsToGame;
+    if (game.isVisible())
+      game.activateWindow();
+  };
+#endif
+  auto checkMenu = [&](QWidget &panel) {
+#ifdef Q_OS_WIN
+    CHECK(surface.size() == screen && !panel.geometry().contains(outside));
+    CHECK(surface.grab().toImage().pixelColor(outside).alpha() == 0);
+#else
+    CHECK(surface.rect() == panel.geometry());
+    CHECK(!surface.rect().contains(outside));
+#endif
+  };
+  PanelInput::setMenuClickThrough(surface, true);
+  checkMenu(console);
+#ifdef Q_OS_WIN
+  // Connecting during play delivers the first game snapshot with the
+  // console already open. Change hit testing without moving the window.
+  console.setConnection("Connected");
+  console.write("Connected to the Stats API.");
+  PanelInput::setMenuClickThrough(surface, false);
+  QCoreApplication::processEvents();
+  CHECK(resized.isEmpty() && moved.isEmpty() && hidden.isEmpty());
+  CHECK(console.pos() == consoleOrigin && input->hasFocus() &&
+        input->text() == "a");
+  CHECK(surface.grab().toImage().pixelColor(outside).alpha() == 1);
+  PanelInput::setMenuClickThrough(surface, true);
+#endif
   console.execute = [&](QString cmd) {
     CHECK(cmd == "settings");
     settings.setFixedSize(300, 200);
@@ -51,24 +93,83 @@ static void testSharedSurface(const QString &file) {
   QTest::mouseMove(open);
   QTest::mouseClick(open, Qt::LeftButton);
   CHECK(settings.isVisible() && !console.isVisible() && hidden.isEmpty());
-  CHECK(surface.rect() == settings.geometry());
+  checkMenu(settings);
   settingsInput.place(screen, {130, 120});
-  CHECK(surface.rect() == settings.geometry());
+  checkMenu(settings);
   QTest::mouseMove(&surface, outside);
   CHECK(done.hasFocus());
+  PanelInput::setMenuClickThrough(surface, false);
+  CHECK(surface.size() == screen && !settings.geometry().contains(outside));
+  QTest::mouseClick(&surface, Qt::LeftButton, {}, outside);
+  CHECK(done.hasFocus() && settings.isVisible());
+  PanelInput::setMenuClickThrough(surface, true);
+  checkMenu(settings);
   QTest::mouseMove(&done);
   QObject::connect(&done, &QPushButton::clicked, &settings, &QWidget::hide);
+#ifdef Q_OS_WIN
+  CHECK(returnsToGame == 0); // Switching to Settings kept the surface open.
+  // A grab() would repaint and hide stale pixels. Inspect the raster buffer
+  // retained between closing Settings and showing the sliding console.
+  settings.setStyleSheet("background:#ff0000;");
+  surface.repaint();
+  auto lastPixel = [&] {
+    auto *device = surface.backingStore()->paintDevice();
+    CHECK(device && device->devType() == QInternal::Image);
+    const auto *image = static_cast<QImage *>(device);
+    const auto point = settings.geometry().center() * image->devicePixelRatio();
+    return image->pixelColor(point);
+  };
+  CHECK(lastPixel() == QColor(Qt::red));
+#endif
   QTest::mouseClick(&done, Qt::LeftButton);
   CHECK(!surface.isVisible());
+#ifdef Q_OS_WIN
+  CHECK(returnsToGame == 1);
+  // Offscreen uses RGB32. Windows layered windows retain the alpha channel.
+  CHECK(lastPixel() == QColor(Qt::transparent) || lastPixel() == QColor(Qt::black));
+  console.toggle(true);
+  CHECK(console.isVisible() && !settings.isVisible());
+  console.dismiss();
+  PanelInput::setMenuClickThrough(surface, false);
+  settingsInput.open(&done);
+  CHECK(QTest::qWaitForWindowExposed(&surface));
+  // The buffer stays the same size across modes. Wait for the Settings
+  // frame itself before checking the pixels retained on close.
+  CHECK(QTest::qWaitFor([&] { return lastPixel() == QColor(Qt::red); }));
+  QTest::mouseClick(&done, Qt::LeftButton);
+  CHECK(!surface.isVisible());
+  CHECK(lastPixel() == QColor(0, 0, 0, 1) || lastPixel() == QColor(Qt::black));
+  PanelInput::setMenuClickThrough(surface, true);
+#endif
   settingsInput.open(&done);
   CHECK(settings.isVisible() && !console.isVisible());
   console.toggle(false);
   settings.hide();
   CHECK(console.isVisible() && surface.isVisible());
-  CHECK(surface.rect() == console.geometry());
+  checkMenu(console);
   PanelInput::setMenuClickThrough(surface, false);
   CHECK(surface.size() == screen && surface.isVisible());
   CHECK(console.pos() == consoleOrigin);
+#ifdef Q_OS_WIN
+  // Return directly from a second app, close via the shortcut and reopen.
+  game.show();
+  QWidget other;
+  other.show();
+  other.activateWindow();
+  CHECK(QTest::qWaitForWindowActive(&other));
+  surface.activateWindow();
+  CHECK(QTest::qWaitForWindowActive(&surface));
+  const auto beforeClose = returnsToGame;
+  console.toggle(true);
+  CHECK(QTest::qWaitFor([&] { return !surface.isVisible(); }));
+  CHECK(returnsToGame == beforeClose + 1);
+  CHECK(QTest::qWaitForWindowActive(&game));
+  console.toggle(false);
+  CHECK(QTest::qWaitForWindowActive(&surface));
+  CHECK(input->hasFocus());
+  QTest::keyClick(QGuiApplication::focusWindow(), Qt::Key_B);
+  CHECK(input->text().endsWith("b"));
+#endif
   console.dismiss();
   CHECK(!surface.isVisible());
 }

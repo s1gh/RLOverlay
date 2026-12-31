@@ -33,9 +33,11 @@ private:
   const QString file, configDir;
   QPointer<QScreen> target;
   LayoutStore store;
-  std::unique_ptr<QWidget> panelSurface;
+  std::unique_ptr<PanelSurface> panelSurface;
   Console console;
   static constexpr int openSettings = -1;
+  static constexpr int resumeConsole = -2;
+  int pendingAction = 0;
   ShortcutSettings shortcuts;
   Chat chat;
   bool chatAvailable() const { return live && !cli.isSet("preview"); }

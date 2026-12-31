@@ -1,5 +1,11 @@
 {
   "api": 1,
+  "visibility": {
+    "match": true,
+    "goalReplay": true,
+    "spectator": true,
+    "postMatch": true
+  },
   "name": "Goal Gap",
   "description": "See which team leads and by how many goals",
   "x": 28,

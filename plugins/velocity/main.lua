@@ -4,6 +4,10 @@ local matchId, current, peak, goal, shown
 local finished = false
 local mph = rl.setting("units") == "mph"
 
+local function postMatch(match)
+    return match.phase == "ended" or match.phase == "podium"
+end
+
 local function speed(value)
     if type(value) == "number" and value >= 0 then
         return value
@@ -70,7 +74,7 @@ end
 local function snapshot(data)
     local game = type(data.Game) == "table" and data.Game or {}
     local match = rl.match()
-    if match.phase == "ended" or match.phase == "podium" then
+    if postMatch(match) then
         if not finished then
             selectMatch(match.matchId)
         end

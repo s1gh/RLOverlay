@@ -28,7 +28,7 @@ static void addOptions(QCommandLineParser &cli) {
 #endif
   cli.addOption(
       {"no-menu-click-through",
-       "Keep Wayland pointer capture outside panels in the game menu"});
+       "Keep pointer capture outside panels in the game menu on Windows and Wayland"});
   // Existing test launchers already request the new default.
   QCommandLineOption menuClickThrough("menu-click-through");
   menuClickThrough.setFlags(QCommandLineOption::HiddenFromHelp);

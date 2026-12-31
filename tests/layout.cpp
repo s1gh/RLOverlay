@@ -2,9 +2,19 @@
 #include "check.h"
 #include "motion.h"
 #include <QApplication>
+#include <QPaintEvent>
 #include <QPushButton>
 #include <QTemporaryDir>
 #include <QtTest/QTest>
+
+struct TrackedEditor : Editor {
+  using Editor::Editor;
+  QRegion painted;
+  void paintEvent(QPaintEvent *event) override {
+    painted += event->region();
+    Editor::paintEvent(event);
+  }
+};
 
 int main(int argc, char **argv) {
   QApplication app(argc, argv);
@@ -16,6 +26,32 @@ int main(int argc, char **argv) {
   Item item{"test", rect, store.get("test", rect, canvas), QPixmap(rect.size()),
             {},     {}};
   item.image.fill(Qt::blue);
+  // Moving must erase the previous frame and both ends of a changed guide
+  // without invalidating unrelated areas of the desktop.
+  {
+    TrackedEditor view(canvas, {item}, "balanced");
+    view.show();
+    CHECK(QTest::qWaitForWindowExposed(&view));
+    QTest::mousePress(&view, Qt::LeftButton, {}, {130, 220});
+    QCoreApplication::processEvents();
+    auto moveTo = [&](QPoint to) {
+      view.painted = {};
+      QMouseEvent move(QEvent::MouseMove, to, view.mapToGlobal(to),
+                       Qt::NoButton, Qt::LeftButton, {});
+      QApplication::sendEvent(&view, &move);
+      CHECK(QTest::qWaitFor([&] { return !view.painted.isEmpty(); }));
+      CHECK(!view.painted.contains(QPoint(900, 600)));
+    };
+    moveTo({430, 220}); // Snap the center to x=499.
+    CHECK(view.painted.contains(QPoint(96, 196)));
+    CHECK(view.painted.contains(QPoint(603, 303)));
+    CHECK(view.painted.contains(QPoint(499, 600)));
+    moveTo({460, 220});
+    CHECK(view.painted.contains(QPoint(499, 600)));
+    moveTo({490, 220});
+    CHECK(!view.painted.contains(QPoint(499, 600)));
+    QTest::mouseRelease(&view, Qt::LeftButton, {}, {490, 220});
+  }
   CHECK(item.place.rect(canvas, rect.size()) == rect);
   auto edge = Placement::fromRect({800, 600, 200, 100}, canvas, rect.size());
   CHECK(edge.rect({3840, 2160}, rect.size()).bottomRight() ==

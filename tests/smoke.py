@@ -20,7 +20,9 @@ def run(*args, expected=0, preview=True):
         capture_output=True,
         env=dict(os.environ, QT_QPA_PLATFORM="offscreen"),
         timeout=6,
+        # Qt writes diagnostics using the Windows system code page.
         text=True,
+        encoding="mbcs" if sys.platform == "win32" else None,
     )
     assert proc.returncode == expected, proc.stderr
     return proc.stderr
@@ -61,7 +63,7 @@ with tempfile.TemporaryDirectory() as folder:
     feed.write_text((first + "\n") * 30 + "bad\n" + json.dumps(state) + "\n")
     report = run("--replay", feed, "--no-motion", "--diagnostics", metrics)
     widgets = json.loads(metrics.read_text())["plugins"]
-    assert widgets["scoreboard"]["callbacks"] == 2 and widgets["shots"]["callbacks"] == 1, widgets
+    assert widgets["scoreboard"]["callbacks"] == 2 and widgets["shots"]["callbacks"] == 2, widgets
     assert "packets=31 invalid=1" in report, report
     assert "scoreboard updates=2" in report and "shots updates=1" in report, report
     feed.write_text(first + '\n{"Event":"MatchDestroyed","Data":{}}\n')
@@ -88,7 +90,7 @@ end)
 """)
     packets = [first, first]
     for event, shown, shots in [
-        ("GoalReplayStart", True, False),
+        ("GoalReplayStart", True, True),
         ("GoalReplayEnd", False, True),
         ("RoundStarted", False, True),
         ("MatchPaused", False, True),

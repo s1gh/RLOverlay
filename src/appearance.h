@@ -7,6 +7,19 @@ struct Theme {
   QString base, surface, hover, border, text, muted, accent, selected, warning,
       error;
 
+  QString panelStyle(QString sheet) const {
+#ifdef Q_OS_WIN
+    // Keep keyboard focus visible without the native dotted focus rectangle.
+    sheet += R"(
+      QAbstractButton, QAbstractSlider, QAbstractScrollArea, QLineEdit {outline:none;}
+      QPushButton[kind="nav"]:focus {background:rgba(128,128,128,32);}
+      #surface QPushButton:focus, #surface #profile:focus {background:@hover;color:@text;}
+      #closeSettings:focus {border-color:@accent;}
+    )";
+#endif
+    return style(sheet);
+  }
+
   QString style(QString sheet) const {
     return sheet.replace("@base", base)
         .replace("@surface", surface)

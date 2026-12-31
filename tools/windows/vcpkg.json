@@ -1,0 +1,10 @@
+{
+  "builtin-baseline": "3af1d1e60af2b2abf55760538cd607829029b07a",
+  "dependencies": [
+    { "name": "qtbase", "features": ["widgets", "sql-sqlite", "testlib"] },
+    "sqlite3",
+    "qtsvg",
+    "qtwebsockets",
+    "lua"
+  ]
+}

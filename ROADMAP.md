@@ -12,7 +12,7 @@ Keep the native event API tied to game packets and observable state changes. Put
 - [Player setup](README.md#select-your-account) with connection guidance, measured snapshot rate, automatic roster updates and explicit account selection.
 - Native [Settings](README.md#settings) for on-demand animated previews, typed controls, layouts, shortcut recording, player selection and confirmed data resets.
 - [Starter widget](examples/starter), [Goal Gap example](examples/goalgap), LuaLS definitions and automated checks against the running plugin API.
-- Linux and Windows build and test workflows in [GitHub Actions](.github/workflows/ci.yml).
+- Local [build and test instructions](README.md#build-and-try) for Linux and Windows.
 - Standalone [plugin development mode](README.md#develop-a-plugin) with reload on save, sample matches and simulated packets.
 - Unified Lua event subscriptions, player and match helpers, raw Stats API access, and console event inspection. See the [event reference](README.md#event-reference).
 - Per-plugin enablement, reload, typed settings, persistent storage and console commands with help and completion.
@@ -31,6 +31,12 @@ Keep the native event API tied to game packets and observable state changes. Put
 - Optional [Lua visibility rules](README.md#widget-visibility) based on match state, including replay-only widgets. Hidden widgets keep their subscriptions and remain available in the editor.
 - [Data inspection and resets](README.md#inspect-and-reset-local-data) with player records separated from all-account plugin storage. Lua reset commands supply the individual actions and optional button labels. Local factory reset also requires confirmation.
 
+## Packaging after platform validation
+
+- [ ] Windows: provide an installer with standard per-user or system-wide installation paths, a Start menu shortcut and uninstall support. Bundle the required runtime libraries, Qt plugins and default HUD plugins.
+- [ ] Linux: support standard installation prefixes, a desktop entry and distro packages. Install the executable under `bin` and bundled assets and HUD plugins under `share/rloverlay`.
+- [ ] Both platforms: resolve bundled plugins independently of the working directory. Keep user plugins, preferences and saved data separate from installed files. Test fresh installs, upgrades and uninstall behavior on clean systems.
+
 ## Validation and remaining work
 
 **2026-12-31 checkpoint** · The [private match checklist](BOT-TEST.md#current-test-progress) records the completed Hyprland run, including restart recovery, overtime, spectating, team changes, presets, shortcut conflicts, plugin reloads and data resets. Repeat affected checks after changes.
@@ -39,8 +45,8 @@ Keep the native event API tied to game packets and observable state changes. Put
 - If console lag recurs, capture game frame times around opening and distinguish the first open from later opens. In 2560 × 1440 offscreen tests, preparing the layout at startup reduced the first toggle from about 13 ms to 1 ms. A full 20-message queue took about 0.4 ms to reopen. These timings exclude presentation and game frames. Hyprland shortcut registration still runs synchronous hyprctl calls on focus changes. Check for focus transitions if a stall recurs.
 - Verify live setup on Heroic and Lutris. Steam and Heroic detection were checked locally. Custom Lutris locations and INI edits were tested with temporary fixtures.
 - Verify returning opponents, notes, platform IDs, human substitutions, reconnects and rare awards in online matches. Bot matches cannot confirm those cases.
-- Verify console and Settings input in Rocket League on each desktop below. Start with Windows. The cursor fix has been tried on Hyprland, but the shared input surface is specific to native Wayland. Windows and X11 use separate panel windows.
-  - [ ] Windows 10/11 in borderless mode
+- Verify console and Settings input in Rocket League on each desktop below. X11 uses separate panel windows.
+  - [x] Windows borderless mode. Outside clicks passed with both panels in Free Play and a private match. Keyboard focus passed during a goal replay. The rebound console key worked after returning from the second display.
   - [ ] KDE Plasma Wayland with KWayland
   - [ ] Native X11 with compositing
   - [ ] Another supported Wayland compositor, such as Sway

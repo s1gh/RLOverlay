@@ -48,10 +48,39 @@ inline Event hyprEvent(QByteArrayView line) {
                                                             : Event::Other;
 }
 
-enum class Window { Other, Game, Overlay, Passive };
+enum class Window { Other, Game, WindowedGame, Overlay, Passive };
+#ifdef Q_OS_WIN
+// The game can briefly have a title bar between the splash and borderless
+// mode. Allow manual shortcuts there, but defer automatic panel activation.
+inline Window windowsGameWindow(QStringView windowClass, bool framed,
+                                QRect bounds, QRect monitor) {
+  if (bounds.isEmpty() || windowClass.contains(u"splash", Qt::CaseInsensitive))
+    return Window::Other;
+  if (!monitor.isEmpty() && bounds.contains(monitor))
+    return Window::Game;
+  return framed ? Window::WindowedGame : Window::Other;
+}
+
+// Returning directly to a panel must reactivate its shortcuts, even when
+// Rocket League itself never became the foreground window again.
+inline Window windowsFocus(Window foreground, bool gameVisible, bool otherScreen) {
+  if (foreground == Window::Game || foreground == Window::WindowedGame)
+    return foreground;
+  if (!gameVisible)
+    return Window::Other;
+  if (foreground == Window::Overlay)
+    return Window::Game;
+  return otherScreen ? Window::Passive : Window::Other;
+}
+#endif
 struct Gate {
   bool active = false;
+  bool autoOpenPanels = false;
   bool hudVisible = false;
+#ifdef Q_OS_WIN
+  std::function<void(WId)> returnToGame;
+  std::function<void()> refreshForeground;
+#endif
   std::function<void()> redraw;
   std::function<void(QScreen *)> selectScreen;
   quint64 revision = 0;
@@ -64,14 +93,17 @@ struct Gate {
     ++revision;
     if (window == Window::Overlay)
       return;
-    bool nextActive = window == Window::Game;
+    const bool nextAutoOpen = window == Window::Game;
+    const bool nextActive = nextAutoOpen || window == Window::WindowedGame;
     // A window can move without a foreground change.
     if (nextActive && screen && selectScreen)
       selectScreen(screen);
     // Passive mode can keep an existing HUD, never open one by itself.
     bool nextHud = nextActive || (window == Window::Passive && hudVisible);
-    if (active == nextActive && hudVisible == nextHud)
+    if (active == nextActive && hudVisible == nextHud &&
+        autoOpenPanels == nextAutoOpen)
       return;
+    autoOpenPanels = nextAutoOpen;
     hudVisible = nextHud;
     if (active != nextActive) {
       active = nextActive;

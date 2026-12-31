@@ -2,6 +2,7 @@
 #include "events.h"
 #include "plugins.h"
 #include <QApplication>
+#include <QJsonDocument>
 #include <QRegularExpression>
 #include <QTemporaryDir>
 
@@ -15,8 +16,169 @@ static void compare(const char *kind, QStringList declared,
   }
 }
 
+static void testVisibility() {
+  QTemporaryDir dir;
+  CHECK(dir.isValid());
+  auto write = [&](const char *name, const QByteArray &bytes) {
+    QFile file(dir.filePath(name));
+    CHECK(file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size());
+  };
+  auto manifest = [&](QJsonValue visibility) {
+    QJsonObject spec{{"api", 1},
+                     {"width", 80},
+                     {"height", 30},
+                     {"labels", QJsonArray{QJsonObject{{"id", "title"}}}}};
+    spec.insert("visibility", visibility);
+    write("plugin.json", QJsonDocument(spec).toJson());
+  };
+  Api api;
+  Motion motion;
+  api.mode = "match";
+  api.phase = "live";
+  write("style.qss", "");
+  write("main.lua", "rl.on('Loaded', function() end)");
+  for (const auto &bad : QList<QJsonValue>{
+           QJsonValue::Null, true, QJsonArray{}, QJsonObject{{"match", "true"}},
+           QJsonObject{{"goalReplays", true}}}) {
+    manifest(bad);
+    Plugin plugin(dir.path(), api, false, motion);
+    CHECK(plugin.error.contains("plugin.json") &&
+          plugin.error.contains("visibility"));
+    if (bad.isObject())
+      CHECK(plugin.error.contains(bad.toObject().keys().first()));
+  }
+  // Omitting the object preserves unrestricted plugins and Lua-only rules.
+  manifest(QJsonValue::Undefined);
+  Plugin legacy(dir.path(), api, false, motion);
+  CHECK(legacy.error.isEmpty() && legacy.visibleInMatch());
+  const QJsonObject training{
+      {"mode", "training"}, {"phase", "paused"}, {"isReplay", true}};
+  CHECK(!legacy.updateVisibility(training) && legacy.visibleInMatch());
+  write("main.lua",
+        "rl.visibleWhen(function(m) return m.mode == 'training' end)");
+  Plugin luaOnly(dir.path(), api, false, motion);
+  CHECK(luaOnly.error.isEmpty() && !luaOnly.visibleInMatch());
+  CHECK(luaOnly.updateVisibility(training) && luaOnly.visibleInMatch());
+
+  manifest(QJsonObject{{"match", true}});
+  Plugin combined(dir.path(), api, false, motion);
+  CHECK(combined.error.isEmpty() && !combined.visibleInMatch());
+  CHECK(!combined.updateVisibility(training) && !combined.visibleInMatch());
+  manifest(QJsonObject{{"training", true}});
+  Plugin practice(dir.path(), api, false, motion);
+  CHECK(practice.updateVisibility(training) && practice.visibleInMatch());
+
+  write("main.lua", "-- Static widget");
+  manifest(QJsonObject{});
+  Plugin empty(dir.path(), api, false, motion);
+  CHECK(empty.error.isEmpty() && !empty.visibleInMatch());
+  manifest(QJsonObject{{"goalReplay", true}, {"match", false}});
+  Plugin replay(dir.path(), api, false, motion);
+  CHECK(replay.error.isEmpty() && !replay.visibleInMatch());
+  auto state = Events::match(api);
+  state["isReplay"] = true; // Snapshot can precede GoalReplayStart.
+  CHECK(replay.updateVisibility(state) && replay.visibleInMatch());
+  state["phase"] = "replay";
+  state["isReplay"] = false;
+  CHECK(!replay.updateVisibility(state) && replay.visibleInMatch());
+  state["isOnTeam"] = false;
+  CHECK(replay.updateVisibility(state) && !replay.visibleInMatch());
+  state["isOnTeam"] = true;
+  state["isSpectating"] = true;
+  CHECK(!replay.updateVisibility(state) && !replay.visibleInMatch());
+  state["isSpectating"] = false;
+  state["phase"] = "ended";
+  state["isReplay"] = true;
+  CHECK(!replay.updateVisibility(state) && !replay.visibleInMatch());
+  CHECK(!replay.updateVisibility(training) && !replay.visibleInMatch());
+  manifest(QJsonObject{{"spectator", true}});
+  Plugin audience(dir.path(), api, false, motion);
+  state["phase"] = "live";
+  state["isSpectating"] = true;
+  state["isReplay"] = false;
+  CHECK(!audience.updateVisibility(state) && !audience.visibleInMatch());
+}
+
+static void testBundledVisibility() {
+  QTemporaryDir dir;
+  CHECK(dir.isValid());
+  Api api;
+  Motion motion;
+  api.mode = "match";
+  api.phase = "live";
+  api.player = "Steam|123|0";
+  api.onTeam = true;
+  api.state = {
+      {"Players",
+       QJsonArray{
+           QJsonObject{{"PrimaryId", api.player}, {"TeamNum", 0}},
+           QJsonObject{{"Name", "Scout"}, {"TeamNum", 1}, {"bBot", true}}}}};
+  Plugins host(QDir("plugins"), dir.filePath("settings.json"), api, motion, {});
+  const QStringList all{"scoreboard", "shots", "velocity",
+                        "rivals",     "demos", "session"};
+  const QJsonObject defaults{{"match", true}, {"goalReplay", true}};
+  for (const auto &id : all) {
+    QFile file("plugins/" + id + "/plugin.json");
+    CHECK(file.open(QIODevice::ReadOnly));
+    CHECK(QJsonDocument::fromJson(file.readAll())
+              .object().value("visibility").toObject() == defaults);
+    CHECK(host.load(id, true).isEmpty());
+  }
+  CHECK(!host.find("scoreboard")
+             ->visibleInMatch()); // Still needs score and clock.
+  auto check = [&](QString mode, QString phase, const QStringList &expected,
+                   bool spectator = false) {
+    QJsonObject state{{"mode", mode},
+                      {"phase", phase},
+                      {"seconds", 120},
+                      {"score", QJsonObject{{"blue", 1}, {"orange", 2}}},
+                      {"isSpectating", spectator},
+                      {"isOnTeam", !spectator},
+                      {"isSavedReplay", mode == "replay"}};
+    for (auto &p : host.active) {
+      p->updateVisibility(state);
+      if (!p->error.isEmpty() ||
+          p->visibleInMatch() != expected.contains(p->id))
+        qFatal("Unexpected visibility for %s in %s/%s (spectator %d): %s",
+               qPrintable(p->id), qPrintable(mode), qPrintable(phase),
+               spectator, qPrintable(p->error));
+    }
+  };
+  for (const auto *phase :
+       {"countdown", "live", "paused", "unknown", "replay"}) {
+    check("match", phase, all);
+    check("match", phase, {}, true);
+  }
+  for (const auto *phase : {"ended", "podium"}) {
+    check("match", phase, {});
+    check("match", phase, {}, true);
+  }
+  check("match", "lobby", {});
+  check("menu", "none", {});
+  check("unknown", "unknown", {});
+  check("freeplay", "live", {});
+  check("training", "paused", {});
+  check("replay", "replay", {});
+  check("match", "countdown", all);
+
+  // Players can opt into extra contexts independently of the bundled defaults.
+  CHECK(host.saveVisibility("velocity", {{"freeplay", true}, {"training", true},
+                                         {"savedReplay", true}}).isEmpty());
+  CHECK(host.saveVisibility("session", {{"postMatch", true}}).isEmpty());
+  CHECK(host.saveVisibility("shots", {{"spectator", true}}).isEmpty());
+  check("match", "live", {"shots"}, true);
+  check("match", "replay", {"shots"}, true);
+  check("match", "ended", {"session"});
+  check("match", "podium", {"session"});
+  check("freeplay", "live", {"velocity"});
+  check("training", "paused", {"velocity"});
+  check("replay", "replay", {"velocity"});
+}
+
 int main(int argc, char **argv) {
   QApplication app(argc, argv);
+  testVisibility();
+  testBundledVisibility();
   QFile sdk("sdk/rloverlay.lua");
   CHECK(sdk.open(QIODevice::ReadOnly));
   QStringList events, raw, functions;

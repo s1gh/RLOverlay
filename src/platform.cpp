@@ -4,6 +4,7 @@
 #include <QScreen>
 #include <QWindow>
 #ifdef Q_OS_WIN
+#include <QPainter>
 #include <windows.h>
 
 #include <dwmapi.h>
@@ -42,6 +43,17 @@ static bool setLayerKeyboardExclusive(QWidget &widget, bool exclusive) {
   return false;
 }
 
+#ifdef Q_OS_WIN
+void PanelSurface::paintEvent(QPaintEvent *) {
+  // Windows passes clicks through zero-alpha pixels of layered windows.
+  // Use the smallest nonzero alpha only while covering the game display.
+  const int alpha = property("menuClickThrough").toBool() ? 0 : 1;
+  QPainter painter(this);
+  painter.setCompositionMode(QPainter::CompositionMode_Source);
+  painter.fillRect(rect(), QColor(0, 0, 0, alpha));
+}
+#endif
+
 PanelInput::PanelInput(QWidget &widget)
     : panel(widget), surface(*widget.window()) {
   if (&panel != &surface)
@@ -57,6 +69,13 @@ void PanelInput::setMenuClickThrough(QWidget &surface, bool enabled) {
 }
 
 void PanelInput::fitSurface() {
+#ifdef Q_OS_WIN
+  // Resizing a visible layered window on the first game snapshot can flash
+  // its old frame. PanelSurface uses alpha for hit testing instead.
+  panel.move(panelOrigin);
+  surface.setFixedSize(displaySize);
+  positionWindow(surface, {}, true);
+#else
   // Leave the menu outside the layer entirely. In a match, cover the
   // display so Rocket League cannot recapture the pointer between panels.
   const bool compact = surface.property("menuClickThrough").toBool();
@@ -64,6 +83,7 @@ void PanelInput::fitSurface() {
   panel.move(panelOrigin - origin);
   surface.setFixedSize(compact ? panel.size() : displaySize);
   positionWindow(surface, origin, true);
+#endif
 }
 
 void PanelInput::place(QSize screen, QPoint origin) {
@@ -105,8 +125,13 @@ bool PanelInput::eventFilter(QObject *source, QEvent *event) {
   if (source == &surface && &panel != &surface && !panel.isHidden() &&
       event->type() == QEvent::DynamicPropertyChange &&
       static_cast<QDynamicPropertyChangeEvent *>(event)->propertyName() ==
-          "menuClickThrough")
+          "menuClickThrough") {
+#ifdef Q_OS_WIN
+    surface.update();
+#else
     fitSurface();
+#endif
+  }
   if (source == &panel && &panel != &surface && event->type() == QEvent::Hide &&
       panel.isHidden()) {
     // A handoff shows the next panel before hiding the previous one.
@@ -114,6 +139,14 @@ bool PanelInput::eventFilter(QObject *source, QEvent *event) {
          surface.findChildren<QWidget *>(QString(), Qt::FindDirectChildrenOnly))
       if (!child->isHidden())
         return false;
+#ifdef Q_OS_WIN
+    // Windows can show the last layered frame before Qt paints on reopen.
+    // Flush the empty surface while it is still mapped.
+    surface.repaint();
+    if (auto *shared = dynamic_cast<PanelSurface *>(&surface);
+        shared && shared->isVisible() && shared->returnToGame)
+      shared->returnToGame(shared->winId());
+#endif
     surface.hide();
   }
   if (source == &surface &&
