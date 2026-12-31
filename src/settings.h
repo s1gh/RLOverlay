@@ -19,6 +19,7 @@ public:
   void fit();
   void releaseInput();
   void updatePlayers();
+  void updatesChanged();
   void updatePlayerNotice(bool reposition);
   bool playerNoticeVisible() const;
   bool captureShortcut(int id);
@@ -35,6 +36,7 @@ private:
     PlayerPage,
     DataPage,
     AppearancePage,
+    UpdatesPage,
     GamePage
   };
   Overlay &app;
@@ -55,6 +57,10 @@ private:
   void ask(const QString &question, std::function<void()> action);
   void refreshPluginOptions(const QString &notice);
   void pluginPage(QVBoxLayout *body);
+  void updatesPage(QVBoxLayout *body);
+  QPushButton *autoCheck = nullptr;
+  QPushButton *automaticUpdatesButton();
+  void installPackage();
   void visibilityPage(QVBoxLayout *body, const Plugin &plugin, bool enabled);
   void layoutPage(QVBoxLayout *body);
   void activatePreset(LayoutStore next, const QString &notice);

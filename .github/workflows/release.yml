@@ -1,0 +1,274 @@
+name: Build, test and package
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*', 'plugin-*-v*']
+  release:
+    types: [published]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  registry:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 -m unittest discover -s tests -p test_registry.py
+      - run: python3 tools/registry.py --fetch
+
+  windows:
+    if: "!startsWith(github.ref, 'refs/tags/plugin-')"
+    runs-on: windows-2022
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Configure binary cache
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path "$env:RUNNER_TEMP/vcpkg-cache" -Force
+          "VCPKG_DEFAULT_BINARY_CACHE=$env:RUNNER_TEMP/vcpkg-cache" >> $env:GITHUB_ENV
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/vcpkg-cache
+          key: msvc-x64-${{ hashFiles('tools/windows/vcpkg.json') }}
+      - name: Build and test
+        shell: pwsh
+        run: ./build.ps1 -NoPreview -Jobs 2 -VcpkgRoot $env:VCPKG_INSTALLATION_ROOT
+      - name: Stage, smoke test and package
+        shell: pwsh
+        run: ./packaging/windows.ps1
+      - name: Test extracted ZIP, installed application and uninstall
+        shell: pwsh
+        run: |
+          $packages = 'build-msvc/packages'
+          $zip = Join-Path $env:RUNNER_TEMP 'RLOverlay ZIP'
+          Expand-Archive "$packages/RLOverlay-Windows-x64.zip" -DestinationPath $zip
+          python tests/packages.py "$zip/rloverlay.exe"
+          if ($LASTEXITCODE) { throw 'ZIP test failed' }
+          $app = Join-Path $env:RUNNER_TEMP 'RLOverlay Install'
+          $argsList = '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'
+          $setup = Start-Process "$packages/RLOverlay-Setup-x64.exe" -WindowStyle Hidden -Wait -PassThru -ArgumentList ($argsList + "/DIR=`"$app`"")
+          if ($setup.ExitCode) { throw 'Installation failed' }
+          python tests/packages.py "$app/rloverlay.exe"
+          if ($LASTEXITCODE) { throw 'Installed application test failed' }
+          $remove = Start-Process "$app/unins000.exe" -WindowStyle Hidden -Wait -PassThru -ArgumentList $argsList
+          if ($remove.ExitCode -or (Test-Path "$app/rloverlay.exe")) { throw 'Uninstall failed' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          if-no-files-found: error
+          path: |
+            build-msvc/packages/*.exe
+            build-msvc/packages/*.zip
+
+  linux:
+    runs-on: ubuntu-latest
+    container: archlinux:base-devel
+    steps:
+      - name: Install build and runtime dependencies
+        run: >-
+          pacman -Syu --noconfirm --needed git cmake ninja python qt6-base
+          qt6-svg qt6-websockets qt6-wayland lua54 ttf-dejavu layer-shell-qt
+          kwayland wayland libportal libxcb xcb-util-keysyms libxkbcommon-x11
+          zlib openssl sudo
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build and test
+        shell: bash
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
+          cmake --build build --parallel 2
+          ctest --test-dir build --output-on-failure
+      - name: Build and test Arch package
+        if: "!startsWith(github.ref, 'refs/tags/plugin-')"
+        shell: bash
+        run: |
+          useradd -m builder
+          chown -R builder:builder build
+          sudo -u builder bash packaging/linux.sh arch
+          pacman -U --noconfirm build/packages/*.pkg.tar.zst
+          python tests/packages.py /usr/bin/rloverlay
+          mkdir -p artifacts
+          cp build/packages/*.tar.* artifacts/
+          sed -n 's/^CMAKE_PROJECT_VERSION:STATIC=//p' build/CMakeCache.txt > artifacts/version.txt
+      - name: Package one independently versioned widget
+        if: startsWith(github.ref, 'refs/tags/plugin-')
+        shell: bash
+        run: |
+          [[ "$GITHUB_REF_NAME" =~ ^plugin-([a-z][a-z0-9_-]*)-v([0-9]+\.[0-9]+\.[0-9]+)$ ]]
+          id=${BASH_REMATCH[1]}
+          version=${BASH_REMATCH[2]}
+          mkdir -p artifacts
+          build/rloverlay --pack-plugin "plugins/$id" --output "artifacts/$id.rlplugin"
+          python tools/registry.py --package "artifacts/$id.rlplugin" > artifacts/entry.json
+          test "$(python -c 'import json; print(json.load(open("artifacts/entry.json"))["version"])')" = "$version"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: artifacts/
+          if-no-files-found: error
+
+  portable:
+    if: "!startsWith(github.ref, 'refs/tags/plugin-')"
+    runs-on: ubuntu-latest
+    container: debian:trixie
+    steps:
+      - name: Install portable build dependencies
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            build-essential ca-certificates git cmake meson ninja-build pkg-config python3 \
+            qt6-base-dev qt6-qpa-plugins qt6-svg-dev qt6-websockets-dev qt6-wayland \
+            qt6-wayland-dev libqt6sql6-sqlite liblayershellqtinterface-dev layer-shell-qt \
+            kwayland-dev liblua5.4-dev libglib2.0-dev libwayland-dev libwayland-bin \
+            libxcb-present-dev libxcb-keysyms1-dev libxcb-xtest0-dev libxcb-cursor0 \
+            libxkbcommon-x11-dev libxkbcommon-dev libssl-dev zlib1g-dev fonts-dejavu-core \
+            desktop-file-utils squashfs-tools
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build libportal 0.11 for global shortcuts
+        shell: bash
+        run: |
+          git clone -q --depth 1 --branch 0.11.0 https://github.com/flatpak/libportal.git /tmp/libportal
+          test "$(git -C /tmp/libportal rev-parse HEAD)" = fc4d62cfe131e8494c82f597f92b2234d584c367
+          meson setup /tmp/portal-build /tmp/libportal --prefix=/usr --buildtype=release \
+            -Dauto_features=disabled -Dintrospection=false -Dvapi=false -Ddocs=false \
+            -Dtests=false -Dportal-tests=false
+          meson install -C /tmp/portal-build
+          ldconfig
+      - name: Build and test the AppImage and archive
+        shell: bash
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
+          cmake --build build --parallel 2
+          ctest --test-dir build --output-on-failure
+          bash packaging/linux.sh portable
+          archive=$(mktemp -d)
+          tar -xzf build/packages/RLOverlay-Linux-x86_64.tar.gz -C "$archive"
+          python3 tests/packages.py "$archive/RLOverlay/rloverlay"
+          image="$PWD/build/packages/RLOverlay-x86_64.AppImage"
+          (cd "$archive" && "$image" --appimage-extract >/dev/null)
+          python3 tests/packages.py "$archive/squashfs-root/AppRun"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: portable
+          path: |
+            build/packages/*.AppImage
+            build/packages/*.tar.gz
+          if-no-files-found: error
+
+  release:
+    needs: [registry, windows, linux, portable]
+    concurrency: publish-${{ github.ref }}
+    if: >-
+      always() && !cancelled() && (github.event_name == 'push' || github.event_name == 'release') && startsWith(github.ref, 'refs/tags/')
+      && needs.registry.result == 'success' && needs.linux.result == 'success'
+      && ((needs.windows.result == 'success' && needs.portable.result == 'success')
+          || startsWith(github.ref, 'refs/tags/plugin-'))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+          path: dist
+      - name: Publish verified tag
+        shell: bash
+        working-directory: dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          tag="$GITHUB_REF_NAME"
+          flags=()
+          if [[ "$tag" == plugin-* ]]; then
+            files=(*.rlplugin entry.json)
+            flags=(--prerelease --latest=false)
+          else
+            test "$tag" = "v$(cat version.txt)"
+            files=(RLOverlay-Setup-x64.exe RLOverlay-Windows-x64.zip RLOverlay-x86_64.AppImage
+                   RLOverlay-Linux-x86_64.tar.gz "rloverlay-${tag#v}-1-x86_64.pkg.tar.zst")
+            sha256sum "${files[@]}" > SHA256SUMS
+            files+=(SHA256SUMS)
+          fi
+          # Also support publishing an existing tag through the Releases UI.
+          # Never overwrite assets that users may already have downloaded.
+          if gh release view "$tag" --json assets,isPrerelease > existing.json; then
+            if [[ "$tag" == plugin-* ]]; then jq -e '.isPrerelease' existing.json; fi
+            present=0
+            for file in "${files[@]}"; do
+              if jq -e --arg name "$file" 'any(.assets[]; .name == $name)' existing.json >/dev/null; then
+                ((present+=1))
+              fi
+            done
+            if (( present == 0 )); then
+              gh release upload "$tag" "${files[@]}"
+            elif (( present != ${#files[@]} )); then
+              echo "Partial release. Inspect the existing assets before publishing." >&2
+              exit 1
+            fi
+          else
+            gh release create "$tag" --verify-tag --generate-notes "${flags[@]}" "${files[@]}"
+          fi
+
+  registry-pr:
+    needs: release
+    if: >-
+      always() && !cancelled() && needs.release.result == 'success'
+      && github.repository == 's1gh/RLOverlay' && startsWith(github.ref, 'refs/tags/plugin-')
+    concurrency: registry-pr-${{ github.ref }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux
+          path: ${{ runner.temp }}/widget
+      - name: Propose the published plugin for review
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="$GITHUB_REF_NAME"
+          branch="registry/$tag"
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" > "$RUNNER_TEMP/release.json"
+          python3 tools/registry.py --propose "$RUNNER_TEMP/widget/entry.json" "$tag" "$RUNNER_TEMP/release.json"
+          if git diff --quiet -- registry/plugins.json; then
+            echo "Already registered."
+            exit 0
+          fi
+          previous=$(gh pr list --base main --head "$branch" --state all --json url --jq '.[0].url // empty')
+          if [[ -n "$previous" ]]; then
+            echo "Already proposed at $previous"
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- registry/plugins.json
+          git commit -m "Register $tag"
+          # Recover from interrupted PR creation without rewriting someone else's branch.
+          remote=$(git ls-remote --heads origin "refs/heads/$branch")
+          if [[ -n "$remote" ]]; then
+            git fetch origin "refs/heads/$branch"
+            git diff --exit-code HEAD FETCH_HEAD
+          else
+            git push origin "HEAD:refs/heads/$branch"
+          fi
+          gh pr create --base main --head "$branch" --title "Register $tag" \
+            --body "Review the [published plugin]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$tag) and its checksum. Merging makes this version available in RLOverlay."

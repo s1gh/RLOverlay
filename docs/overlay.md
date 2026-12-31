@@ -48,9 +48,10 @@ Open the console with F2 and click **Settings** or enter `settings`. Press Ctrl+
   - **Delete** removes a custom preset from the displayed monitor after confirmation. Deleting the active preset switches to `default`. The default preset is protected. Animation profiles apply across all monitors and presets.
 - **Shortcuts** accepts the same keys as `bind`. Click **Record** and press a combination, or type it directly. Escape cancels recording and Delete enters `off`. Press Enter or click **Apply** to save. A key reserved by the desktop may need to be typed manually.
 - **Player** shows the Stats API connection and updates the roster automatically. The first time you open Settings in live mode without a selected account, this page opens first. See [Select your account](setup.md#select-your-account).
+- **Updates** checks for new [app releases](releases.md) and reviewed plugins. Check manually, turn automatic checks on or off, and confirm each install. To install a trusted local [`.rlplugin` file](plugins/distribution.md), use **Plugins → Install from file**.
 - **Saved data** separates the selected player’s records from plugin storage across all accounts. Enabled plugins can offer individual resets, such as clearing your best demolition combo.
 
-Demo mode uses test plugin preferences and storage and a temporary player profile. **Layouts, animation profiles and shortcuts are shared with live play.** Use `--layout-file` in a separate directory to isolate those files too. Developer mode has its own single-widget console workflow.
+Demo and live mode share installed plugin packages. Demo mode uses test plugin preferences and storage and a temporary player profile. **Layouts, animation profiles and shortcuts are shared with live play.** Use `--layout-file` in a separate directory to isolate those files too. Developer mode has its own single-widget console workflow.
 
 ## Developer console
 

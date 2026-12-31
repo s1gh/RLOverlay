@@ -53,8 +53,17 @@ Plugin::Plugin(const QString &path, Api &game, bool allowCommands,
   auto read = [&](const QString &name) {
     if (!error.isEmpty())
       return QByteArray{};
-    QFile file(name.startsWith(":/assets/platforms/") ? name
-                                                      : dir.filePath(name));
+    const bool platform = name.startsWith(":/assets/platforms/");
+    const auto relative =
+        platform ? name.sliced(QStringLiteral(":/assets/platforms/").size())
+                 : name;
+    if (relative.isEmpty() || !QDir::isRelativePath(relative) ||
+        relative.contains(':') || relative.contains('\\') ||
+        relative.split('/').contains("..")) {
+      error = "Invalid plugin asset path: " + name;
+      return QByteArray{};
+    }
+    QFile file(platform ? name : dir.filePath(name));
     if (!file.open(QIODevice::ReadOnly)) {
       error = name + ": " + file.errorString();
       return QByteArray{};

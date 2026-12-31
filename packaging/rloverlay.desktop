@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=RLOverlay
+Comment=Rocket League stats and HUD widgets
+Exec=rloverlay
+Icon=rloverlay
+Terminal=false
+Categories=Game;SportsGame;
+Actions=Updates;
+
+[Desktop Action Updates]
+Name=Check for updates
+Exec=rloverlay --updates

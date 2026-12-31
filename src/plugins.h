@@ -1,6 +1,7 @@
 #pragma once
 #include "plugin.h"
 #include <QDir>
+#include <QTemporaryDir>
 #include <memory>
 #include <optional>
 #include <vector>
@@ -8,16 +9,23 @@
 class Plugins {
 public:
   Plugins(QDir directory, QString configPath, Api &game, Motion &animator,
-          QStringList trustedPlugins);
+          QStringList trustedPlugins, QString packageDir = {});
   ~Plugins();
   std::vector<std::unique_ptr<Plugin>> active;
   QStringList installedIds() const;
   struct Info {
     QString title, description;
     bool requiresPlayer = false;
-    QString error;
+    QString error, version;
   };
   QMap<QString, Info> catalog() const;
+  const QString &storePath() const { return store; }
+  QString path(const QString &id) const;
+  QString install(const QByteArray &bytes, const QString &reviewedId = {},
+                  const QString &reviewedVersion = {});
+  bool isBundled(const QString &id) const;
+  bool isPackage(const QString &id) const { return packages.contains(id); }
+  QString uninstall(const QString &id);
   Plugin *find(const QString &id) const;
   QJsonObject storageFor(const QString &id) const;
   std::unique_ptr<Plugin> makePreview(const QString &id, Api &sample,
@@ -40,6 +48,12 @@ public:
 
 private:
   QDir root;
+  QString store, configKey;
+  QMap<QString, std::shared_ptr<QTemporaryDir>> packages;
+  QString loadImpl(QString id, std::optional<bool> enable, bool clearStorage,
+                   std::function<bool()> publish);
+  QString stage(const QByteArray &bytes, const QString &expectedId,
+                bool startup, const QString &reviewedVersion = {});
   QString file;
   Api &api;
   Motion &motion;

@@ -4,8 +4,8 @@
    <stop stop-color="#392331"/><stop offset=".44" stop-color="#171622"/><stop offset="1" stop-color="#251c2b"/>
   </linearGradient>
  </defs>
- <path fill="url(#body)" fill-opacity=".96" stroke="#66404a" d="M1 12 12 1H323V90L306 107H1Z"/>
+ <path fill="url(#body)" fill-opacity=".96" stroke="#66404a" d="M1 12 12 1H323V97L313 107H1Z"/>
  <path fill="#ff7756" opacity=".09" d="M176 2h14l-41 61V42ZM294 2h28v9l-63 95h-34ZM322 20v12l-49 74h-8ZM322 40v6l-40 60h-4Z"/>
- <path fill="#ffb240" d="M0 12 12 0h77l-5 3H14L3 14v28H0ZM295 108l4-4h7l18-18v6l-16 16Z"/>
+ <path fill="#ffb240" d="M0 12 12 0h77l-5 3H14L3 14v28H0ZM287 108l4-3h22l11-11v4l-10 10Z"/>
  <path fill="#ff7554" d="M100 0h10l-5 3H95Zm-7 0h4l-5 3h-4Z"/>
 </svg>

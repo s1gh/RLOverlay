@@ -2,27 +2,45 @@
 #include "events.h"
 #include "jsonfile.h"
 #include "manifest.h"
+#include "package.h"
 #include <cmath>
 
 Plugins::Plugins(QDir directory, QString configPath, Api &game,
-                 Motion &animator, QStringList trustedPlugins)
-    : root(directory), file(configPath), api(game), motion(animator),
-      allowed(trustedPlugins) {
+                 Motion &animator, QStringList trustedPlugins,
+                 QString packageDir)
+    : root(directory), store(packageDir),
+      configKey(store.isEmpty() ? directory.absolutePath()
+                                : QString("installed")),
+      file(configPath), api(game), motion(animator), allowed(trustedPlugins) {
   QFile input(file);
   if (input.exists()) {
     QJsonDocument parsed;
     if (input.open(QIODevice::ReadOnly))
       parsed = QJsonDocument::fromJson(input.readAll());
     document = parsed.object();
-    valid =
-        parsed.isObject() && (!document.contains(root.absolutePath()) ||
-                              document.value(root.absolutePath()).isObject());
-    saved = document.value(root.absolutePath()).toObject();
+    valid = parsed.isObject() && (!document.contains(configKey) ||
+                                  document.value(configKey).isObject());
+    saved = document.value(configKey).toObject();
+  }
+  if (!store.isEmpty()) {
+    const QDir dir(store);
+    for (const auto &name :
+         dir.entryList({"*.rlplugin"}, QDir::Files | QDir::NoSymLinks)) {
+      QFile file(dir.filePath(name));
+      if (!file.open(QIODevice::ReadOnly)) {
+        qWarning() << file.errorString();
+        continue;
+      }
+      const auto id = QFileInfo(name).completeBaseName();
+      if (auto err = stage(file.read(PluginPackage::maxSize + 1), id, true);
+          !err.isEmpty())
+        qWarning().noquote() << name << err;
+    }
   }
   // Disk data can be filtered only after its persistence key has been
   // validated.
   for (const auto &id : installedIds()) {
-    const auto info = PluginManifest::read(root.filePath(id));
+    const auto info = PluginManifest::read(path(id));
     if (info.error.isEmpty() && !info.persistStorageWhen.isEmpty())
       persistenceOptions.insert(id, info.persistStorageWhen);
   }
@@ -45,15 +63,20 @@ QStringList Plugins::installedIds() const {
   auto ids = root.entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name);
   ids.removeIf(
       [this](const QString &id) { return !root.exists(id + "/plugin.json"); });
+  for (const auto &id : packages.keys())
+    if (!ids.contains(id))
+      ids.append(id);
+  ids.sort();
   return ids;
 }
 
 QMap<QString, Plugins::Info> Plugins::catalog() const {
   QMap<QString, Info> result;
   for (const auto &id : installedIds()) {
-    auto meta = PluginManifest::read(root.filePath(id));
+    auto meta = PluginManifest::read(path(id));
     result[id] = {meta.title, meta.description, meta.requiresPlayer,
-                  failures.value(id, meta.error)};
+                  failures.value(id, meta.error),
+                  meta.spec.value("version").toString()};
   }
   return result;
 }
@@ -93,7 +116,7 @@ QJsonObject Plugins::persistentConfig(QJsonObject config) const {
 
 bool Plugins::writeConfig(const QJsonObject &config) const {
   auto updated = document;
-  updated[root.absolutePath()] = persistentConfig(config);
+  updated[configKey] = persistentConfig(config);
   return saveJson(file, updated);
 }
 
@@ -138,8 +161,8 @@ std::unique_ptr<Plugin> Plugins::makePreview(const QString &id, Api &sample,
   auto config = saved.value(id).toObject();
   config["enabled"] = true;
   config.remove("storage");
-  auto widget = std::make_unique<Plugin>(root.filePath(id), sample, false,
-                                         animator, config);
+  auto widget =
+      std::make_unique<Plugin>(path(id), sample, false, animator, config);
   if (parent && widget->error.isEmpty()) {
     widget->setParent(parent);
     widget->show();
@@ -187,6 +210,11 @@ bool Plugins::resetAll() {
 
 QString Plugins::load(QString id, std::optional<bool> enable,
                       bool clearStorage) {
+  return loadImpl(id, enable, clearStorage, {});
+}
+
+QString Plugins::loadImpl(QString id, std::optional<bool> enable,
+                          bool clearStorage, std::function<bool()> publish) {
   if (clearStorage && (id.isEmpty() || enable.has_value()))
     return "Select one plugin to clear";
   if (!valid)
@@ -218,8 +246,9 @@ QString Plugins::load(QString id, std::optional<bool> enable,
     }
     const auto *previous = find(key);
     const auto memory = previous ? previous->memory : inactiveMemory.value(key);
-    auto p = std::make_unique<Plugin>(
-        root.filePath(key), api, allowed.contains(key), motion, config, memory);
+    auto p = std::make_unique<Plugin>(path(key), api,
+                                      allowed.contains(key) && !isPackage(key),
+                                      motion, config, memory);
     if (!p->enabled) {
       if (!id.isEmpty())
         return "Plugin disabled. Use plugin.enable " + id;
@@ -251,12 +280,16 @@ QString Plugins::load(QString id, std::optional<bool> enable,
     if (!find(id))
       return {};
   }
-  if (enable) {
+  // An in-place update should not rewrite or implicitly enable a plugin's
+  // preferences.
+  if (enable && !publish) {
     auto config = saved.value(id).toObject();
     config["enabled"] = *enable;
     if (!commit(id, config))
       return "Could not save plugin preferences";
   }
+  if (publish && !publish())
+    return "Could not save plugin package";
   // Keep transient values across disable/enable. A failed reload never
   // publishes the candidate's memory.
   for (const auto &p : active)
@@ -317,8 +350,6 @@ QMap<QString, QString> Plugins::arguments(const QStringList &words) {
   if (words.size() == 1 &&
       (cmd == "plugin.data" || cmd == "plugin.data.reset")) {
     for (const auto &id : installedIds()) {
-      if (!root.exists(id + "/plugin.json"))
-        continue;
       const auto count = storageFor(id).size();
       result[id] =
           count == 1 ? "1 saved key" : QString("%1 saved keys").arg(count);

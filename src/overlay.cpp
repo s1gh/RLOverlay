@@ -1,23 +1,61 @@
 #include "overlay.h"
 #include "animationprofiles.h"
 #include "jsonfile.h"
+#include "package.h"
 #include <QApplication>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QStandardPaths>
 #ifdef Q_OS_WIN
 #include <QScopedValueRollback>
 #endif
 
+static QString sourcePlugin(const QCommandLineParser &cli) {
+  return cli.value(cli.isSet("pack-plugin") ? "pack-plugin"
+                                            : "validate-plugin");
+}
+
+static QDir pluginRoot(const QCommandLineParser &cli) {
+  if (cli.isSet("validate-plugin") || cli.isSet("pack-plugin"))
+    return QFileInfo(QDir(sourcePlugin(cli)).absolutePath()).absoluteDir();
+  if (cli.isSet("plugins"))
+    return cli.value("plugins");
+  QDir bin(QCoreApplication::applicationDirPath());
+  QFile marker(bin.filePath("rloverlay.source"));
+  if (marker.open(QIODevice::ReadOnly))
+    return QString::fromUtf8(marker.readAll()).trimmed();
+#ifdef Q_OS_WIN
+  return bin.filePath("plugins");
+#else
+  return QDir::cleanPath(bin.filePath("../share/rloverlay/plugins"));
+#endif
+}
+
+static QString packageStore(const QCommandLineParser &cli, bool dev) {
+  if (dev || cli.isSet("plugins"))
+    return {};
+  if (cli.isSet("plugin-store"))
+    return cli.value("plugin-store");
+  if (cli.isSet("layout-file") || cli.isSet("replay") ||
+      cli.isSet("simulate-hz"))
+    return {};
+  return QStandardPaths::writableLocation(
+             QStandardPaths::AppLocalDataLocation) +
+         "/plugins";
+}
+
 Overlay::Overlay(const QCommandLineParser &options, Profile &player,
                  QScreen *screen, const QString &layoutPath, bool liveGame)
     : cli(options), profile(player),
-      mode(cli.isSet("validate-plugin") ? "dev" : cli.value("mode")),
+      mode((cli.isSet("validate-plugin") || cli.isSet("pack-plugin"))
+               ? "dev"
+               : cli.value("mode")),
       live(liveGame), listener(mode == "listener"), dev(mode == "dev"),
       noMotion(mode == "static" || cli.isSet("no-motion")), file(layoutPath),
       configDir(QFileInfo(file).absolutePath()), target(screen),
       store(file, screen->name(), cli.value("layout")),
       panelSurface(
-          !dev && !listener && !cli.isSet("preview") &&
+          !dev && !listener && !cli.isSet("preview") && !cli.isSet("updates") &&
                   (QGuiApplication::platformName().startsWith("wayland") ||
                    (live && QGuiApplication::platformName() == "windows"))
               ? std::make_unique<PanelSurface>()
@@ -25,14 +63,11 @@ Overlay::Overlay(const QCommandLineParser &options, Profile &player,
       console(configDir + "/console.ini", panelSurface.get()),
       shortcuts(configDir + "/shortcuts.json"), chat(configDir + "/chat.json"),
       unfocused(listener ? HudState::Hidden : configureHudTransitions()),
-      manager(QDir(cli.isSet("validate-plugin")
-                       ? QFileInfo(
-                             QDir(cli.value("validate-plugin")).absolutePath())
-                             .absolutePath()
-                       : cli.value("plugins")),
+      manager(pluginRoot(cli),
               configDir + (live ? "/plugins.json" : "/plugins-preview.json"),
               profile.api, animator,
-              live ? cli.values("allow-commands") : QStringList{}),
+              live ? cli.values("allow-commands") : QStringList{},
+              packageStore(cli, dev)),
       metrics(cli.isSet("diagnostics") && !cli.value("warmup").toInt()) {
   qApp->setProperty("targetMonitor", screen->name());
 #ifdef Q_OS_WIN
@@ -70,6 +105,14 @@ Overlay::Overlay(const QCommandLineParser &options, Profile &player,
     updateSubscriptions();
     updatePluginCommands();
     arrange();
+  };
+
+  updates.changed = [this](bool notify) {
+    if (notify)
+      console.write(updates.status + ". See Settings > Updates.",
+                    Console::Guide);
+    if (settings)
+      settings->updatesChanged();
   };
 
   console.arguments = [this](const QStringList &words) {
@@ -381,10 +424,46 @@ int Overlay::capture() {
 }
 
 int Overlay::run() {
-  if (cli.isSet("validate-plugin"))
-    return validatePlugin(
-        QFileInfo(QDir(cli.value("validate-plugin")).absolutePath())
-            .fileName());
+  if (cli.isSet("updates")) {
+    // Use the live store without starting the HUD, feed or global shortcuts.
+    manager.changed = {};
+    settings = std::make_unique<Settings>(*this);
+    settings->open();
+    updates.check();
+    if (int duration = cli.value("duration").toInt())
+      QTimer::singleShot(duration, qApp,
+                         [this] { QCoreApplication::exit(capture()); });
+    return qApp->exec();
+  }
+  if (cli.isSet("validate-plugin") || cli.isSet("pack-plugin")) {
+    const auto directory = QDir(sourcePlugin(cli)).absolutePath();
+    const auto id = QFileInfo(directory).fileName();
+    int status = validatePlugin(id);
+    if (status || !cli.isSet("pack-plugin"))
+      return status;
+    auto output = cli.isSet("output") ? cli.value("output") : id + ".rlplugin";
+    auto error = PluginPackage::pack(directory, output);
+    if (!error.isEmpty()) {
+      qCritical().noquote() << error;
+      return 2;
+    }
+    qInfo().noquote() << "Packed" << output;
+    return 0;
+  }
+  if (cli.isSet("install-plugin")) {
+    QFile input(cli.value("install-plugin"));
+    if (!input.open(QIODevice::ReadOnly)) {
+      qCritical() << input.errorString();
+      return 2;
+    }
+    auto error = manager.install(input.read(PluginPackage::maxSize + 1));
+    if (!error.isEmpty()) {
+      qCritical().noquote() << error;
+      return 2;
+    }
+    qInfo() << "Installed plugin in" << manager.storePath();
+    return 0;
+  }
   const int warmup = cli.value("warmup").toInt();
   const int duration = cli.value("duration").toInt();
   const int hz = cli.value("simulate-hz").toInt();
@@ -414,6 +493,9 @@ int Overlay::run() {
       return 2;
     }
   }
+  if (live && !listener && !manager.storePath().isEmpty() &&
+      !cli.isSet("plugin-store") && !cli.isSet("preview"))
+    updates.start();
   const bool diagnostics = cli.isSet("diagnostics");
   if (diagnostics && warmup)
     QTimer::singleShot(warmup, Qt::PreciseTimer, &focusOwner,
@@ -447,9 +529,8 @@ int Overlay::run() {
       else
         console.write(previewId == "stop" ? "Preview stopped"
                                           : "Previewing " + previewId);
-      const QDir root(cli.value("plugins"));
-      preview->watch(previewId == "stop" ? QString()
-                                         : root.absoluteFilePath(previewId));
+
+      preview->watch(previewId == "stop" ? QString() : manager.path(previewId));
     };
   }
 

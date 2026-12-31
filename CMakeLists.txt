@@ -1,5 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
-project(RLOverlay LANGUAGES CXX)
+project(RLOverlay VERSION 0.1.0 LANGUAGES CXX)
+find_package(ZLIB REQUIRED)
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 find_package(Qt6 6.5 REQUIRED COMPONENTS Widgets WebSockets Sql Svg)
@@ -12,9 +13,9 @@ add_library(keybindings STATIC src/bindings.cpp)
 target_link_libraries(keybindings PUBLIC Qt6::Core)
 add_library(overlay_widgets STATIC
   src/gamesetup.cpp src/setupview.cpp src/api.cpp src/events.cpp src/console.cpp src/consolecommands.cpp src/layout.cpp src/layoutstore.cpp src/platform.cpp
-  src/motion.cpp src/chat.cpp src/plugins.cpp src/plugin.cpp src/manifest.cpp src/luabindings.cpp src/widgetrenderer.cpp src/widgetlayout.cpp src/option.cpp src/metrics.cpp)
+  src/motion.cpp src/chat.cpp src/plugins.cpp src/plugin.cpp src/manifest.cpp src/package.cpp src/installedplugins.cpp src/luabindings.cpp src/widgetrenderer.cpp src/widgetlayout.cpp src/option.cpp src/metrics.cpp)
 target_include_directories(overlay_widgets PUBLIC src PRIVATE ${LUA_INCLUDE_DIR})
-target_link_libraries(overlay_widgets PUBLIC keybindings Qt6::Sql Qt6::Widgets PRIVATE Qt6::Svg ${LUA_LIBRARIES})
+target_link_libraries(overlay_widgets PUBLIC keybindings Qt6::Sql Qt6::Widgets PRIVATE Qt6::Svg ZLIB::ZLIB ${LUA_LIBRARIES})
 
 qt_add_resources(overlay_widgets hudassets PREFIX "/" FILES
   sdk/plugin.schema.json
@@ -23,9 +24,10 @@ qt_add_resources(overlay_widgets hudassets PREFIX "/" FILES
   assets/platforms/xbox.svg assets/platforms/playstation.svg)
 add_library(overlay_app OBJECT src/main.cpp src/overlay.cpp src/dispatch.cpp src/commands.cpp
   src/monitors.cpp src/settings.cpp src/settingscontrols.cpp src/settingsplayer.cpp
-  src/settingsplugins.cpp src/settingsinput.cpp src/widgetpreview.cpp src/shortcutrecorder.cpp
+  src/settingsplugins.cpp src/updates.cpp src/settingsupdates.cpp src/settingsinput.cpp src/widgetpreview.cpp src/shortcutrecorder.cpp
   src/feed.cpp src/preview.cpp src/scenarios.cpp)
 target_link_libraries(overlay_app PUBLIC overlay_widgets Qt6::WebSockets)
+target_compile_definitions(overlay_app PRIVATE RLO_VERSION="${PROJECT_VERSION}")
 add_executable(rloverlay src/focus.cpp src/shortcuts.cpp)
 target_link_libraries(rloverlay PRIVATE overlay_app)
 option(BUILD_CHAT_PROBE "Build the standalone typing test" OFF)
@@ -61,7 +63,7 @@ else()
   find_package(PkgConfig REQUIRED)
   enable_language(C)
   find_program(WAYLAND_SCANNER wayland-scanner REQUIRED)
-  pkg_check_modules(SHORTCUTS REQUIRED IMPORTED_TARGET wayland-client libportal>=0.9)
+  pkg_check_modules(SHORTCUTS REQUIRED IMPORTED_TARGET wayland-client libportal>=0.11)
   function(wayland_client_protocol name)
     set(xml ${CMAKE_CURRENT_SOURCE_DIR}/src/${name}.xml)
     add_custom_command(OUTPUT ${name}.h ${name}.c
@@ -105,6 +107,10 @@ else()
   target_link_libraries(overlay_widgets PRIVATE waylandkeys LayerShellQt::Interface PkgConfig::XCB)
   target_link_libraries(rloverlay PRIVATE waylandkeys PkgConfig::XCB)
 endif()
+# Only build trees get this marker. Installed copies use their own data directory.
+file(GENERATE OUTPUT "$<TARGET_FILE_DIR:rloverlay>/rloverlay.source"
+  CONTENT "${CMAKE_CURRENT_SOURCE_DIR}/plugins")
+include(cmake/Install.cmake)
 include(CTest)
 if(BUILD_TESTING)
   if(NOT WIN32)
@@ -146,7 +152,7 @@ if(BUILD_TESTING)
   endif()
   add_executable(preview_tests tests/preview.cpp)
   target_link_libraries(preview_tests PRIVATE overlay_app Qt6::Test)
-  add_test(NAME preview COMMAND preview_tests --mode dev --no-shortcuts --no-motion)
+  add_test(NAME preview COMMAND preview_tests --mode dev --plugins plugins --no-shortcuts --no-motion)
   set_tests_properties(preview PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 15)
   add_executable(session_tests tests/session.cpp)
@@ -177,12 +183,21 @@ if(BUILD_TESTING)
     set_tests_properties(${test} PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
       ENVIRONMENT "QT_QPA_PLATFORM=offscreen:configfile=tests/displays.json;TEST_TWO_MONITORS=1" TIMEOUT 10)
   endforeach()
+  add_executable(distribution_tests tests/distribution.cpp src/updates.cpp)
+  target_link_libraries(distribution_tests PRIVATE overlay_widgets Qt6::Network)
+  add_test(NAME distribution COMMAND distribution_tests)
+  set_tests_properties(distribution PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_FORCE_STDERR_LOGGING=1" TIMEOUT 20)
   add_executable(present_tests tests/present.cpp)
   add_test(NAME present_intervals COMMAND present_tests)
   find_package(Python3 COMPONENTS Interpreter REQUIRED)
+  add_test(NAME registry COMMAND Python3::Interpreter -m unittest discover -s tests -p test_registry.py)
+  set_tests_properties(registry PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 10)
   add_test(NAME benchmark COMMAND Python3::Interpreter ${CMAKE_SOURCE_DIR}/tests/benchmark.py)
   add_test(NAME validate_plugins COMMAND Python3::Interpreter ${CMAKE_SOURCE_DIR}/tests/validate_plugins.py $<TARGET_FILE:rloverlay>)
   set_tests_properties(validate_plugins PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 30)
+  add_test(NAME packages COMMAND Python3::Interpreter ${CMAKE_SOURCE_DIR}/tests/packages.py $<TARGET_FILE:rloverlay>)
+  set_tests_properties(packages PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 35)
   add_test(NAME smoke COMMAND Python3::Interpreter ${CMAKE_SOURCE_DIR}/tests/smoke.py $<TARGET_FILE:rloverlay>)
   set_tests_properties(smoke PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 25)
 endif()

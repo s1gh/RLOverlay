@@ -2,8 +2,8 @@
  <defs>
   <linearGradient id="body" x2=".85" y2=".55"><stop stop-color="#1e3547"/><stop offset=".6" stop-color="#111e30"/><stop offset="1" stop-color="#101625"/></linearGradient>
  </defs>
- <path fill="url(#body)" fill-opacity=".96" stroke="#405670" d="M1 12 12 1H323V105L309 119H1Z"/>
- <path fill="#86ecdb" d="M0 12 12 0h74l-4 3H13L3 14v30H0ZM287 120l4-3h17l16-16v5l-14 14Z"/>
+ <path fill="url(#body)" fill-opacity=".96" stroke="#405670" d="M1 12 12 1H323V109L313 119H1Z"/>
+ <path fill="#86ecdb" d="M0 12 12 0h74l-4 3H13L3 14v30H0ZM287 120l4-3h22l11-11v4l-10 10Z"/>
  <path fill="#6dbbb7" d="M89 0h10l-4 3H85zm14 0h5l-4 3h-5Z"/>
  <path fill="#91ede1" opacity=".06" d="M228 2h20l-53 81h-20Zm27 0h6l-53 81h-6ZM321 24v25l-23 34h-16Z"/>
 </svg>

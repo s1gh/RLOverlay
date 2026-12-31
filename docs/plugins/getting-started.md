@@ -2,7 +2,7 @@
 
 [RLOverlay](../../README.md) / Plugins
 
-**Tutorial** | [Manifest and layout](manifest.md) | [Visibility](visibility.md) | [Settings and data](settings.md) | [Events](events.md)
+**Tutorial** | [Manifest and layout](manifest.md) | [Visibility](visibility.md) | [Settings and data](settings.md) | [Events](events.md) | [Packaging](distribution.md)
 
 Run commands from the repository root. In Windows PowerShell with the Visual Studio build, use `.\build-msvc\Release\rloverlay.exe` wherever you see `./build/rloverlay`.
 
@@ -57,7 +57,7 @@ Copy-Item -Recurse .\examples\starter .\plugins\mywidget
 .\build-msvc\Release\rloverlay.exe --mode dev --plugins plugins
 ```
 
-On Linux or MSYS2, run `cp -R examples/starter plugins/mywidget` and then `./build/rloverlay --mode dev --plugins plugins`. Change the name in `plugin.json`. Enter `plugin.preview mywidget` and edit the three files. A file save reloads the active preview. If a change fails, check the console. JSON syntax errors include the line number. A message such as `wide: Unknown label scroe` points to a variant that uses the wrong ID. A message such as `TeamShotsChanged — Unknown label 'scroe'` points to the Lua callback. Correct the ID in the indicated file and save again.
+On Linux or MSYS2, run `cp -R examples/starter plugins/mywidget` and then `./build/rloverlay --mode dev --plugins plugins`. In `plugin.json`, change `id` to `mywidget` and choose a display name. Keep `version` at `1.0.0` for your first package. Enter `plugin.preview mywidget` and edit the three files. A file save reloads the active preview. If a change fails, check the console. JSON syntax errors include the line number. A message such as `wide: Unknown label scroe` points to a variant that uses the wrong ID. A message such as `TeamShotsChanged — Unknown label 'scroe'` points to the Lua callback. Correct the ID in the indicated file and save again.
 
 ### Try a widget that changes color
 

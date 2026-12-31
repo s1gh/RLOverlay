@@ -3,6 +3,7 @@
   "dependencies": [
     { "name": "qtbase", "features": ["widgets", "sql-sqlite", "testlib"] },
     "sqlite3",
+    "zlib",
     "qtsvg",
     "qtwebsockets",
     "lua"

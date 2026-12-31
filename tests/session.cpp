@@ -9,6 +9,7 @@
 #include "settings.h"
 #include <QApplication>
 #include <QGraphicsOpacityEffect>
+#include <QLayout>
 #ifdef Q_OS_WIN
 #include <QPainter>
 #include <QStyleOptionFocusRect>
@@ -83,7 +84,8 @@ static void testDisplays(Focus::Gate &gate, Plugin *hud, Console *console) {
   CHECK(console->geometry() == initialConsole.translated(190, 57));
   client.setSize({1600, 900});
   gate.update(Window::WindowedGame, main, client);
-  CHECK(client.contains(hud->geometry()) && client.contains(console->geometry()));
+  CHECK(client.contains(hud->geometry()) &&
+        client.contains(console->geometry()));
   CHECK(console->width() == qRound(client.width() * .65));
   gate.update(Window::WindowedGame, side, client);
   if (pinned) {
@@ -202,7 +204,29 @@ static void testSettings(Focus::Gate &gate, Console *console) {
         return p;
     return nullptr;
   };
+  click("page-6");
+  CHECK(panel->findChild<QPushButton *>("checkUpdates")->isVisible());
+  auto *automatic = panel->findChild<QPushButton *>("automaticUpdates");
+  CHECK(automatic && automatic->isVisible() && automatic->isCheckable());
+  auto *updateGroup = panel->findChild<QWidget *>("updateGroup");
+  CHECK(updateGroup && updateGroup->isVisible());
+  CHECK(panel->findChildren<QLabel *>("versionTag").size() == 2);
+  // Leave room beside a scrolling registry, then reclaim it on a short list.
+  auto *updatesArea = panel->findChild<QScrollArea *>();
+  auto *updatesBody = updatesArea->widget()->layout();
+  auto *updatesBar = updatesArea->verticalScrollBar();
+  CHECK(updatesBar->maximum() == 0 && updatesBody->contentsMargins().right() == 0);
+  const int minHeight = updateGroup->minimumHeight();
+  updateGroup->setMinimumHeight(panel->height());
+  CHECK(QTest::qWaitFor([&] {
+    return updatesBar->maximum() > 0 && updatesBody->contentsMargins().right() >= 12;
+  }));
+  updateGroup->setMinimumHeight(minHeight);
+  CHECK(QTest::qWaitFor([&] {
+    return updatesBar->maximum() == 0 && updatesBody->contentsMargins().right() == 0;
+  }));
   click("page-5");
+  CHECK(!automatic->isVisible());
   click("theme-rose-pine");
   CHECK(console->appearance().theme->id == "rose-pine");
 #ifdef Q_OS_WIN

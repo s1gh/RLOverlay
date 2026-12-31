@@ -11,6 +11,7 @@
 #include "preview.h"
 #include "settings.h"
 #include "setupview.h"
+#include "updates.h"
 #include <QCommandLineParser>
 #include <QPointer>
 #include <map>
@@ -51,6 +52,7 @@ private:
   bool motion = false;
   HudState unfocused;
   Plugins manager;
+  Updates updates{manager};
   Events events;
   Feed feed;
   GameSetup::Connection connection;

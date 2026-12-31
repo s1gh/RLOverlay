@@ -28,6 +28,21 @@ void Settings::pluginPage(QVBoxLayout *body) {
   if (app.chatAvailable())
     plugins[chatId] = {
         "Chat", "Send messages with shortcuts or automatically at match end."};
+  if (!app.manager.storePath().isEmpty()) {
+    auto *tools = row(body);
+    tools->addWidget(label("Manage widgets", "section"), 1);
+    tools->addWidget(button("Install from file", "installPlugin", [this] {
+      if (commitChat())
+        installPackage();
+    }));
+    tools->addWidget(button(
+        "Browse updates", "browseUpdates",
+        [this] {
+          tabs->findChild<QPushButton *>("page-" + QString::number(UpdatesPage))
+              ->click();
+        },
+        "quiet"));
+  }
   if (plugins.isEmpty()) {
     body->addWidget(label("No plugins found in " + app.cli.value("plugins")));
     return;
@@ -100,6 +115,21 @@ void Settings::pluginPage(QVBoxLayout *body) {
   const bool enabled = plugin;
   auto *heading = row(details);
   heading->addWidget(label(info.title.isEmpty() ? id : info.title, "title"), 1);
+  if (!info.version.isEmpty())
+    heading->addWidget(label("v" + info.version, "hint"));
+  if (app.manager.isPackage(id))
+    heading->addWidget(button(
+        app.manager.isBundled(id) ? "Revert" : "Remove", "removePackage",
+        [this, id] {
+          ask("Remove the installed package for " + id +
+                  "? Saved settings will be kept.",
+              [this, id] {
+                auto e = app.manager.uninstall(id);
+                refresh(e.isEmpty() ? "Package removed." : e);
+                updatesChanged();
+              });
+        },
+        "quiet"));
   heading->addWidget(button(
       enabled ? "Disable" : "Enable", "togglePlugin",
       [this, id, enabled] {

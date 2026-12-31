@@ -2,9 +2,11 @@
 
 A customizable Rocket League overlay for **Windows and Linux**. Track live match stats, arrange widgets around the field, and build your own with Lua.
 
-[Build guide](docs/build.md) · [Game setup](docs/setup.md) · [Controls](docs/overlay.md) · [Plugin tutorial](docs/plugins/getting-started.md)
+[Install and update](docs/releases.md) · [Build guide](docs/build.md) · [Game setup](docs/setup.md) · [Controls](docs/overlay.md) · [Plugin tutorial](docs/plugins/getting-started.md)
 
 ![Six widgets in a simulated Rocket League match showing the score, shots, ball speed, demolitions, session results, and player history](preview.png)
+
+[GitHub Releases](https://github.com/s1gh/RLOverlay/releases) includes a Windows installer and a Linux AppImage. See [all packages](docs/releases.md) for the native Arch package and archive builds. Check **Settings → Updates** for new app and widget versions.
 
 ## What's on the HUD
 
@@ -25,7 +27,7 @@ Open **Settings** from the console to change shortcuts, adjust visibility, or co
 
 ## Try it without Rocket League
 
-Run commands from the repository root so RLOverlay can find its plugins. Type `quit` in the console to exit the demo.
+Run these build commands from the repository root. Type `quit` in the console to exit the demo.
 
 ### Windows
 
@@ -61,7 +63,7 @@ If the HUD doesn't appear, check [game focus](docs/overlay.md#game-focus) and [m
 
 Follow the [tutorial](docs/plugins/getting-started.md) to customize the [starter widget](examples/starter). Developer mode simulates matches and reloads your widget on save.
 
-Use only trusted plugins. Each plugin needs explicit permission to send Stats API commands.
+[Package and publish a widget](docs/plugins/distribution.md) or install a trusted `.rlplugin` file from **Settings → Plugins**. Installed packages cannot send Stats API commands.
 
 - [Manifest and rendering](docs/plugins/manifest.md) · [Visibility](docs/plugins/visibility.md) · [Settings and storage](docs/plugins/settings.md)
 - [Lua events and helpers](docs/plugins/events.md) · [Editor definitions](sdk/rloverlay.lua) · [JSON schema](sdk/plugin.schema.json)

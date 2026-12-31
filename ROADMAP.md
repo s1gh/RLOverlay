@@ -31,11 +31,13 @@ Keep the native event API tied to game packets and observable state changes. Put
 - Optional [Lua visibility rules](docs/plugins/visibility.md#widget-visibility) based on match state, including replay-only widgets. Hidden widgets keep their subscriptions and remain available in the editor.
 - [Data inspection and resets](docs/overlay.md#inspect-and-reset-local-data) with player records separated from all-account plugin storage. Lua reset commands supply the individual actions and optional button labels. Local factory reset also requires confirmation.
 
-## Packaging after platform validation
+## Packaging and distribution
 
-- [ ] Windows: provide an installer with standard per-user or system-wide installation paths, a Start menu shortcut and uninstall support. Bundle the required runtime libraries, Qt plugins and default HUD plugins.
-- [ ] Linux: support standard installation prefixes, a desktop entry and distro packages. Install the executable under `bin` and bundled assets and HUD plugins under `share/rloverlay`.
-- [ ] Both platforms: resolve bundled plugins independently of the working directory. Keep user plugins, preferences and saved data separate from installed files. Test fresh installs, upgrades and uninstall behavior on clean systems.
+- [x] [Build and package](docs/releases.md) a per-user Windows installer, Windows ZIP, Linux AppImage, Arch package and portable Linux archive with GitHub Actions.
+- [x] Resolve bundled files independently of the working directory. Keep user-installed plugins and their data separate.
+- [x] [Pack and install plugins](docs/plugins/distribution.md), review registry submissions and update the application and widgets from Settings or the standalone update launcher.
+- [ ] Verify fresh installs, upgrades and uninstall on clean machines, including Wayland and X11. Test the first hosted release and registry update end to end.
+- [ ] Enforce registry reviews on GitHub and decide on release signing.
 
 ## Validation and remaining work
 

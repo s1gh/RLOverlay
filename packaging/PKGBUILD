@@ -1,0 +1,13 @@
+pkgname=rloverlay
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='Standalone Rocket League HUD with Lua widgets'
+arch=('x86_64')
+url='https://github.com/s1gh/RLOverlay'
+depends=('qt6-base' 'qt6-svg' 'qt6-websockets' 'qt6-wayland' 'lua54'
+         'layer-shell-qt' 'kwayland' 'wayland' 'libportal>=0.11' 'libxcb'
+         'xcb-util-keysyms' 'libxkbcommon-x11' 'zlib' 'openssl')
+options=('!debug')
+package() {
+    cp -a "$RLO_STAGE"/usr "$pkgdir/"
+}

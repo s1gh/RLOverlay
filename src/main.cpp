@@ -1,5 +1,6 @@
 #include "animationprofiles.h"
 #include "overlay.h"
+#include "package.h"
 #include <QApplication>
 #include <QSocketNotifier>
 #include <QStandardPaths>
@@ -12,6 +13,16 @@
 
 static void addOptions(QCommandLineParser &cli) {
   cli.addHelpOption();
+  cli.addVersionOption();
+  cli.addOption({"updates", "Open the update launcher without Rocket League"});
+  cli.addOption({"pack-plugin",
+                 "Validate and pack a trusted plugin as a .rlplugin ZIP",
+                 "directory"});
+  cli.addOption({"output", "Output path for --pack-plugin", "file"});
+  cli.addOption({"install-plugin",
+                 "Install a trusted local .rlplugin package and exit", "file"});
+  cli.addOption(
+      {"plugin-store", "Override the user package directory", "path"});
   cli.addOption({"validate-plugin", "Check a trusted plugin offline and exit",
                  "directory"});
   cli.addOption({"mode", "live, listener (no HUD), static, demo, or dev",
@@ -28,9 +39,9 @@ static void addOptions(QCommandLineParser &cli) {
   cli.addOption(
       {"setup", "Configure the game connection before starting the overlay"});
 #endif
-  cli.addOption(
-      {"no-menu-click-through", "Keep pointer capture outside panels in the "
-                                "game menu on Windows and Wayland"});
+  cli.addOption({"no-menu-click-through",
+                 "Keep pointer capture outside panels in the "
+                 "game menu on Windows and Wayland"});
   // Existing test launchers already request the new default.
   QCommandLineOption menuClickThrough("menu-click-through");
   menuClickThrough.setFlags(QCommandLineOption::HiddenFromHelp);
@@ -81,10 +92,13 @@ int main(int argc, char **argv) {
 #endif
   qputenv("QT_FORCE_STDERR_LOGGING", "1");
   for (int i = 1; i < argc; ++i)
-    if (QByteArrayView(argv[i]) == "--validate-plugin" ||
+    if (QByteArrayView(argv[i]).startsWith("--pack-plugin") ||
+        QByteArrayView(argv[i]).startsWith("--install-plugin") ||
+        QByteArrayView(argv[i]) == "--validate-plugin" ||
         QByteArrayView(argv[i]).startsWith("--validate-plugin="))
       qputenv("QT_QPA_PLATFORM", "offscreen");
   QApplication app(argc, argv);
+  QCoreApplication::setApplicationVersion(RLO_VERSION);
   // Wayland rejects Qt's parentless tooltip animation windows.
   if (app.platformName().startsWith("wayland")) {
     QApplication::setEffectEnabled(Qt::UI_FadeTooltip, false);
@@ -106,11 +120,22 @@ int main(int argc, char **argv) {
     qCritical() << "Unknown monitor. Use --list-monitors.";
     return 2;
   }
-  const bool validating = cli.isSet("validate-plugin");
+  if (int(cli.isSet("pack-plugin")) + int(cli.isSet("install-plugin")) +
+              int(cli.isSet("validate-plugin")) >
+          1 ||
+      (cli.isSet("output") && !cli.isSet("pack-plugin")))
+    return 2;
+  const bool validating =
+      cli.isSet("validate-plugin") || cli.isSet("pack-plugin");
   if (validating &&
-      (cli.value("validate-plugin").isEmpty() || cli.isSet("mode")))
+      (cli.value(cli.isSet("pack-plugin") ? "pack-plugin" : "validate-plugin")
+           .isEmpty() ||
+       cli.isSet("mode")))
     cli.showHelp(2);
   auto mode = validating ? QString("dev") : cli.value("mode");
+  if (cli.isSet("updates") && (mode != "live" || cli.isSet("install-plugin") ||
+                               cli.isSet("replay") || cli.isSet("simulate-hz")))
+    cli.showHelp(2);
   const bool listener = mode == "listener";
   const bool dev = mode == "dev";
   if (cli.isSet("settings") &&
@@ -144,13 +169,14 @@ int main(int argc, char **argv) {
       (simulate && (hz < 1 || hz > 120 || cli.isSet("replay") ||
                     (mode != "live" && !listener))))
     cli.showHelp(2);
-  bool live = mode == "live" && !cli.isSet("replay") && !simulate;
+  bool live = !cli.isSet("install-plugin") && mode == "live" &&
+              !cli.isSet("replay") && !simulate;
 #ifdef Q_OS_LINUX
   if (cli.isSet("setup") && !live)
     cli.showHelp(2);
 #endif
   QString path = ":memory:";
-  if (live) {
+  if (live && !cli.isSet("updates")) {
     auto dir =
         QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
     if (!QDir().mkpath(dir))

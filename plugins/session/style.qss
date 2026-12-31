@@ -26,7 +26,7 @@ QLabel[state="L"] { background: #ff9588; }
 QLabel[state="empty"] { background: #2a3a50; }
 #streak[state="wide"] { color: #f3f8ff; font-size: 16px; }
 #line { background: #39516a; }
-#strip { background: rgba(10,17,32,165); }
+#strip { background: rgba(10,17,32,165); margin: 1px; border-bottom-right-radius: 10px; }
 #panel[portrait="true"] #heading { font-size: 16px; }
 #panel[portrait="true"] #best { font-size: 12px; }
 #panel[portrait="true"] #streak { font-size: 36px; }

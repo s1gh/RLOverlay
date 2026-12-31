@@ -4,6 +4,7 @@
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QRegularExpression>
 
 static QString validateVisibility(const QJsonValue &value) {
   if (!value.isObject())
@@ -126,6 +127,13 @@ QString PluginManifest::validate() {
     for (const auto &label : list.toArray())
       if (auto e = checkFields(label.toObject(), node, "label."); !e.isEmpty())
         return e;
+  for (const auto key : {"id", "version"}) {
+    if (spec.contains(key) &&
+        !QRegularExpression(fields.value(key).toObject()["pattern"].toString())
+             .match(spec.value(key).toString())
+             .hasMatch())
+      return QString("Invalid plugin %1").arg(key);
+  }
   title = spec.value("name").toString().simplified();
   description = spec.value("description").toString().simplified();
   requiresPlayer = spec.value("requiresPlayer").toBool();

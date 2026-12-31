@@ -71,7 +71,9 @@ void Overlay::playScenario(const QString &name) {
 int Overlay::validatePlugin(const QString &id) {
   if (id.isEmpty() || id == "stop" || !manager.installedIds().contains(id)) {
     qCritical().noquote() << "No plugin.json in"
-                          << cli.value("validate-plugin");
+                          << cli.value(cli.isSet("pack-plugin")
+                                           ? "pack-plugin"
+                                           : "validate-plugin");
     return 2;
   }
   observe("UpdateState", Feed::sample(0));

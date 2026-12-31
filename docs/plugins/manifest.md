@@ -2,9 +2,11 @@
 
 [RLOverlay](../../README.md) / Plugins
 
-[Tutorial](getting-started.md) | **Manifest and layout** | [Visibility](visibility.md) | [Settings and data](settings.md) | [Events](events.md)
+[Tutorial](getting-started.md) | **Manifest and layout** | [Visibility](visibility.md) | [Settings and data](settings.md) | [Events](events.md) | [Packaging](distribution.md)
 
 ## Files and editor support
+
+For a [distributable widget](distribution.md), set `id` to the directory name, `version` to a three-part release number such as `1.0.0`, and `api` to `1`. Keep the ID stable across updates so users retain their settings and saved data.
 
 Keep the starter’s `"$schema": "../../sdk/plugin.schema.json"` entry if your plugin lives under `plugins/` or `examples/`. Editors that support [JSON Schema](../../sdk/plugin.schema.json) can suggest field names and flag incorrect types as you type. Adjust the relative path if you work outside the repository. Run the [offline validator](getting-started.md#validate-a-plugin) to check Lua, artwork and layout constraints.
 

@@ -21,10 +21,14 @@
 
 using namespace SettingsControls;
 
+static constexpr QSize launcherSize(664, 360);
+static constexpr int launcherInset = 10;
+
 void Settings::applyStyle() {
   const auto &look = app.console.appearance();
   QColor background(look.theme->base);
-  background.setAlphaF(look.settingsOpacity / 100.);
+  if (!app.cli.isSet("updates"))
+    background.setAlphaF(look.settingsOpacity / 100.);
   surface->setStyleSheet(look.theme
                              ->panelStyle(R"(
     #settings {background:%1;border:1px solid @border;border-radius:15px;}
@@ -44,6 +48,16 @@ void Settings::applyStyle() {
     #activePreset {background:@selected;border-color:@border;}
     QPushButton[kind="removePreset"] {background:transparent;border-color:transparent;color:@error;padding:8px 6px;}
     QPushButton[kind="removePreset"]:hover {background:@hover;color:@text;border-color:@error;}
+    #updateSummary {font-size:22px;font-weight:700;color:@text;}
+    #updateGroup {background:@surface;border:1px solid @border;border-radius:13px;}
+    #updateName {color:@text;font-size:16px;font-weight:600;}
+    #versionTag {color:@text;background:@hover;border-radius:5px;padding:2px 7px;font-size:12px;font-weight:600;}
+    #updateIssue {font-size:13px;color:@warning;}
+    #updateDivider {background:@border;}
+    #updateGroup QPushButton[kind="quiet"] {padding:6px 8px;}
+    #automaticUpdates {background:transparent;color:@muted;border:1px solid transparent;padding:5px 2px;}
+    #automaticUpdates:hover {color:@text;}
+    #automaticUpdates:focus {border-color:@accent;}
     #separator {background:@border;}
     #connected {color:@accent;font-weight:600;}
     #waiting {color:@warning;font-weight:600;}
@@ -96,9 +110,12 @@ void Settings::applyStyle() {
 
 Settings::Settings(Overlay &session)
     : QWidget(session.panelSurface.get()), app(session) {
-  if (app.live && app.profile.api.player.isEmpty())
+  const bool launcher = app.cli.isSet("updates");
+  if (launcher)
+    page = UpdatesPage;
+  else if (app.live && app.profile.api.player.isEmpty())
     page = PlayerPage;
-  setWindowTitle("RLOverlay Settings");
+  setWindowTitle(launcher ? "RLOverlay Updates" : "RLOverlay Settings");
   auto *outer = new QVBoxLayout(this);
   outer->setContentsMargins(0, 0, 0, 0);
   surface = new QFrame;
@@ -111,7 +128,8 @@ Settings::Settings(Overlay &session)
   auto *head = row(box);
   head->addWidget(label("❯❯", "mark"));
   head->addWidget(label("RLOverlay", "brand"));
-  head->addWidget(label("  /  Settings", "subtitle"));
+  head->addWidget(
+      label(launcher ? "  /  Updates" : "  /  Settings", "subtitle"));
   head->addStretch();
   if (!app.live)
     head->addWidget(label("TEST MODE", "section"));
@@ -124,8 +142,8 @@ Settings::Settings(Overlay &session)
   nav->setContentsMargins(0, 4, 0, 0);
   nav->setSpacing(4);
   auto *group = new QButtonGroup(tabs);
-  QStringList names{"Plugins", "HUD layout", "Shortcuts",
-                    "Player",  "Saved data", "Appearance"};
+  QStringList names{"Plugins",    "HUD layout", "Shortcuts", "Player",
+                    "Saved data", "Appearance", "Updates"};
 #ifdef Q_OS_LINUX
   if (app.live)
     names << "Game setup";
@@ -148,7 +166,11 @@ Settings::Settings(Overlay &session)
     tab->setChecked(i == page);
     nav->addWidget(tab);
   }
-  auto cycle = [group](int step) {
+  if (launcher)
+    tabs->hide();
+  auto cycle = [group, launcher](int step) {
+    if (launcher)
+      return;
     const int count = group->buttons().size();
     auto *next = group->button((group->checkedId() + step + count) % count);
     next->setFocus();
@@ -160,17 +182,35 @@ Settings::Settings(Overlay &session)
                 [cycle] { cycle(-1); });
   nav->addStretch();
   box->addWidget(tabs);
+  updatesChanged();
+  if (launcher)
+    box->addSpacing(12);
   separator(box);
+  if (launcher)
+    box->addSpacing(launcherInset);
   scroll = new QScrollArea;
   scroll->setFrameShape(QFrame::NoFrame);
   scroll->setWidgetResizable(true);
+  connect(scroll->verticalScrollBar(), &QScrollBar::rangeChanged, this,
+          [this](int, int maximum) {
+            if (page != UpdatesPage || !scroll->widget())
+              return;
+            auto *body = scroll->widget()->layout();
+            auto margins = body->contentsMargins();
+            margins.setRight(maximum > 0 ? 16 : 0);
+            body->setContentsMargins(margins);
+          });
   box->addWidget(scroll, 1);
+  if (launcher)
+    box->addSpacing(launcherInset);
   separator(box);
   auto *foot = row(box);
   foot->setContentsMargins(0, 14, 0, 0);
   setupStatus = label("●  Connected", "setupStatus");
   setupStatus->setWordWrap(false);
   foot->addWidget(setupStatus);
+  autoCheck = automaticUpdatesButton();
+  foot->addWidget(autoCheck);
   message = label({});
   message->setObjectName("notice");
   foot->addWidget(message, 1);
@@ -188,12 +228,12 @@ Settings::Settings(Overlay &session)
       },
       "danger");
   done = button(
-      "Done", "done",
+      launcher ? "Close" : "Done", "done",
       [this] {
         if (commitChat())
           hide();
       },
-      "primary");
+      launcher ? "" : "primary");
   done->setMinimumWidth(94);
   backToGame = button(
       "Back to game", "backToGame",
@@ -214,14 +254,19 @@ void Settings::open() {
   fit();
   refresh();
   panelInput.open(
-      tabs->findChild<QPushButton *>("page-" + QString::number(page)));
+      app.cli.isSet("updates")
+          ? done
+          : tabs->findChild<QPushButton *>("page-" + QString::number(page)));
 }
 
 void Settings::fit() {
   auto size = app.hudSize();
-  setFixedSize(QSize(936, 660).boundedTo(size));
-  tabs->setStyleSheet(
-      width() < 900 ? "QPushButton[kind=nav] {padding:12px 7px;}" : "");
+  const bool launcher = app.cli.isSet("updates");
+  const auto preferred = launcher ? launcherSize : QSize(936, 660);
+  setFixedSize(preferred.boundedTo(size));
+  tabs->setStyleSheet(width() < 900
+                          ? "QPushButton[kind=nav] {padding:12px 5px;}"
+                          : "QPushButton[kind=nav] {padding:12px 10px;}");
   panelInput.place(
       size, {(size.width() - width()) / 2, (size.height() - height()) / 2});
 }
@@ -236,6 +281,8 @@ void Settings::releaseInput() {
 }
 
 void Settings::hideEvent(QHideEvent *) {
+  if (app.cli.isSet("updates"))
+    QCoreApplication::quit();
   pending = {};
   clearPage();
 }
@@ -278,8 +325,11 @@ void Settings::ask(const QString &question, std::function<void()> action) {
   cancel->setVisible(asking);
   done->setVisible(!asking);
   const bool shared = !app.live && (page == KeysPage || page == LayoutPage);
-  const auto hint = shared ? "Changes here also apply during live play."
-                           : "Ctrl+Tab   Switch page       Esc   Close";
+  const bool showChecks = page == UpdatesPage && !asking && question.isEmpty();
+  autoCheck->setVisible(showChecks);
+  const auto hint = showChecks ? ""
+                    : shared   ? "Changes here also apply during live play."
+                               : "Ctrl+Tab   Switch page       Esc   Close";
   message->setText(question.isEmpty() ? hint : question);
   if (asking)
     cancel->setFocus();
@@ -301,8 +351,13 @@ void Settings::refresh(const QString &notice) {
   auto *content = new QWidget;
   auto *body = new QVBoxLayout(content);
   const int inset = height() < 630 ? 12 : 20;
-  // Leave a gutter even on desktops that overlay the 7 px scrollbar.
-  body->setContentsMargins(2, inset, 20, inset);
+  const bool launcher = app.cli.isSet("updates");
+  if (page == UpdatesPage) {
+    // The launcher keeps half the gap outside the scrolling content.
+    const int gap = launcher ? launcherInset : 20;
+    body->setContentsMargins(0, gap, 0, gap);
+  } else
+    body->setContentsMargins(2, inset, 20, inset);
   body->setSpacing(12);
   switch (page) {
   case PluginsPage:
@@ -323,6 +378,9 @@ void Settings::refresh(const QString &notice) {
   case AppearancePage:
     appearancePage(body);
     break;
+  case UpdatesPage:
+    updatesPage(body);
+    break;
   case GamePage:
     body->addWidget(GameSetup::view(
         app.configDir + "/game.json", app.connection,
@@ -332,6 +390,24 @@ void Settings::refresh(const QString &notice) {
   }
   body->addStretch();
   scroll->setWidget(content);
+  if (launcher) {
+    // Measure the styled text and controls at the available width. Windows
+    // font metrics and wrapped status lines can change the required height.
+    layout()->activate();
+    surface->layout()->activate();
+    const int chrome = height() - scroll->height();
+    const auto screen = app.hudSize();
+    const int available = scroll->maximumViewportSize().width();
+    const int needed = qMax(body->minimumSize().height(),
+                            body->totalHeightForWidth(available));
+    const int h = qMin(screen.height(),
+                       qBound(launcherSize.height(), chrome + needed, 660));
+    if (h != height()) {
+      setFixedHeight(h);
+      panelInput.place(screen, {(screen.width() - width()) / 2,
+                                (screen.height() - h) / 2});
+    }
+  }
   if (!focusName.isEmpty()) {
     if (auto *next = content->findChild<QWidget *>(focusName))
       next->setFocus();

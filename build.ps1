@@ -1,6 +1,7 @@
 [CmdletBinding()]
 param(
     [switch]$NoPreview,
+    [string]$VcpkgRoot,
     [ValidateRange(1, 256)]
     [int]$Jobs = 4
 )
@@ -20,8 +21,9 @@ try {
     if (!$vs) { throw 'Install the Visual Studio 2022 x64 C++ build tools.' }
 
     $bin = "$vs\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin"
-    $toolchain = "$vs\VC\vcpkg\scripts\buildsystems\vcpkg.cmake"
-    foreach ($file in @("$bin\cmake.exe", "$bin\ctest.exe", "$vs\VC\vcpkg\vcpkg.exe", $toolchain)) {
+    if (!$VcpkgRoot) { $VcpkgRoot = "$vs\VC\vcpkg" }
+    $toolchain = "$VcpkgRoot\scripts\buildsystems\vcpkg.cmake"
+    foreach ($file in @("$bin\cmake.exe", "$bin\ctest.exe", "$VcpkgRoot\vcpkg.exe", $toolchain)) {
         if (!(Test-Path -LiteralPath $file)) {
             throw "Missing $file. Enable C++ CMake tools for Windows and vcpkg in Visual Studio Installer."
         }
