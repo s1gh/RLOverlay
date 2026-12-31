@@ -29,7 +29,7 @@ jobs:
           qt6-base qt6-svg qt6-websockets lua54 ttf-dejavu
           layer-shell-qt kwayland wayland libportal libxcb xcb-util-keysyms
       - uses: actions/checkout@v4
-      - run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+      - run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_CHAT_PROBE=ON
       - run: cmake --build build --parallel 2
       - run: ctest --test-dir build --output-on-failure
 
@@ -55,6 +55,6 @@ jobs:
             mingw-w64-ucrt-x86_64-qt6-svg
             mingw-w64-ucrt-x86_64-qt6-websockets
             mingw-w64-ucrt-x86_64-lua54
-      - run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+      - run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_CHAT_PROBE=ON
       - run: cmake --build build --parallel 2
       - run: ctest --test-dir build --output-on-failure

@@ -580,6 +580,24 @@ QT_QPA_PLATFORM=offscreen ./build/rloverlay --preview --mode static --duration 5
 
 Replay accepts one complete Stats API envelope per line and advances every 16 ms, independent of original timing. The smoke test generates synthetic packets and verifies duplicate suppression, reset, parse errors, script errors and runaway loop handling. Offscreen runs cannot measure desktop composition or gameplay latency.
 
+## Optional typing test
+
+This test runs independently of the overlay and Rocket League. Windows uses Unicode keyboard input via `SendInput`. Linux needs libxkbcommon and a Wayland compositor exposing `zwp_virtual_keyboard_manager_v1`.
+
+Build on either platform with the project's dependencies installed.
+
+```sh
+cmake -S . -B build/chat-probe -G Ninja -DBUILD_CHAT_PROBE=ON -DBUILD_TESTING=OFF
+cmake --build build/chat-probe --target rl-chat-probe
+```
+
+- Windows — run `.\build\chat-probe\rl-chat-probe.exe`.
+- Wayland — run `QT_QPA_PLATFORM=wayland XKB_DEFAULT_LAYOUT=no ./build/chat-probe/rl-chat-probe`. Use `no` for Norwegian or another XKB layout such as `us`.
+
+Focus the test field and press **F8**. The probe types “amazing save” and checks the field after every character. It never presses Enter or uses the clipboard.
+
+For a cancellation test, press **F8** again and switch to an empty workspace mid-phrase. The probe should report that focus changed. The desktop routes keys to the focused window, so a key already in flight can reach another application.
+
 ## Automated frame-time benchmark
 
 Build Release first. Close all copies of RLOverlay. Start the game, use a repeatable free-play scene or long replay, and keep it focused. For a first pass, use synthetic overlay traffic so no game settings need changing. The **game must still be running** for this pass. The runner detects the selected monitor's refresh rate. Use `--hz` only to override the budget calculation. Specify the output with `--monitor DP-2` if the game is on a secondary monitor, using the exact name printed by Qt.
