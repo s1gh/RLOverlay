@@ -87,8 +87,8 @@ void ChatMacros::trigger(int slotIndex) {
     return;
   }
   keyboard = std::move(next);
-  // Leave time for the shortcut to be released, as in the typing probe.
-  timer.start(250);
+  // Leave time for the shortcut to be released.
+  timer.start(100);
 }
 
 void ChatMacros::advance() {
@@ -111,7 +111,7 @@ void ChatMacros::advance() {
   if (keyboard->down)
     timer.start(index == 0 || submit ? 80 : keyboard->holdMs);
   else if (index == 1)
-    timer.start(250);
+    timer.start(100);
   else
     timer.start(submit ? 100 : keyboard->holdMs);
 }

@@ -114,10 +114,16 @@ int main(int argc, char **argv) {
   field.setFocus();
   CHECK(QTest::qWaitForWindowActive(&field));
   chat.allowed = [&] { return field.isActiveWindow() && field.hasFocus(); };
-  QObject::connect(&field, &QLineEdit::returnPressed, [&] { ++field.submits; });
+  QElapsedTimer total;
+  qint64 submitMs = 0;
+  QObject::connect(&field, &QLineEdit::returnPressed, [&] {
+    submitMs = total.elapsed();
+    ++field.submits;
+  });
   const QList<int> timings{20, 10, 5};
   for (int i = 0; i < timings.size(); ++i) {
     chat.config.keyMs = timings[i];
+    total.start();
     chat.trigger(i);
     chat.trigger((i + 1) % 3);
     // Run the event loop directly so a polling delay cannot cap the 5 ms test.
@@ -132,7 +138,8 @@ int main(int argc, char **argv) {
     CHECK(field.text() == "good luck have fun");
     CHECK(field.openingMs >= 50 && field.enterMs >= 50);
     qInfo() << timings[i] << "ms hold and gap," << field.typingMs
-            << "ms from first to last character";
+            << "ms from first to last character," << submitMs
+            << "ms from trigger to Enter";
     field.clear();
   }
   chat.trigger(1);
