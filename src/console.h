@@ -22,6 +22,7 @@ public:
   std::function<QMap<QString, QString>(const QStringList &)> arguments;
   void fit(QSize screen);
   void toggle(bool motion);
+  void releaseInput();
   void dismiss();
   bool isOpen() const { return isVisible() && !closing; }
   void write(QString message, Level level = Info);

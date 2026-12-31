@@ -783,9 +783,18 @@ void Focus::watch(QObject &owner, Gate &gate) {
     enter("bind console F6");
     enter("bind reset");
     input->setText("plugin.rivals.");
+    QSignalSpy visibility(console->window()->windowHandle(),
+                          &QWindow::visibleChanged);
     gate.update(Window::Passive);
-    CHECK(!registered && hud->isVisible() && !console->isVisible());
-    // Changing workspace while away must keep the draft suspended.
+    CHECK(!registered && hud->isVisible() && console->isOpen());
+    gate.update(Window::Game);
+    CHECK(registered && visibility.isEmpty() && input->text() == "plugin.rivals.");
+    enter("confirm");
+    CHECK(assigned[0].text() == "F6");
+    enter("bind reset");
+    input->setText("plugin.rivals.");
+    gate.update(Window::Passive);
+    // Leaving the game workspace should still hide the entire overlay.
     gate.update(Window::Other);
     CHECK(!registered && !hud->isVisible() && !console->isVisible());
     QTest::qWait(220);
@@ -870,9 +879,9 @@ void Focus::watch(QObject &owner, Gate &gate) {
     hud = window<Plugin>(); // Settings toggled and recreated the scoreboard.
     CHECK(hud);
     gate.update(Window::Passive);
-    CHECK(!registered && hud->isVisible() && !console->isVisible());
+    CHECK(!registered && hud->isVisible() && console->isOpen());
     gate.update(Window::Other);
-    CHECK(!registered && !hud->isVisible());
+    CHECK(!registered && !hud->isVisible() && !console->isVisible());
     QCoreApplication::quit();
   });
 }

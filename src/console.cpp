@@ -442,6 +442,11 @@ void Console::toggle(bool motion) {
   motionAllowed = motion;
   slideTo(!isVisible() || closing);
 }
+void Console::releaseInput() {
+  panelInput.release();
+  pendingCommand.clear();
+  resizing = false;
+}
 void Console::dismiss() {
   pendingCommand.clear();
   profileMenu->hide();

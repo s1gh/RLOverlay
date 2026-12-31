@@ -35,9 +35,9 @@ Path and port preferences are stored in `game.json` alongside `layouts.json`. Be
 
 ### Game focus
 
-By default, the HUD stays hidden until Rocket League has focus, including in demo mode. Developer mode runs standalone. The console, settings and editor can take keyboard focus while you use them. Switching away on the game monitor hides the HUD and Settings and suspends the editor. An open console hides on focus loss and returns with your unfinished command when you refocus Rocket League. Returning automatically resumes an interrupted edit with your unsaved changes intact. Otherwise, it restores your HUD visibility preference. Reloading plugins, changing display geometry or exiting clears the suspended draft. Stats and plugin state keep updating in the background.
+By default, the HUD stays hidden until Rocket League has focus, including in demo mode. Developer mode runs standalone. The console, settings and editor can take keyboard focus while you use them. Switching away on the game monitor hides the HUD and Settings and suspends the editor. The console follows the HUD when switching away and returns with your unfinished command. Returning automatically resumes an interrupted edit with your unsaved changes intact. Otherwise, it restores your HUD visibility preference. Reloading plugins, changing display geometry or exiting clears the suspended draft. Stats and plugin state keep updating in the background.
 
-On Hyprland with multiple monitors, the HUD, Settings and layout editor stay visible when you move to another monitor, provided Rocket League is still the last focused window on its visible workspace. Settings releases the keyboard, the console hides and the editor keeps showing your unsaved changes. Overlay shortcuts stay inactive until you return. Other desktops continue to use foreground window focus.
+On Hyprland with multiple monitors, the HUD, console, Settings and layout editor stay visible when you move to another monitor, provided Rocket League is still the last focused window on its visible workspace. The console and Settings release the keyboard without closing. The editor keeps showing your unsaved changes. Overlay shortcuts stay inactive until you return. Other desktops continue to use foreground window focus.
 
 On Lua-based Hyprland, RLOverlay installs a session-only layer rule with `no_anim = true` for the exact `rloverlay` namespace. The HUD appears and disappears without compositor fades. The overlay controls widget effects and the console slide independently. The rule is reused between launches, including benchmark runs, and does not edit your configuration files.
 
@@ -53,7 +53,7 @@ The launch flags `--console`, `--settings` and `--edit` wait for the first game 
 
 Without focus information the UI stays hidden. On desktops that clear the HUD, already visible widget windows stay mapped with transparent contents to avoid compositor animations when switching away and back. Interactive windows release input when the game loses focus. If Settings was open, it returns to the same page when the game regains focus. Pending confirmations are canceled. The desktop may still animate their removal.
 
-To verify focus behavior, open the console during training, then switch to a second monitor and an empty workspace. Check that typing goes to the other application, switching workspaces on the game monitor hides the widgets, and returning to the game restores the console and your draft. Press Escape and switch away and back again. The console should stay closed.
+To verify focus behavior, open the console during training, then switch to a second monitor and an empty workspace. Check that typing goes to the other application. On Hyprland, the console should remain visible on the game monitor. Switching workspaces on the game monitor should hide the entire overlay until you return. Press Escape and switch away and back again. The console should stay closed.
 
 ### Monitor selection
 

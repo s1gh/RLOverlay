@@ -530,6 +530,8 @@ int Overlay::run() {
         enableShortcuts(active);
       if (!active) {
         metrics.lostFocus();
+        if (console.isVisible())
+          console.releaseInput();
         if (settings && settings->isVisible())
           settings->releaseInput();
         animator.setProfile(rendering);
@@ -537,7 +539,7 @@ int Overlay::run() {
     };
     // The game can stay visible while another monitor has keyboard focus.
     focus.redraw = [this, pendingAction]() mutable {
-      if (!focus.active && console.isVisible()) {
+      if (!focus.hudVisible && console.isVisible()) {
         // An explicit close may still be animating when focus changes.
         if (console.isOpen())
           pendingAction = 1;
