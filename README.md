@@ -688,7 +688,7 @@ The report shows nearest-rank tail percentiles, p99 change and the fraction exce
 
 The roster updates while the page is open. Selection pauses during goal replays and saved replays. Bot placeholders, players marked as bots and IDs shared by multiple rows are excluded. To try the picker without Rocket League, run `./build/rloverlay --mode demo --preview --settings` and open **Player**.
 
-With a saved account, the console starts with **Player profile loaded** while it waits for game data. **Player detected** shows your display name and platform. **Player not found** means the current roster has identifiable accounts but the overlay couldn’t match yours. These messages and `player.status` omit the full account ID. The account picker and `player.list` still show it so you can distinguish players with the same name.
+The console shows your display name and platform once the game reports your selected account. Run `player.status` to check whether the overlay is still waiting for game data or couldn’t find your account in the roster. Both omit the full account ID. The account picker and `player.list` still show it so you can distinguish players with the same name.
 
 For console setup, run `player.list` in Free Play or during a match. Check the displayed name and account, then type `player.select 1` if the first row is yours. The number refers to that listing even if roster order changes. Selection requires the ID to still be present. Run `player.status` to see whether your account is detected, `player.opponents` for previous meetings, or `player.clear` to unselect. You can also select yourself from a normal roster.
 

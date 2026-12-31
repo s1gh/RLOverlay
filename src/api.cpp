@@ -298,23 +298,19 @@ QString Profile::playerStatus(bool changesOnly) {
                       api.phase == "ended" || api.phase == "podium"))
     return {};
   if (api.historyReplay || api.mode == "replay")
-    return changesOnly ? QString()
-                       : "Player profile loaded\tWatching a replay.";
+    return changesOnly ? QString() : "Watching a replay.";
 
   // An empty or bot-only roster during loading says nothing about our account.
   if (current == Detection::Missing &&
       (api.phase == "lobby" || accounts().isEmpty()))
-    return changesOnly ? QString()
-                       : "Player profile loaded\tWaiting for game data.";
+    return changesOnly ? QString() : "Account saved. Waiting for game data.";
   reported = current;
   if (current == Detection::Missing)
-    return "Player not found\tYour selected account isn't in the current "
-           "roster.";
+    return "Your selected account isn't in the current roster.";
   auto name = api.me.value("Name").toString().simplified();
   if (name.isEmpty())
     name = "Unnamed player";
-  return "Player detected\t" + name + " (" + api.player.section('|', 0, 0) +
-         ")";
+  return "Playing as " + name + " (" + api.player.section('|', 0, 0) + ").";
 }
 
 QString Profile::console(const QString &cmd) {

@@ -60,7 +60,7 @@ int main(int argc, char **argv) {
     p.console("player.select 1");
     CHECK(p.api.player.isEmpty());
     p.observe("UpdateState", data);
-    CHECK(p.console("player.select 1") == "Player detected\tTwin (Steam)");
+    CHECK(p.console("player.select 1") == "Playing as Twin (Steam).");
     CHECK(p.playerStatus(true).isEmpty());
     CHECK(p.api.me == me && p.api.opponents.size() == 1);
     CHECK(p.api.opponents["Epic|456|0"].toInt(-1) == 0);
@@ -69,7 +69,8 @@ int main(int argc, char **argv) {
     p.observe("UpdateState", missing);
     CHECK(p.api.me.isEmpty() && p.api.player == "Steam|123|1");
     const auto absent = p.playerStatus(true);
-    CHECK(absent.startsWith("Player not found") && !absent.contains("123"));
+    CHECK(absent.contains("isn't in the current roster") &&
+          !absent.contains("123"));
     p.observe("UpdateState", missing);
     CHECK(p.playerStatus(true).isEmpty());
     CHECK(p.console("player.status") == absent);
@@ -77,7 +78,7 @@ int main(int argc, char **argv) {
     CHECK(p.api.me.isEmpty());
     p.observe("UpdateState", data);
     CHECK(p.api.me == me);
-    CHECK(p.playerStatus(true) == "Player detected\tTwin (Steam)");
+    CHECK(p.playerStatus(true) == "Playing as Twin (Steam).");
     p.api.mode = "match";
     p.api.spectating = true;
     CHECK(p.rememberFinish());
@@ -95,16 +96,16 @@ int main(int argc, char **argv) {
   p.observe("Disconnected", {});
   CHECK(p.api.player == "Steam|123|1");
   const auto waiting = p.console("player.status");
-  CHECK(waiting == "Player profile loaded\tWaiting for game data.");
+  CHECK(waiting == "Account saved. Waiting for game data.");
   CHECK(p.playerStatus(true).isEmpty());
   p.observe("UpdateState", {{"Players", QJsonArray{bot}}});
   CHECK(p.playerStatus(true).isEmpty() &&
         p.console("player.status") == waiting);
   p.observe("UpdateState", data);
-  CHECK(p.playerStatus(true) == "Player detected\tTwin (Steam)");
+  CHECK(p.playerStatus(true) == "Playing as Twin (Steam).");
   p.observe("UpdateState", data);
   CHECK(p.playerStatus(true).isEmpty());
-  CHECK(p.console("player.status") == "Player detected\tTwin (Steam)");
+  CHECK(p.console("player.status") == "Playing as Twin (Steam).");
   p.observe("UpdateState", {{"Players", QJsonArray{}}});
   CHECK(p.playerStatus(true).isEmpty());
   p.observe("UpdateState", data);
@@ -158,7 +159,7 @@ int main(int argc, char **argv) {
   CHECK(p.playerName() == "Twin" && p.api.me.isEmpty());
   CHECK(p.console("player.status") == waiting);
   p.observe("UpdateState", data);
-  CHECK(p.playerStatus(true) == "Player detected\tTwin (Epic)");
+  CHECK(p.playerStatus(true) == "Playing as Twin (Epic).");
   QJsonObject sent;
   p.api.transmit = [&](const QByteArray &wire) {
     sent = QJsonDocument::fromJson(wire).object();

@@ -278,7 +278,7 @@ Console::Console(const QString &file, QWidget *surface)
   line->addWidget(label("❯", "mark"));
   input = new Prompt;
   input->setObjectName("command");
-  input->setPlaceholderText("Enter a command");
+  input->setPlaceholderText("Enter a command or type help");
   input->setMaxLength(1024);
   line->addWidget(input, 1);
   auto *run = new QPushButton("↵  Run");

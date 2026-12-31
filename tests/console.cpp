@@ -143,7 +143,7 @@ int main(int argc, char **argv) {
   c.setConnection("Connected");
   c.write("Type `help` to see commands or press `Tab` to complete one.",
           Console::Guide);
-  c.write("Connected to Stats API");
+  c.write("Connected to the Stats API.");
   c.write("MatchCreated", Console::Event);
   c.toggle(false);
   QTest::qWait(30);
@@ -151,6 +151,7 @@ int main(int argc, char **argv) {
   auto *search = c.findChild<QLineEdit *>("search");
   auto *log = c.findChild<QPlainTextEdit *>("log");
   CHECK(input->hasFocus());
+  CHECK(input->placeholderText().contains("type help"));
   CHECK(log->toPlainText().contains("Type help to see commands or press Tab"));
   CHECK(!log->toPlainText().contains("INFO"));
   auto prose = log->document()->find("Type").charFormat();

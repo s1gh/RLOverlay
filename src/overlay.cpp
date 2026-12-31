@@ -512,18 +512,9 @@ int Overlay::run() {
     if (dev)
       console.write("Type `plugin.preview` and press `Tab` to choose a widget.",
                     Console::Guide);
-    else
-      console.write(
-          "Type `help` to see commands or press `Tab` to complete one.",
-          Console::Guide);
-    if (live) {
-      if (profile.api.player.isEmpty())
-        console.write(
-            "Open `Settings` and choose `Player` to set up your account.",
-            Console::Guide);
-      else
-        console.write(profile.playerStatus());
-    }
+    else if (live && profile.api.player.isEmpty())
+      console.write("Select your account in Settings → Player.",
+                    Console::Guide);
   }
   if (dev) {
     preview.emplace();
@@ -627,7 +618,7 @@ int Overlay::run() {
       if (connected) {
         send("Connected", {});
         console.setConnection("Connected");
-        console.write("Connected to Stats API");
+        console.write("Connected to the Stats API.");
         qInfo() << "Connected to Stats API";
       } else if (!offline) {
         console.setConnection("Reconnecting", true);
