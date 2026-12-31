@@ -52,6 +52,15 @@ struct ChatKeyboard {
   QList<Key> keys;
   QByteArray keymap;
 
+  static QByteArray readKeymap(int fd, uint32_t size) {
+    // Compositors can share the file offset between clients. Always read
+    // from byte zero without moving the offset for the next reader.
+    QByteArray data(size, Qt::Uninitialized);
+    if (pread(fd, data.data(), size, 0) != size)
+      return {};
+    return data;
+  }
+
   // Prefer plain keys, then Shift and AltGr. Never turn a message into
   // arbitrary key combinations or send a partial message.
   bool resolve(xkb_keymap *map) {
@@ -70,8 +79,10 @@ struct ChatKeyboard {
         xkb_state_update_key(state, modifier, XKB_KEY_DOWN);
       const auto mask =
           xkb_state_serialize_mods(state, XKB_STATE_MODS_DEPRESSED);
+      // Extended evdev codes include phone keys like NUMERIC_POUND.
+      // XWayland can only deliver XKB keycodes up to 255.
       for (auto code = xkb_keymap_min_keycode(map);
-           code <= xkb_keymap_max_keycode(map); ++code) {
+           code <= 255 && code <= xkb_keymap_max_keycode(map); ++code) {
         const auto sym = xkb_state_key_get_one_sym(state, code);
         // Keypad parentheses have ordinary symbols, so the keysym range
         // alone would prefer these uncommon keys over Shift + a digit.
@@ -169,11 +180,8 @@ struct ChatKeyboard {
     // Read the seat layout in the same round trip. Ignore input events.
     static const wl_keyboard_listener layout = {
         [](void *data, wl_keyboard *, uint32_t format, int fd, uint32_t size) {
-          QFile file;
-          if (format == WL_KEYBOARD_KEYMAP_FORMAT_XKB_V1 &&
-              file.open(fd, QIODevice::ReadOnly))
-            static_cast<ChatKeyboard *>(data)->keymap = file.read(size);
-          file.close();
+          if (format == WL_KEYBOARD_KEYMAP_FORMAT_XKB_V1)
+            static_cast<ChatKeyboard *>(data)->keymap = readKeymap(fd, size);
           close(fd);
         },
         [](void *, wl_keyboard *, uint32_t, wl_surface *, wl_array *) {},
@@ -197,7 +205,7 @@ struct ChatKeyboard {
         wl_keyboard_destroy(keyboard);
     }
     wl_registry_destroy(registry);
-    if (result < 0 || !manager)
+    if (result < 0 || !manager || (keyboard && keymap.isEmpty()))
       return false;
 
     auto *context = xkb_context_new(XKB_CONTEXT_NO_FLAGS);

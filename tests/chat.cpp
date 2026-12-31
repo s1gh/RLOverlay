@@ -54,6 +54,13 @@ public:
 int main(int argc, char **argv) {
   QApplication app(argc, argv);
 #ifdef Q_OS_LINUX
+  QTemporaryFile sharedMap;
+  CHECK(sharedMap.open() && sharedMap.write("layout") == 6 &&
+        sharedMap.flush());
+  CHECK(ChatKeyboard::readKeymap(sharedMap.handle(), 6) == "layout");
+  CHECK(ChatKeyboard::readKeymap(sharedMap.handle(), 6) == "layout");
+  CHECK(ChatKeyboard::readKeymap(sharedMap.handle(), 7).isEmpty());
+
   // Norwegian punctuation and letters exercise plain keys, Shift and AltGr.
   auto *context = xkb_context_new(XKB_CONTEXT_NO_FLAGS);
   CHECK(context);
@@ -69,6 +76,10 @@ int main(int argc, char **argv) {
   CHECK(sample.keys[2].modifier == sample.keys[0].modifier);
   CHECK(sample.keys[4].modifier &&
         sample.keys[4].modifier != sample.keys[0].modifier);
+  ChatKeyboard symbols{"ÆØÅ æøå @ # <3", 5};
+  CHECK(symbols.resolve(map));
+  CHECK(symbols.keys[10].code == xkb_keymap_key_by_name(map, "AE03"));
+  CHECK(symbols.keys[10].modifier == xkb_keymap_key_by_name(map, "LFSH"));
   ChatKeyboard faces{":) :(", 5};
   CHECK(faces.resolve(map));
   CHECK(faces.keys[1].code == xkb_keymap_key_by_name(map, "AE09"));
