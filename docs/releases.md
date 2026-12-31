@@ -73,16 +73,22 @@ Windows CI downloads the prebuilt Qt 6.9.1 MSVC kit and uses vcpkg for Lua, SQLi
 
 Three fresh jobs download the packaged artifacts. Windows tests the ZIP, installs the application twice in place, uninstalls it and reinstalls it. Arch installs the package with its declared dependencies. Debian tests the archive and extracted AppImage without system Qt. Each package must load all six bundled widgets, preserve a disabled plugin and its visibility settings through an upgrade, reject older and damaged packages, and render the standalone updater. These checks run offscreen. They do not require an existing GitHub release.
 
-1. Run **Build, test and package** from the Actions tab. Download and test the artifacts on clean machines without a development environment.
-2. Set the three-part application version in [CMakeLists.txt](../CMakeLists.txt). Merge the version change to main. Keep plugin versions independent.
-3. From that commit, create and push a matching tag. For the initial `0.1.0` build, use the following commands.
+### Publish an existing build
+
+Set the three-part application version in [CMakeLists.txt](../CMakeLists.txt) and merge to `main`. A normal push produces three artifacts containing five packages. Plugin versions are independent.
+
+To publish those exact packages from GitHub, edit [the release request](../.github/release.json) on `main`. Set `commit` to the full SHA of the current head of `main` and `tag` to the matching version, such as `v0.1.0`. **Committing this change publishes a public release** once the referenced build passes. Make this a separate commit. The tag points to the tested source, before the request. A request whose SHA no longer matches the previous head does not publish anything.
+
+Alternatively, push a matching tag from the built commit. For example, for version `0.1.0` use the following commands.
 
 ```sh
 git tag v0.1.0
 git push origin v0.1.0
 ```
 
-The workflow rejects mismatched tags and publishes five packages and `SHA256SUMS`. Keep release assets immutable. Use a new version to correct a shipped release. Protect release tags and require code-owner review for changes to the workflow and registry. [Widget release tags](plugins/distribution.md#publish-a-bundled-widget) follow a separate path.
+Both paths look for the exact commit in this repository's `main` push builds. The workflow waits for an active build and checks the platform tests, package checks and registry job. A failed build blocks publication. If the artifacts are missing or expired, a tag builds from source. A release request stops instead of building the wrong commit. Pull request artifacts are never used.
+
+The workflow rejects mismatched versions and publishes five packages and `SHA256SUMS`. Keep release assets immutable. Use a new version to correct a shipped release. Protect release tags and require code-owner review for changes to the workflow and registry. [Widget release tags](plugins/distribution.md#publish-a-bundled-widget) follow a separate path.
 
 ### Local packaging
 

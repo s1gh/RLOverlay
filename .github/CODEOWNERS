@@ -1,3 +1,4 @@
 /registry/ @s1gh
 /.github/ @s1gh
 /tools/registry.py @s1gh
+/tools/release.py @s1gh

@@ -13,6 +13,26 @@ permissions:
   contents: read
 
 jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      tag: ${{ steps.plan.outputs.tag }}
+      target: ${{ steps.plan.outputs.target }}
+      run_id: ${{ steps.plan.outputs.run_id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE: ${{ github.event.before }}
+        run: python3 tools/release.py
+
   registry:
     runs-on: ubuntu-latest
     steps:
@@ -20,10 +40,12 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 -m unittest discover -s tests -p test_registry.py
+      - run: python3 -m unittest discover -s tests -p test_release.py
       - run: python3 tools/registry.py --fetch
 
   windows:
-    if: "!startsWith(github.ref, 'refs/tags/plugin-')"
+    needs: plan
+    if: "!needs.plan.outputs.run_id && !startsWith(github.ref, 'refs/tags/plugin-')"
     runs-on: windows-2022
     timeout-minutes: 35
     env:
@@ -87,6 +109,8 @@ jobs:
             build-msvc/packages/*.zip
 
   linux:
+    needs: plan
+    if: "!needs.plan.outputs.run_id"
     runs-on: ubuntu-latest
     container: archlinux:base-devel
     steps:
@@ -137,7 +161,8 @@ jobs:
           if-no-files-found: error
 
   portable:
-    if: "!startsWith(github.ref, 'refs/tags/plugin-')"
+    needs: plan
+    if: "!needs.plan.outputs.run_id && !startsWith(github.ref, 'refs/tags/plugin-')"
     runs-on: ubuntu-latest
     container: debian:trixie
     env:
@@ -270,19 +295,23 @@ jobs:
           python3 tests/packages.py packages/squashfs-root/AppRun packages/squashfs-root/usr/share/rloverlay/plugins
 
   release:
-    needs: [registry, linux, windows-runtime, arch-runtime, portable-runtime]
-    concurrency: publish-${{ github.ref }}
+    needs: [plan, registry, linux, windows-runtime, arch-runtime, portable-runtime]
+    concurrency: publish-${{ needs.plan.outputs.tag }}
     if: >-
-      always() && !cancelled() && (github.event_name == 'push' || github.event_name == 'release') && startsWith(github.ref, 'refs/tags/')
-      && needs.registry.result == 'success' && needs.linux.result == 'success'
-      && ((needs.windows-runtime.result == 'success' && needs.arch-runtime.result == 'success' && needs.portable-runtime.result == 'success')
-          || startsWith(github.ref, 'refs/tags/plugin-'))
+      always() && !cancelled() && needs.plan.result == 'success' && needs.registry.result == 'success'
+      && (github.event_name == 'push' || github.event_name == 'release') && needs.plan.outputs.tag != ''
+      && (needs.plan.outputs.run_id != '' ||
+          (needs.linux.result == 'success' && (startsWith(github.ref, 'refs/tags/plugin-') ||
+            (needs.windows-runtime.result == 'success' && needs.arch-runtime.result == 'success' && needs.portable-runtime.result == 'success'))))
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      actions: read
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
+          github-token: ${{ needs.plan.outputs.run_id && github.token || '' }}
+          run-id: ${{ needs.plan.outputs.run_id || github.run_id }}
           merge-multiple: true
           path: dist
       - name: Publish verified tag
@@ -291,8 +320,17 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ needs.plan.outputs.tag }}
+          TARGET: ${{ needs.plan.outputs.target }}
         run: |
-          tag="$GITHUB_REF_NAME"
+          tag="$RELEASE_TAG"
+          target=(--verify-tag)
+          if [[ "$GITHUB_REF" == refs/heads/main ]]; then
+            target=(--target "$TARGET")
+            if existing=$(gh api "repos/$GH_REPO/commits/$tag" --jq .sha 2>/dev/null); then
+              test "$existing" = "$TARGET"
+            fi
+          fi
           flags=()
           if [[ "$tag" == plugin-* ]]; then
             files=(*.rlplugin entry.json)
@@ -321,7 +359,7 @@ jobs:
               exit 1
             fi
           else
-            gh release create "$tag" --verify-tag --generate-notes "${flags[@]}" "${files[@]}"
+            gh release create "$tag" "${target[@]}" --generate-notes "${flags[@]}" "${files[@]}"
           fi
 
   registry-pr:
