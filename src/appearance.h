@@ -32,7 +32,7 @@ inline const Theme themes[] = {
 
 struct Appearance {
   const Theme *theme = &themes[0];
-  double consoleOpacity = .95;
-  int settingsOpacity = 100;
-  int widgetOpacity = 100;
+  double consoleOpacity = .90;
+  int settingsOpacity = 95;
+  int widgetOpacity = 95;
 };

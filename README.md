@@ -129,14 +129,14 @@ Open **Settings → Appearance** to choose RLOverlay, Rosé Pine or Catppuccin M
 
 - **Console background** and **Settings background** each accept 40–100% opacity. Text stays opaque. The console slider and `console.opacity` share one setting.
 - **HUD widgets** sets opacity for all widgets, including text and icons, from 10–100%. At 100% there is no additional opacity effect.
-- **Restore defaults** resets just the theme and these three controls to RLOverlay, 95%, 100% and 100% respectively.
+- **Restore defaults** resets just the theme and these three controls to RLOverlay, 90%, 95% and 95% respectively.
 
 Appearance and console preferences persist in `console.ini` alongside `layouts.json`. These commands restore the console defaults.
 
 ```text
 console.width 65
 console.height 45
-console.opacity 0.95
+console.opacity 0.90
 console.font_size 16
 console.fullwidth false
 console.motion true

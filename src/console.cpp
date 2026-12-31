@@ -135,11 +135,12 @@ Console::Console(const QString &file, QWidget *surface)
   for (const auto &theme : themes)
     if (theme.id == prefs.value("theme").toString())
       look.theme = &theme;
-  look.consoleOpacity = qBound(.4, prefs.value("opacity", .95).toDouble(), 1.);
-  look.settingsOpacity =
-      qBound(40, prefs.value("settingsOpacity", 100).toInt(), 100);
+  look.consoleOpacity =
+      qBound(.4, prefs.value("opacity", look.consoleOpacity).toDouble(), 1.);
+  look.settingsOpacity = qBound(
+      40, prefs.value("settingsOpacity", look.settingsOpacity).toInt(), 100);
   look.widgetOpacity =
-      qBound(10, prefs.value("widgetOpacity", 100).toInt(), 100);
+      qBound(10, prefs.value("widgetOpacity", look.widgetOpacity).toInt(), 100);
   slideEnabled = prefs.value("motion", true).toBool();
   full = prefs.value("fullwidth", false).toBool();
   panel = new QWidget(this);

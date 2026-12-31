@@ -187,9 +187,12 @@ static void testSettings(Focus::Gate &gate, Console *console) {
   CHECK(console->appearance().theme->id == "mocha");
 
   click("resetAppearance");
-  CHECK(shotsPanel->graphicsEffect() == nullptr);
+  effect = qobject_cast<QGraphicsOpacityEffect *>(shotsPanel->graphicsEffect());
+  CHECK(effect && effect->opacity() == .95);
   CHECK(console->appearance().theme->id == "default");
-  CHECK(console->appearance().consoleOpacity == .95);
+  CHECK(console->appearance().consoleOpacity == .90);
+  CHECK(console->appearance().settingsOpacity == 95);
+  CHECK(console->appearance().widgetOpacity == 95);
 
   click("page-0");
   click("plugin-demos");

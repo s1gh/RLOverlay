@@ -586,7 +586,7 @@ void Settings::appearancePage(QVBoxLayout *body) {
     app.console.setAppearance({});
     applyStyle();
     for (auto &plugin : app.manager.active)
-      plugin->setHudOpacity(100);
+      plugin->setHudOpacity(app.console.appearance().widgetOpacity);
     refresh();
   }));
   body->addWidget(label("Color theme", "rowTitle"));

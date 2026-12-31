@@ -133,6 +133,9 @@ int main(int argc, char **argv) {
   testHelpLayout(tmp.filePath("help.ini"));
   auto path = tmp.filePath("console.ini");
   Console c(path);
+  CHECK(c.appearance().consoleOpacity == .90);
+  CHECK(c.appearance().settingsOpacity == 95);
+  CHECK(c.appearance().widgetOpacity == 95);
   c.fit({2560, 1440});
   CHECK(c.size() == QSize(1664, 648));
   CHECK(c.pos() == QPoint(448, 0));
