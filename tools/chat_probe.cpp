@@ -138,11 +138,12 @@ struct Keyboard {
 int gameTest(QApplication &app, Keyboard &keyboard) {
   Focus::Gate gate;
   QTimer step;
-  step.setInterval(80);
+  step.setInterval(250);
+  QElapsedTimer elapsed;
   int sent = 0;
   QObject owner;
   Bindings keys{};
-  keys[0] = {"console", "Type gg once in an open chat field", "F8"};
+  keys[0] = {"console", "Type gl once in an open chat field", "F8"};
   auto enable = registerKeys(owner, keys, [&](int action) {
     if (action != 1 || !gate.active || step.isActive())
       return;
@@ -151,6 +152,8 @@ int gameTest(QApplication &app, Keyboard &keyboard) {
       app.exit(1);
       return;
     }
+    qInfo("F8 received. Requesting gl one letter at a time.");
+    elapsed.start();
     step.start();
   });
   if (!enable)
@@ -158,7 +161,8 @@ int gameTest(QApplication &app, Keyboard &keyboard) {
   gate.changed = [&](bool active) {
     if (!active && step.isActive()) {
       step.stop();
-      qWarning("Stopped · Rocket League lost focus");
+      qWarning("Stopped · Rocket League lost focus after %d key request(s)",
+               sent);
       app.exit(1);
     }
     enable(active);
@@ -166,16 +170,19 @@ int gameTest(QApplication &app, Keyboard &keyboard) {
   QObject::connect(&step, &QTimer::timeout, &owner, [&] {
     if (sent == keyboard.message.size()) {
       step.stop();
-      qInfo("Requested both letters. Check chat for gg and press Esc to "
+      qInfo("Requested both letters. Check chat for gl and press Esc to "
             "discard.");
       app.quit();
       return;
     }
-    if (!gate.active || !keyboard.tap(sent, (sent + 1) * step.interval())) {
+    const auto ms = elapsed.elapsed();
+    if (!gate.active || !keyboard.tap(sent, ms)) {
       qWarning("Stopped · Game focus or input unavailable");
       app.exit(1);
       return;
     }
+    qInfo().noquote() << "Requested" << keyboard.message.at(sent) << "at" << ms
+                      << "ms";
     ++sent;
   });
   QTimer::singleShot(60000, &owner, [&] {
@@ -192,7 +199,7 @@ int gameTest(QApplication &app, Keyboard &keyboard) {
 int main(int argc, char **argv) {
   QApplication app(argc, argv);
   const bool game = app.arguments().contains("--game");
-  Keyboard keyboard{game ? QStringLiteral("gg") : sample};
+  Keyboard keyboard{game ? QStringLiteral("gl") : sample};
 #ifndef Q_OS_WIN
   auto *wayland = app.nativeInterface<QNativeInterface::QWaylandApplication>();
   if (!wayland) {

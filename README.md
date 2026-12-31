@@ -600,7 +600,7 @@ For a cancellation test, press **F8** again and switch to an empty workspace mid
 
 ### One-shot game compatibility check
 
-Close RLOverlay first because the test reuses its shortcut registration. In a private bot match, run the same probe command with `--game` appended. Focus Rocket League, open an empty chat field manually and tap **F8** within 60 seconds. The probe requests two lowercase letters (`gg`) once and exits. Check the field visually and press **Esc** to discard the draft.
+Close RLOverlay first because the test reuses its shortcut registration. In a private bot match, run the same probe command with `--game` appended. Focus Rocket League, open an empty chat field manually and tap **F8** within 60 seconds. The probe requests two lowercase letters (`gl`) 250 ms apart once and exits. Check the field visually and press **Esc** to discard the draft.
 
 The probe checks game focus. It cannot detect an open chat field or confirm delivery. Outside chat, the game may treat the letters as controls. This test does not establish permission to use macros in online play.
 
