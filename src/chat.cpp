@@ -7,6 +7,8 @@
 QString ChatConfig::validate() const {
   static const QRegularExpression key("^[a-z]\\z");
   static const QRegularExpression phrase("^[a-z0-9 .,]{1,64}\\z");
+  if (keyMs != 20 && keyMs != 10 && keyMs != 5)
+    return "Choose Normal, Fast or Turbo.";
   if (!key.match(allKey).hasMatch() || !key.match(teamKey).hasMatch() ||
       allKey == teamKey)
     return "All and Team chat need different single-letter bindings.";
@@ -29,7 +31,7 @@ ChatConfig ChatConfig::load(const QString &path) {
   ChatConfig config;
   config.enabled = data["enabled"].toBool();
   config.messages = data["messages"].toVariant().toStringList();
-  config.fast = data["fast"].toBool();
+  config.keyMs = data["keyMs"].toInt(data["fast"].toBool() ? 10 : 20);
   if (data.contains("channels")) {
     config.channels = data["channels"].toVariant().toStringList();
     config.allKey = data["allKey"].toString("t");
@@ -50,7 +52,7 @@ bool ChatConfig::save(const QString &path) const {
                          {"channels", QJsonArray::fromStringList(channels)},
                          {"allKey", allKey},
                          {"teamKey", teamKey},
-                         {"fast", fast},
+                         {"keyMs", keyMs},
                          {"messages", QJsonArray::fromStringList(messages)}});
 }
 
@@ -78,8 +80,7 @@ void ChatMacros::trigger(int slotIndex) {
       config.channels.at(slotIndex) == "team" ? config.teamKey : config.allKey;
   const QString sequence = openKey + config.messages.at(slotIndex) + '\r';
   index = 0;
-  auto next =
-      std::make_unique<ChatKeyboard>(sequence, config.fast ? 10 : 20, true);
+  auto next = std::make_unique<ChatKeyboard>(sequence, config.keyMs, true);
   if (!next->prepare() || !next->start()) {
     warning("Chat Macros could not prepare the keyboard. Check the keyboard "
             "layout and desktop support.");

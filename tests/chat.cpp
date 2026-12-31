@@ -14,6 +14,7 @@ public:
   bool open = false;
   int submits = 0;
   int channel = 0;
+  QEventLoop cycle;
   QElapsedTimer held, typing;
   qint64 typingMs = 0;
   qint64 openingMs = 0, enterMs = 0;
@@ -43,6 +44,7 @@ public:
     } else if (open && event->key() == Qt::Key_Return && held.isValid()) {
       enterMs = held.elapsed();
       open = false;
+      cycle.quit();
     }
     QLineEdit::keyReleaseEvent(event);
   }
@@ -63,13 +65,21 @@ int main(int argc, char **argv) {
   old.close();
   const auto migrated = ChatConfig::load(file);
   CHECK(migrated.enabled && migrated.channels.count("team") == 3 &&
-        !migrated.fast);
-  saved.fast = true;
+        migrated.keyMs == 20);
+  CHECK(saved.keyMs == 10);
+  CHECK(old.open(QIODevice::WriteOnly));
+  old.write(
+      R"({"fast":true,"openKey":"t","messages":["gg","nice shot","good luck"]})");
+  old.close();
+  CHECK(ChatConfig::load(file).keyMs == 10);
+  saved.keyMs = 0;
+  CHECK(!saved.save(file));
+  saved.keyMs = 5;
   saved.channels = {"all", "team", "all"};
   saved.messages[0] = "good luck have fun";
   CHECK(saved.save(file));
   ChatMacros chat(file);
-  CHECK(chat.config.enabled && chat.config.fast &&
+  CHECK(chat.config.enabled && chat.config.keyMs == 5 &&
         chat.config.channels == saved.channels);
   CHECK(chat.config.messages == saved.messages);
   for (const auto &invalid :
@@ -97,7 +107,7 @@ int main(int argc, char **argv) {
   // Desktop input is opt-in. Run only on a disposable, isolated display.
   if (!app.arguments().contains("--input"))
     return 0;
-  chat.config.messages[1] = chat.config.messages[0];
+  chat.config.messages.fill("good luck have fun");
   ChatField field;
   field.show();
   field.activateWindow();
@@ -105,16 +115,23 @@ int main(int argc, char **argv) {
   CHECK(QTest::qWaitForWindowActive(&field));
   chat.allowed = [&] { return field.isActiveWindow() && field.hasFocus(); };
   QObject::connect(&field, &QLineEdit::returnPressed, [&] { ++field.submits; });
-  for (int i = 0; i < 2; ++i) {
-    chat.config.fast = i == 1;
+  const QList<int> timings{20, 10, 5};
+  for (int i = 0; i < timings.size(); ++i) {
+    chat.config.keyMs = timings[i];
     chat.trigger(i);
-    chat.trigger(1 - i);
-    CHECK(QTest::qWaitFor([&] { return field.submits == i + 1 && !field.open; },
-                          3000));
-    CHECK(field.channel == (i == 0 ? Qt::Key_T : Qt::Key_Y));
+    chat.trigger((i + 1) % 3);
+    // Run the event loop directly so a polling delay cannot cap the 5 ms test.
+    QTimer timeout;
+    timeout.setSingleShot(true);
+    QObject::connect(&timeout, &QTimer::timeout, &field.cycle,
+                     &QEventLoop::quit);
+    timeout.start(3000);
+    field.cycle.exec();
+    CHECK(timeout.isActive() && field.submits == i + 1 && !field.open);
+    CHECK(field.channel == (i == 1 ? Qt::Key_Y : Qt::Key_T));
     CHECK(field.text() == "good luck have fun");
     CHECK(field.openingMs >= 50 && field.enterMs >= 50);
-    qInfo() << (i == 0 ? "Normal" : "Fast") << field.typingMs
+    qInfo() << timings[i] << "ms hold and gap," << field.typingMs
             << "ms from first to last character";
     field.clear();
   }
@@ -122,5 +139,5 @@ int main(int argc, char **argv) {
   CHECK(QTest::qWaitFor([&] { return field.open; }, 1000));
   chat.cancel();
   QTest::qWait(500);
-  CHECK(field.text().isEmpty() && field.submits == 2);
+  CHECK(field.text().isEmpty() && field.submits == 3);
 }

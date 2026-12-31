@@ -1119,11 +1119,13 @@ void Settings::chatPage(QVBoxLayout *body) {
             "function keys in Shortcuts after enabling.",
             "hint"));
   separator(body);
-  auto *speed = choices(row(body, "Typing speed"), "chatSpeed",
-                        {"Normal", "Fast"}, config.fast);
-  body->addWidget(label("Try Fast for longer messages. Switch back to Normal "
-                        "if letters go missing.",
-                        "hint"));
+  const QList<int> timings{20, 10, 5};
+  auto *speed =
+      choices(row(body, "Typing speed"), "chatSpeed",
+              {"Normal", "Fast", "Turbo"}, timings.indexOf(config.keyMs));
+  body->addWidget(label(
+      "Turbo is experimental. Choose a slower speed if letters go missing.",
+      "hint"));
   body->addSpacing(4);
   auto *buttons = row(body);
   buttons->addStretch();
@@ -1133,10 +1135,10 @@ void Settings::chatPage(QVBoxLayout *body) {
     }));
   buttons->addWidget(button(
       config.enabled ? "Save messages" : "Enable", "saveChat",
-      [save, config, fields, channels, speed] {
+      [save, config, fields, channels, speed, timings] {
         auto next = config;
         next.enabled = true;
-        next.fast = speed->checkedId() == 1;
+        next.keyMs = timings.at(speed->checkedId());
         for (int i = 0; i < fields.size(); ++i) {
           next.messages[i] = fields[i]->text().trimmed();
           next.channels[i] = channels[i]->checkedId() == 1 ? "team" : "all";

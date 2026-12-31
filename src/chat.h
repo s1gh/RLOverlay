@@ -9,7 +9,7 @@ struct ChatConfig {
   bool enabled = false;
   QString allKey = "t", teamKey = "y";
   QStringList channels{"all", "all", "team"};
-  bool fast = false;
+  int keyMs = 10; // Equal press and gap durations for message text.
   QStringList messages{"gg", "good luck have fun", "nice shot"};
 
   QString validate() const;
