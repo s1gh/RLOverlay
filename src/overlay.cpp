@@ -168,16 +168,15 @@ void Overlay::send(const QString &event, const QJsonObject &data) {
   const bool wasPlaying = wasReady && oldMode == "match" && profile.api.onTeam;
   auto batch = observe(event, data);
   const auto &api = profile.api;
-  // The API has no menu snapshot. A fresh connection may already be in a
-  // match, so restore full input as soon as the first game packet arrives.
+  // Late roster events after teardown do not mean a new match started.
   if (panelSurface && live &&
-      (event == "Connected" || event == "MatchDestroyed" || menuClickThrough)) {
-    const bool menu = (event == "Connected" || api.mode == "menu") &&
-                      api.state.isEmpty() && cli.isSet("menu-click-through");
-    if (menuClickThrough != menu) {
-      menuClickThrough = menu;
-      PanelInput::setMenuClickThrough(*panelSurface, menu);
-    }
+      (event == "Connected" || event == "Disconnected" ||
+       event == "MatchDestroyed" || oldPhase != api.phase ||
+       oldMode != api.mode || hadSnapshot != !api.state.isEmpty()) &&
+      cli.isSet("menu-click-through")) {
+    const bool menu = feed.connected() && api.state.isEmpty() &&
+                      api.phase == "none" && !api.historyReplay;
+    PanelInput::setMenuClickThrough(*panelSurface, menu);
   }
   if (previousMatch != profile.matchId() || !gameReady)
     chat.cancel();

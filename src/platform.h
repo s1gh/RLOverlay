@@ -11,6 +11,9 @@ void showHudWindow(QWidget &widget, QWidget *openPanel);
 class PanelInput final : public QTimer {
   QWidget &panel;
   QWidget &surface;
+  QSize displaySize;
+  QPoint panelOrigin;
+  void fitSurface();
   bool eventFilter(QObject *source, QEvent *event) override;
 
 public:

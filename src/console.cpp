@@ -58,10 +58,11 @@ const QList<Console::CommandSpec> Console::builtins = {
 namespace {
 QFont uiFont() { return QFontDatabase::systemFont(QFontDatabase::GeneralFont); }
 
-class CompletionRows final : public QStyledItemDelegate {
+class MenuRows final : public QStyledItemDelegate {
 public:
   using QStyledItemDelegate::QStyledItemDelegate;
   const Theme *theme = &themes[0];
+  bool profiles = false;
   int column = 0;
   QFont detailFont;
 
@@ -69,27 +70,31 @@ public:
              const QModelIndex &index) const override {
     p->save();
     const bool selected = opt.state & QStyle::State_Selected;
-    if (selected) {
+    const bool hovered = profiles && (opt.state & QStyle::State_MouseOver);
+    if (selected || hovered) {
       p->setPen(Qt::NoPen);
-      p->setBrush(QColor(theme->selected));
+      p->setBrush(QColor(selected ? theme->selected : theme->hover));
       p->drawRoundedRect(opt.rect, 4, 4);
     }
     auto area = opt.rect.adjusted(10, 0, -10, 0);
-    const auto value = index.data(Qt::UserRole).toString().section(' ', -1);
+    const auto key = index.data(Qt::UserRole).toString();
+    const auto value = profiles ? profileTitle(key) : key.section(' ', -1);
     if (!value.isEmpty()) {
       p->setFont(opt.font);
       p->setPen(QColor(selected ? theme->accent : theme->text));
       p->drawText(
           area, Qt::AlignVCenter | Qt::AlignLeft,
           opt.fontMetrics.elidedText(value, Qt::ElideRight, area.width()));
-      area.setLeft(area.left() + column + 20);
+      if (!profiles)
+        area.setLeft(area.left() + column + 20);
     }
     if (area.width() > 0) {
-      p->setFont(detailFont);
+      p->setFont(profiles ? opt.font : detailFont);
       p->setPen(QColor(selected ? theme->text : theme->muted));
-      p->drawText(area, Qt::AlignVCenter | Qt::AlignLeft,
-                  p->fontMetrics().elidedText(index.data().toString(),
-                                              Qt::ElideRight, area.width()));
+      p->drawText(
+          area, Qt::AlignVCenter | (profiles ? Qt::AlignRight : Qt::AlignLeft),
+          p->fontMetrics().elidedText(index.data().toString(), Qt::ElideRight,
+                                      area.width()));
     }
     p->restore();
   }
@@ -201,13 +206,18 @@ Console::Console(const QString &file, QWidget *surface)
   profileMenu->setObjectName("profiles");
   profileMenu->hide();
   profileMenu->setFixedSize(208, 112);
+  auto *profileRows = new MenuRows(profileMenu);
+  profileRows->profiles = true;
+  profileMenu->setItemDelegate(profileRows);
+  profileMenu->setMouseTracking(true);
   profileMenu->setCursor(Qt::PointingHandCursor);
   profileMenu->installEventFilter(this);
   for (const auto &name : animationProfiles) {
     const int fps = profileFps(name);
     const auto detail = fps ? QString::number(fps) + " FPS" : QString("Off");
-    auto *item =
-        new QListWidgetItem(profileTitle(name) + "     " + detail, profileMenu);
+    auto *item = new QListWidgetItem(detail, profileMenu);
+    item->setData(Qt::AccessibleTextRole, profileTitle(name) + " " + detail);
+    item->setSizeHint({198, 34});
     item->setData(Qt::UserRole, name);
   }
   auto choose = [this](QListWidgetItem *item) {
@@ -257,7 +267,7 @@ Console::Console(const QString &file, QWidget *surface)
   // Float over the log so typing never resizes or scrolls the output.
   suggestions = new QListWidget(log);
   suggestions->setObjectName("suggestions");
-  suggestions->setItemDelegate(new CompletionRows(suggestions));
+  suggestions->setItemDelegate(new MenuRows(suggestions));
   suggestions->setFocusPolicy(Qt::NoFocus);
   suggestions->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
   suggestions->setCursor(Qt::PointingHandCursor);
@@ -396,9 +406,6 @@ void Console::style() {
     #profile:hover {background:@hover;}
     #profile:disabled {background:@surface;color:@muted;border-color:@border;}
     #profiles {background:@surface;color:@text;border:1px solid @border;padding:4px;font-size:14px;font-weight:600;outline:none;}
-    #profiles::item {height:34px;padding-left:12px;}
-    #profiles::item:selected {color:@accent;background:@selected;}
-    #profiles::item:hover {background:@hover;}
     #close {font-size:19px;padding:2px 7px;}
     QPlainTextEdit,QLineEdit {background:transparent;color:@text;border:none;selection-background-color:@hover;selection-color:white;}
     #log {border-top:1px solid @border;border-bottom:1px solid @border;padding:10px 16px;}
@@ -428,7 +435,8 @@ void Console::style() {
   log->setTabStopDistance(QFontMetricsF(font).horizontalAdvance('M') * 31);
   font.setPixelSize(qBound(12, pixels - 2, 20));
   suggestions->setFont(font);
-  auto *rows = static_cast<CompletionRows *>(suggestions->itemDelegate());
+  static_cast<MenuRows *>(profileMenu->itemDelegate())->theme = look.theme;
+  auto *rows = static_cast<MenuRows *>(suggestions->itemDelegate());
   rows->theme = look.theme;
   rows->detailFont = uiFont();
   rows->detailFont.setPixelSize(font.pixelSize());
@@ -777,7 +785,7 @@ void Console::suggest() {
   options.clear();
   option = -1;
   suggestions->clear();
-  auto *delegate = static_cast<CompletionRows *>(suggestions->itemDelegate());
+  auto *delegate = static_cast<MenuRows *>(suggestions->itemDelegate());
   delegate->column = 0;
   const auto metrics = suggestions->fontMetrics();
   const QFontMetrics detailMetrics(delegate->detailFont);

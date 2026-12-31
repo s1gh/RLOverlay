@@ -1,5 +1,6 @@
 #include "platform.h"
 #include <QApplication>
+#include <QDynamicPropertyChangeEvent>
 #include <QScreen>
 #include <QWindow>
 #ifdef Q_OS_WIN
@@ -51,20 +52,18 @@ PanelInput::PanelInput(QWidget &widget)
           [this] { setLayerKeyboardExclusive(surface, false); });
 }
 
-// Keep the shared surface mapped during panel handoffs. On Wayland its
-// mask tells the compositor which part should receive pointer input.
 void PanelInput::setMenuClickThrough(QWidget &surface, bool enabled) {
   surface.setProperty("menuClickThrough", enabled);
-  if (enabled) {
-    for (auto *child : surface.findChildren<QWidget *>(
-             QString(), Qt::FindDirectChildrenOnly)) {
-      if (!child->isHidden()) {
-        surface.setMask(child->geometry());
-        return;
-      }
-    }
-  }
-  surface.clearMask();
+}
+
+void PanelInput::fitSurface() {
+  // Leave the menu outside the layer entirely. In a match, cover the
+  // display so Rocket League cannot recapture the pointer between panels.
+  const bool compact = surface.property("menuClickThrough").toBool();
+  const QPoint origin = compact ? panelOrigin : QPoint();
+  panel.move(panelOrigin - origin);
+  surface.setFixedSize(compact ? panel.size() : displaySize);
+  positionWindow(surface, origin, true);
 }
 
 void PanelInput::place(QSize screen, QPoint origin) {
@@ -72,26 +71,21 @@ void PanelInput::place(QSize screen, QPoint origin) {
     positionWindow(panel, origin, true);
     return;
   }
-  panel.move(origin);
+  displaySize = screen;
+  panelOrigin = origin;
   // A hidden console may be refitted while Settings is changing screens.
-  if (panel.isHidden() && surface.isVisible())
-    return;
-  surface.setFixedSize(screen);
-  if (!panel.isHidden() && surface.property("menuClickThrough").toBool())
-    surface.setMask(panel.geometry());
-  if (!surface.isVisible() ||
-      surface.screen()->name() != qApp->property("targetMonitor").toString())
-    positionWindow(surface, {}, true);
+  if (!panel.isHidden() || !surface.isVisible())
+    fitSurface();
 }
 
 void PanelInput::open(QWidget *focus) {
+  if (&panel != &surface)
+    fitSurface();
   // One mapped surface keeps the game from taking the pointer between
   // panels. Only initial activation needs a temporary keyboard request.
   if (!surface.isVisible() && setLayerKeyboardExclusive(surface, true))
     start(250);
   focus->setFocus(Qt::ShortcutFocusReason);
-  if (&panel != &surface && surface.property("menuClickThrough").toBool())
-    surface.setMask(panel.geometry());
   panel.show();
   panel.raise();
   if (&panel != &surface)
@@ -108,6 +102,11 @@ void PanelInput::release() {
 }
 
 bool PanelInput::eventFilter(QObject *source, QEvent *event) {
+  if (source == &surface && &panel != &surface && !panel.isHidden() &&
+      event->type() == QEvent::DynamicPropertyChange &&
+      static_cast<QDynamicPropertyChangeEvent *>(event)->propertyName() ==
+          "menuClickThrough")
+    fitSurface();
   if (source == &panel && &panel != &surface && event->type() == QEvent::Hide &&
       panel.isHidden()) {
     // A handoff shows the next panel before hiding the previous one.

@@ -54,7 +54,6 @@ private:
   QString watched;
   QStringList visibilityHistory;
   bool gameReady = false;
-  bool menuClickThrough = false;
   bool trackPlayers = false, trackRoster = false, visible = true;
   QPointer<Plugin> demoTracker;
   std::optional<Preview> preview;

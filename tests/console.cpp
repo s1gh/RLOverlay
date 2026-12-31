@@ -35,10 +35,10 @@ static void testSharedSurface(const QString &file) {
   CHECK(QApplication::focusWidget() == input);
   QTest::keyClick(QGuiApplication::focusWindow(), Qt::Key_A);
   CHECK(input->text() == "a");
-  CHECK(surface.mask().isEmpty());
+  const QPoint consoleOrigin = console.pos();
   PanelInput::setMenuClickThrough(surface, true);
-  CHECK(surface.mask() == QRegion(console.geometry()));
-  CHECK(!surface.mask().contains(outside));
+  CHECK(surface.rect() == console.geometry());
+  CHECK(!surface.rect().contains(outside));
   QSignalSpy hidden(surface.windowHandle(), &QWindow::visibleChanged);
   console.execute = [&](QString cmd) {
     CHECK(cmd == "settings");
@@ -51,9 +51,9 @@ static void testSharedSurface(const QString &file) {
   QTest::mouseMove(open);
   QTest::mouseClick(open, Qt::LeftButton);
   CHECK(settings.isVisible() && !console.isVisible() && hidden.isEmpty());
-  CHECK(surface.mask() == QRegion(settings.geometry()));
+  CHECK(surface.rect() == settings.geometry());
   settingsInput.place(screen, {130, 120});
-  CHECK(surface.mask() == QRegion(settings.geometry()));
+  CHECK(surface.rect() == settings.geometry());
   QTest::mouseMove(&surface, outside);
   CHECK(done.hasFocus());
   QTest::mouseMove(&done);
@@ -65,9 +65,10 @@ static void testSharedSurface(const QString &file) {
   console.toggle(false);
   settings.hide();
   CHECK(console.isVisible() && surface.isVisible());
-  CHECK(surface.mask() == QRegion(console.geometry()));
+  CHECK(surface.rect() == console.geometry());
   PanelInput::setMenuClickThrough(surface, false);
-  CHECK(surface.mask().isEmpty() && surface.isVisible());
+  CHECK(surface.size() == screen && surface.isVisible());
+  CHECK(console.pos() == consoleOrigin);
   console.dismiss();
   CHECK(!surface.isVisible());
 }
@@ -139,6 +140,8 @@ int main(int argc, char **argv) {
   QTemporaryDir tmp;
   CHECK(tmp.isValid());
   testSharedSurface(tmp.filePath("shared.ini"));
+  if (app.arguments().contains("--shared-surface"))
+    return 0;
   testBacklog(tmp.filePath("backlog.ini"));
   testHelpLayout(tmp.filePath("help.ini"));
   auto path = tmp.filePath("console.ini");
@@ -365,6 +368,13 @@ int main(int argc, char **argv) {
     CHECK(!menu->isVisible() && input->hasFocus());
   }
   clickProfile();
+  const auto middle = menu->visualItemRect(menu->item(1));
+  QTest::mouseMove(menu->viewport(), middle.center());
+  CHECK(menu->currentRow() == 0 &&
+        menu->visualItemRect(menu->item(1)) == middle);
+  CHECK(menu->viewport()->rect().contains(menu->visualItemRect(menu->item(2))));
+  if (argc >= 5)
+    CHECK(menu->grab().save(argv[4]));
   QTest::keyClick(menu, Qt::Key_Down);
   QTest::keyClick(menu, Qt::Key_Return);
   CHECK(command == "profile balanced" && !menu->isVisible() &&
