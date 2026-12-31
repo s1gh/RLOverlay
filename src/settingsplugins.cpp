@@ -139,6 +139,9 @@ void Settings::pluginPage(QVBoxLayout *body) {
       },
       enabled ? "" : "primary"));
   auto *notice = row(details);
+  // Reserve one control row for either the account prompt or the description.
+  // Longer descriptions can still wrap and grow the row.
+  notice->addStrut(32);
   if (info.requiresPlayer && app.profile.api.player.isEmpty()) {
     notice->addWidget(label("Personal stats need an account.", "waiting"), 1);
     notice->addWidget(button(
@@ -146,8 +149,6 @@ void Settings::pluginPage(QVBoxLayout *body) {
         [this] { tabs->findChild<QPushButton *>("page-3")->click(); },
         "quiet"));
   } else {
-    // Match the account button's padding and border.
-    notice->setContentsMargins(0, 5, 0, 5);
     notice->addWidget(label(info.description), 1);
   }
   auto *views = row(details);
