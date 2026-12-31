@@ -7,6 +7,7 @@ Keep the native event API tied to game packets and observable state changes. Put
 ## Implemented
 
 - Optional [Velocity](plugins/velocity) widget with live ball speed, match records and switchable units.
+- [Linux game setup](README.md#first-launch-on-linux) with launcher detection, manual config path and WebPort, automatic reconnect, backup and restore.
 - [Player setup](README.md#select-your-account) with connection guidance, measured snapshot rate, automatic roster updates and explicit account selection.
 - Native [Settings](README.md#settings) for on-demand animated previews, typed controls, layouts, shortcut recording, player selection and confirmed data resets.
 - [Starter widget](examples/starter), [Goal Gap example](examples/goalgap), LuaLS definitions and automated checks against the running plugin API.
@@ -34,6 +35,7 @@ Keep the native event API tied to game packets and observable state changes. Put
 **2026-12-31 checkpoint** · The [private match checklist](BOT-TEST.md#current-test-progress) records the completed Hyprland run, including restart recovery, overtime, spectating, team changes, presets, shortcut conflicts, plugin reloads and data resets. Repeat affected checks after changes.
 
 - If console lag recurs, capture game frame times around opening and distinguish the first open from later opens. In 2560 × 1440 offscreen tests, preparing the layout at startup reduced the first toggle from about 13 ms to 1 ms. A full 20-message queue took about 0.4 ms to reopen. These timings exclude presentation and game frames. Hyprland shortcut registration still runs synchronous hyprctl calls on focus changes. Check for focus transitions if a stall recurs.
+- Verify live setup on Heroic and Lutris. Steam and Heroic detection were checked locally. Custom Lutris locations and INI edits were tested with temporary fixtures.
 - Verify returning opponents, notes, platform IDs, human substitutions, reconnects and rare awards in online matches. Bot matches cannot confirm those cases.
 - Verify console and Settings input in Rocket League on each desktop below. Start with Windows. The cursor fix has been tried on Hyprland, but the shared input surface is specific to native Wayland. Windows and X11 use separate panel windows.
   - [ ] Windows 10/11 in borderless mode

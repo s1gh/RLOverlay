@@ -31,8 +31,7 @@ QString Overlay::confirmation(const QString &cmd) {
   if (cmd == "factory.reset")
     return live ? "Erase local player selection, all encounter history, live "
                   "and test plugin data and settings, layouts, console "
-                  "preferences "
-                  "and shortcuts. RLOverlay will exit."
+                  "preferences, connection settings and shortcuts. RLOverlay will exit."
                 : "Erase all test plugin data and settings, then exit. Live "
                   "data and shared preferences will be kept.";
   if (cmd.startsWith("plugin.data.reset ") && cmd.count(' ') == 1)
@@ -218,7 +217,8 @@ void Overlay::execute(const QString &cmd) {
     const bool shared =
         !live || (store.resetAll() && shortcuts.change("reset").isEmpty() &&
                   console.resetPreferences() &&
-                  saveJson(configDir + "/plugins-preview.json", {}));
+                  saveJson(configDir + "/plugins-preview.json", {}) &&
+                  saveJson(configDir + "/game.json", {}));
     if (!shared || !profile.resetAll() || !manager.resetAll()) {
       console.write("Reset incomplete. Some data may already be cleared. "
                     "Check file permissions before retrying.",

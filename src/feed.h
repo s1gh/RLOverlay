@@ -51,6 +51,7 @@ public:
   std::function<void(const QByteArray &)> receive;
   std::function<void(bool)> connectionChanged;
   void live(int port);
+  void setPort(int port);
   bool connected() const {
     return socket.state() == QAbstractSocket::ConnectedState;
   }
@@ -66,4 +67,5 @@ private:
   QTimer timer;
   QFile input;
   QWebSocket socket;
+  int webPort = 0;
 };

@@ -1,0 +1,303 @@
+#include "setupview.h"
+#include "gamesetup.h"
+#include "jsonfile.h"
+#include <QDialog>
+#include <QFileDialog>
+#include <QIntValidator>
+#include <QLabel>
+#include <QLineEdit>
+#include <QListWidget>
+#include <QPushButton>
+#include <QStandardPaths>
+#include <QVBoxLayout>
+
+namespace GameSetup {
+Connection load(const QString &file) {
+  QFile input(file);
+  if (!input.open(QIODevice::ReadOnly))
+    return {};
+  auto doc = QJsonDocument::fromJson(input.readAll()).object();
+  auto port = doc["port"].toInt();
+  return {doc["path"].toString(), port > 0 && port <= 65535 ? port : 49124,
+          doc["seen"].toBool()};
+}
+
+static bool save(const QString &file, const Connection &c) {
+  return saveJson(file, {{"path", c.path}, {"port", c.port}, {"seen", true}});
+}
+
+static QLabel *label(QString text, QString name = {}) {
+  auto *l = new QLabel(text);
+  l->setObjectName(name);
+  l->setWordWrap(true);
+  l->setTextFormat(Qt::PlainText);
+  return l;
+}
+
+static QString description(const QString &name, const Plan &info) {
+  auto detail =
+      info.rate ? QString("%1 Hz  ·  Port %2").arg(info.rate).arg(info.webPort)
+                : QString("Disabled");
+  return name + "     " + (info.error.isEmpty() ? detail : "Check file");
+}
+
+static QListWidget *installations(QVBoxLayout *body, int port) {
+  auto targets = detect(
+      QDir::homePath(),
+      QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation),
+      QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation));
+  if (targets.isEmpty()) {
+    body->addWidget(label("No installations found. Enter the game folder or "
+                          "Stats API file below."));
+    return nullptr;
+  }
+  body->addWidget(
+      label("Choose the installation you play. Start with the game folder. "
+            "Prefix entries are separate Wine or Proton copies."));
+  auto *list = new QListWidget;
+  list->setObjectName("gameFiles");
+  for (const auto &target : targets) {
+    const auto info = inspect(target.file, port);
+    auto *item = new QListWidgetItem(description(target.launcher, info), list);
+    item->setSizeHint({0, 34});
+    item->setIcon(QIcon(target.launcher.startsWith("Steam")
+                            ? ":/plugins/rivals/steam.svg"
+                            : ":/plugins/rivals/epic.svg"));
+    item->setData(Qt::UserRole + 1, target.launcher);
+    item->setData(Qt::UserRole, target.file);
+  }
+  list->setFixedHeight(qBound(54, int(targets.size()) * 34 + 14, 158));
+  body->addWidget(list);
+  return list;
+}
+
+QWidget *view(const QString &file, Connection &connection,
+              std::function<void()> reconnect) {
+  auto *panel = new QWidget;
+  panel->setObjectName("gameSetup");
+  panel->setStyleSheet(R"(
+    #gameSetup QLabel {color:#b3c4da;font-size:14px;}
+    #gameSetup #setupHeading {color:#f3f7ff;font-size:24px;font-weight:700;}
+    #gameSetup #caption {color:#eaf1fc;font-weight:600;}
+    #gameSetup QListWidget, #gameSetup QLineEdit {color:#edf4ff;font-size:14px;background:#0a1321;border:1px solid #354960;border-radius:7px;padding:5px;}
+    #gameSetup QListWidget::item {padding:6px 10px;border-radius:4px;}
+    #gameSetup QListWidget::item:selected {background:#1b4047;color:#82f1d9;}
+    #gameSetup QLineEdit:focus {border-color:#7ceacf;}
+    #gameSetup QPushButton {font-size:14px;font-weight:600;padding:9px 14px;color:#eaf1fc;border:1px solid #354960;background:#1b293e;border-radius:7px;}
+    #gameSetup #applyGame {background:#7ceacf;color:#0d2029;}
+    #gameSetup QPushButton:hover, #gameSetup QPushButton:focus {border-color:#7ceacf;}
+    #gameSetup #applyGame:hover {background:#99f5df;}
+    #gameSetup #applyGame:disabled {background:#1b293e;color:#8091ad;}
+    #gameSetup #result {color:#7ceacf;}
+  )");
+  auto *body = new QVBoxLayout(panel);
+  body->setContentsMargins(0, 0, 0, 0);
+  body->setSpacing(10);
+  body->addWidget(label("Connect Rocket League", "setupHeading"));
+  auto *list = installations(body, connection.port);
+
+  auto *fields = new QHBoxLayout;
+  auto *location = new QVBoxLayout;
+  auto *path = new QLineEdit(connection.path);
+  path->setObjectName("configPath");
+  path->setPlaceholderText(
+      "Rocket League folder, TAGame/Config or Stats API .ini file");
+  path->setAccessibleName("Game configuration path");
+  location->addWidget(label("Game configuration", "caption"));
+  location->addWidget(path);
+  fields->addLayout(location, 1);
+  // Native file pickers take focus away from an in-game layer surface.
+  if (!reconnect) {
+    auto *browse = new QPushButton("Browse…");
+    fields->addWidget(browse, 0, Qt::AlignBottom);
+    QObject::connect(browse, &QPushButton::clicked, panel, [=] {
+      auto folder = QFileDialog::getExistingDirectory(
+          panel, "Choose Rocket League or TAGame/Config",
+          QFileInfo(path->text()).absolutePath());
+      if (!folder.isEmpty()) {
+        if (list)
+          list->setCurrentRow(-1);
+        path->setText(folder);
+        emit path->editingFinished();
+      }
+    });
+  }
+  auto *ports = new QVBoxLayout;
+  auto *port = new QLineEdit(QString::number(connection.port));
+  port->setObjectName("webPort");
+  port->setAccessibleName("WebSocket port");
+  port->setValidator(new QIntValidator(1, 65535, port));
+  port->setFixedWidth(110);
+  ports->addWidget(label("WebPort", "caption"));
+  ports->addWidget(port);
+  fields->addLayout(ports);
+  body->addLayout(fields);
+  auto *status = label({});
+  body->addWidget(status);
+  auto *actions = new QHBoxLayout;
+  auto *applyButton = new QPushButton("Apply to game");
+  applyButton->setObjectName("applyGame");
+  auto *saveOnly = new QPushButton("Save overlay only");
+  saveOnly->setObjectName("saveConnection");
+  auto *undo = new QPushButton("Restore backup");
+  undo->setObjectName("restoreGame");
+  undo->setCheckable(true);
+  actions->addWidget(applyButton);
+  actions->addWidget(saveOnly);
+  actions->addStretch();
+  actions->addWidget(undo);
+  body->addLayout(actions);
+  auto *result = label({}, "result");
+  body->addWidget(result);
+  auto report = [result](const QString &text, bool ok = false) {
+    result->setStyleSheet(ok ? "color:#7ceacf;" : "color:#ffcc83;");
+    result->setText(text);
+  };
+  auto selected = [path] {
+    auto text = path->text().trimmed();
+    if (text.startsWith("~/"))
+      text = QDir::homePath() + text.mid(1);
+    return configFile(text);
+  };
+  auto refresh = [=] {
+    const auto number = port->text().toInt();
+    auto plan = inspect(selected(), number);
+    undo->setChecked(false);
+    undo->setText("Restore backup");
+    undo->setVisible(plan.canRestore);
+    result->clear();
+    if (number < 1 || number > 65535)
+      status->setText("Enter a port from 1 to 65535.");
+    else if (plan.file.isEmpty())
+      status->setText("Choose TAStatsAPI.ini or DefaultStatsAPI.ini. You can "
+                      "save just the port without a game file.");
+    else if (!plan.error.isEmpty())
+      status->setText(plan.error);
+    else {
+      path->setText(plan.file);
+      path->setCursorPosition(path->text().size());
+      status->setText(
+          plan.ready
+              ? QString("Ready  ·  %1 Hz on port %2. No game changes needed.")
+                    .arg(plan.rate)
+                    .arg(plan.webPort)
+              : QString("Apply %1 Hz and WebPort %2 to this file. A backup is "
+                        "kept beside it. Restart Rocket League afterward.")
+                    .arg(plan.rate ? plan.rate : 60)
+                    .arg(port->text()));
+    }
+    applyButton->setEnabled(!plan.ready && plan.error.isEmpty());
+    if (list && list->currentItem() &&
+        list->currentItem()->data(Qt::UserRole) == plan.file) {
+      auto *item = list->currentItem();
+      item->setText(description(item->data(Qt::UserRole + 1).toString(), plan));
+    }
+  };
+  if (list) {
+    QObject::connect(
+        list, &QListWidget::currentRowChanged, panel, [=](int index) {
+          if (index >= 0) {
+            path->setText(list->item(index)->data(Qt::UserRole).toString());
+            refresh();
+          }
+        });
+    for (int i = 0; i < list->count(); ++i)
+      if (connection.path.isEmpty() ||
+          connection.path == list->item(i)->data(Qt::UserRole).toString()) {
+        list->setCurrentRow(i);
+        break;
+      }
+    QObject::connect(path, &QLineEdit::textEdited, panel,
+                     [list] { list->setCurrentRow(-1); });
+  }
+  auto editing = [=] {
+    undo->setChecked(false);
+    undo->hide();
+    applyButton->setEnabled(true);
+    result->clear();
+    status->setText("Apply updates the game file and overlay. Save overlay "
+                    "only leaves the game file unchanged.");
+  };
+  QObject::connect(path, &QLineEdit::textEdited, panel, editing);
+  QObject::connect(port, &QLineEdit::textEdited, panel, editing);
+  QObject::connect(path, &QLineEdit::editingFinished, panel, refresh);
+  QObject::connect(port, &QLineEdit::editingFinished, panel, refresh);
+  auto commit = [=, &connection](bool editGame) {
+    auto number = port->text().toInt();
+    if (number < 1 || number > 65535)
+      return report("Enter a port from 1 to 65535.");
+    auto target = selected();
+    if (target.isEmpty() && (editGame || !path->text().trimmed().isEmpty()))
+      return report("Choose a game folder or a valid Stats API file.");
+    if (editGame) {
+      auto plan = inspect(target, number);
+      if (!plan.error.isEmpty())
+        return report(plan.error);
+      auto error = apply(plan);
+      if (!error.isEmpty())
+        return report(error);
+    }
+    Connection next{target, number, true};
+    if (!save(file, next))
+      return report(editGame ? "Game settings applied, but the overlay "
+                               "settings could not be saved."
+                             : "Could not save overlay settings.");
+    connection = next;
+    refresh();
+    report(editGame ? "Settings saved. Restart Rocket League to use the new "
+                      "configuration."
+                    : "Overlay settings saved. Game files are unchanged.",
+           true);
+    if (reconnect)
+      reconnect();
+  };
+  QObject::connect(applyButton, &QPushButton::clicked, panel,
+                   [commit] { commit(true); });
+  QObject::connect(saveOnly, &QPushButton::clicked, panel,
+                   [commit] { commit(false); });
+  QObject::connect(undo, &QPushButton::clicked, panel, [=](bool confirming) {
+    if (confirming) {
+      undo->setText("Confirm restore");
+      return report("Restore the original game file? The overlay port will "
+                    "stay unchanged.");
+    }
+    auto error = restore(inspect(selected(), port->text().toInt()));
+    refresh();
+    if (!error.isEmpty())
+      return report(error);
+    report("Original configuration restored. Restart Rocket League.", true);
+  });
+  refresh();
+  return panel;
+}
+
+bool welcome(const QString &file, Connection &connection) {
+  QDialog dialog;
+  dialog.setWindowTitle("RLOverlay · Game setup");
+  dialog.setStyleSheet("QDialog {background:#101a2a;color:#edf4ff;}");
+  auto *body = new QVBoxLayout(&dialog);
+  body->setContentsMargins(26, 22, 26, 22);
+  body->setSpacing(16);
+  auto *brand = label("❯❯   RLOverlay     /     Game setup");
+  brand->setStyleSheet("color:#7ceacf;font-size:16px;font-weight:700;");
+  body->addWidget(brand);
+  body->addWidget(view(file, connection));
+  auto *next = label("Next, open Rocket League and enter Free Play. Choose "
+                     "“This is me” next to your name in Settings → Player.");
+  next->setStyleSheet("color:#b3c4da;font-size:14px;");
+  body->addWidget(next);
+  auto *start = new QPushButton("Continue to overlay");
+  start->setStyleSheet("background:#7ceacf;color:#102134;padding:10px "
+                       "18px;border-radius:7px;font-weight:700;");
+  body->addWidget(start, 0, Qt::AlignRight);
+  QObject::connect(start, &QPushButton::clicked, &dialog, &QDialog::accept);
+  for (auto *button : dialog.findChildren<QPushButton *>())
+    button->setAutoDefault(false);
+  dialog.resize(780, 550);
+  if (dialog.exec() != QDialog::Accepted)
+    return false;
+  if (!connection.seen && !saveJson(file, {{"seen", true}}))
+    qWarning("Could not remember game setup completion");
+  return true;
+}
+} // namespace GameSetup

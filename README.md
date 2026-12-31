@@ -21,6 +21,18 @@ ctest --test-dir build --output-on-failure
 
 On Windows run build/rloverlay.exe. For native Wayland use `QT_QPA_PLATFORM=wayland ./build/rloverlay --mode demo`. Wayland requires layer shell plus a supported focus source. GNOME Wayland is unsupported. On X11 use a compositing window manager. On Windows use borderless mode. Surface stacking, focus return, click-through and VRR need verification on each desktop.
 
+### First launch on Linux
+
+Run `./build/rloverlay` without arguments. With no selected account or previous setup, the connection window opens before the game needs focus. You can reopen it with `./build/rloverlay --setup` or use **Settings → Game setup** during live play.
+
+1. Choose your installation. RLOverlay checks Steam libraries, Heroic/Legendary and common Lutris configurations, including Flatpak locations. Wine and Proton prefix copies appear separately. Start with the game installation. Only the selected file is edited.
+2. To override detection, enter a game directory, a `TAGame/Config` directory, or the exact path to `TAStatsAPI.ini` or `DefaultStatsAPI.ini`. The standalone window also has **Browse**.
+3. Enter the WebSocket port (default 49124). **Save overlay only** remembers the path and port without touching the game. You can clear the path to save just the port. In live settings a port change reconnects immediately. The next launch uses the saved port unless you specify `--port`.
+4. If needed, **Apply to game** also updates the selected INI file. It preserves a positive packet rate, enables 60 Hz when disabled and leaves TCP settings alone. The ports must differ. Restart Rocket League if it was running.
+5. Choose **Continue to overlay**. With no selected account, the Player page opens when Rocket League gains focus. Enter Free Play and follow the prompt to select your account.
+
+Path and port preferences are stored in `game.json` alongside `layouts.json`. Before editing, RLOverlay copies the original file to the same location with `.rloverlay.bak` appended. **Restore backup** requires confirmation, restores the original file and removes that backup on success. It keeps the overlay port. Restart the game after restoring. If the game file has diverged from the expected edits, compare it with the backup manually before making further changes.
+
 ### Game focus
 
 By default, the HUD stays hidden until Rocket League has focus, including in demo mode. Developer mode runs standalone. The console, settings and editor can take keyboard focus while you use them. Switching away on the game monitor hides the HUD and Settings, closes the console and suspends the editor. Returning automatically resumes an interrupted edit with your unsaved changes intact. Otherwise, it restores your HUD visibility preference. Reloading plugins, changing display geometry or exiting clears the suspended draft. Stats and plugin state keep updating in the background.
@@ -149,7 +161,7 @@ For a reset, read the warning and type `confirm` as the next command within 30 s
 | `plugin.data.reset rivals` | Erase one plugin’s storage for **all accounts** in the current plugin directory and data file. Keep settings, enablement and layout. Enabled plugins reload. |
 | `factory.reset` | Reset local data as described below and exit RLOverlay. |
 
-**Factory reset in live mode** clears the local profile database, both plugin data files, layouts, shortcuts and console preferences in the active configuration locations. It keeps installed plugin files and Rocket League accounts. Close any other RLOverlay instances first so they cannot write old data back. If a write fails, some files may already have been cleared.
+**Factory reset in live mode** clears the local profile database, both plugin data files, layouts, shortcuts, console preferences and saved connection settings in the active configuration locations. It keeps installed plugin files, game INI files, backups and Rocket League accounts. Close any other RLOverlay instances first so they cannot write old data back. If a write fails, some files may already have been cleared.
 
 **Factory reset in demo, replay, static or simulated mode** clears only test plugin data and preferences and the temporary player database. Live data and shared layouts, shortcuts and console preferences stay intact. The `--preview` flag alone changes focus handling, so check the mode in the warning.
 
@@ -234,7 +246,7 @@ For precise artwork placement, combine a layout with absolute `labels` as in [De
 
 ### Live data
 
-Before launching Rocket League, edit the active game's TAGame/Config/TAStatsAPI.ini (DefaultStatsAPI.ini if absent). Under the existing section set these values, preserving unrelated settings.
+For manual setup, before launching Rocket League, edit the active game's TAGame/Config/TAStatsAPI.ini (DefaultStatsAPI.ini if absent). Under the existing section set these values, preserving unrelated settings.
 
 ```ini
 [TAGame.MatchStatsExporter_TA]
@@ -242,7 +254,7 @@ PacketSendRate=60
 WebPort=49124
 ```
 
-The [official configuration reference](https://www.rocketleague.com/developer/stats-api) caps PacketSendRate at 120. Zero disables the API. Start at 60 Hz for a live ball speed display. A scoreboard can use 10 Hz. Hit and goal events arrive independently of the snapshot rate. Restart the game and run `./build/rloverlay`. The app connects to loopback, retries after disconnect and accepts JSON in text or binary frames. Pass `--port N` for a different WebPort. The TCP port must be distinct. Steam and Epic installations use the same client code and must expose the port to the host. Neither launcher has been tested here. A waiting HUD means no usable match state has arrived yet. Open **Settings → Player** or run `status` to see the observed rate of valid `UpdateState` snapshots. The rate takes about a second to appear. After 2.5 seconds without an update the readout shows the age of the last snapshot. A connected socket can be idle between matches.
+The [official configuration reference](https://www.rocketleague.com/developer/stats-api) caps PacketSendRate at 120. Zero disables the API. Start at 60 Hz for a live ball speed display. A scoreboard can use 10 Hz. Hit and goal events arrive independently of the snapshot rate. Restart the game and run `./build/rloverlay`. The app connects to loopback, retries after disconnect and accepts JSON in text or binary frames. Pass `--port N` for a different WebPort. The TCP port must be distinct. Steam and Epic installations use the same client code and must expose the port to the host. Steam gameplay has been checked on Hyprland. Heroic and Lutris still need live verification. A waiting HUD means no usable match state has arrived yet. Open **Settings → Player** or run `status` to see the observed rate of valid `UpdateState` snapshots. The rate takes about a second to appear. After 2.5 seconds without an update the readout shows the age of the last snapshot. A connected socket can be idle between matches.
 
 ### Develop a plugin
 

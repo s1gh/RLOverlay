@@ -22,6 +22,9 @@ static void addOptions(QCommandLineParser &cli) {
   cli.addOption(
       {"replay", "Play one Stats API JSON envelope per line at 60 Hz", "file"});
   cli.addOption({"preview", "Allow standalone UI without game focus"});
+#ifdef Q_OS_LINUX
+  cli.addOption({"setup", "Configure the game connection before starting the overlay"});
+#endif
   cli.addOption({"settings", "Open settings on launch"});
   cli.addOption({"console", "Show developer console on launch"});
   cli.addOption({"no-motion", "Disable widget and console animations"});
@@ -121,6 +124,10 @@ int main(int argc, char **argv) {
                     (mode != "live" && !listener))))
     cli.showHelp(2);
   bool live = mode == "live" && !cli.isSet("replay") && !simulate;
+#ifdef Q_OS_LINUX
+  if (cli.isSet("setup") && !live)
+    cli.showHelp(2);
+#endif
   QString path = ":memory:";
   if (live) {
     auto dir =

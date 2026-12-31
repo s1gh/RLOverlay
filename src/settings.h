@@ -26,7 +26,7 @@ protected:
   void hideEvent(QHideEvent *event) override;
 
 private:
-  enum Page { PluginsPage, LayoutPage, KeysPage, PlayerPage, DataPage };
+  enum Page { PluginsPage, LayoutPage, KeysPage, PlayerPage, DataPage, GamePage };
   Overlay &app;
   PanelInput panelInput{*this};
   Page page = PluginsPage;

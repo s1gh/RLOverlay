@@ -444,6 +444,22 @@ int Overlay::run() {
   const int duration = cli.value("duration").toInt();
   const int hz = cli.value("simulate-hz").toInt();
   const bool simulate = hz > 0;
+  bool onboarding = false;
+  if (live) {
+    const auto path = configDir + "/game.json";
+    connection = GameSetup::load(path);
+    if (cli.isSet("port"))
+      connection.port = cli.value("port").toInt();
+#ifdef Q_OS_LINUX
+    const bool first = !connection.seen && profile.api.player.isEmpty() &&
+                       QCoreApplication::arguments().size() == 1;
+    if (first || cli.isSet("setup")) {
+      if (!GameSetup::welcome(path, connection))
+        return 0;
+      onboarding = profile.api.player.isEmpty();
+    }
+#endif
+  }
   if (dev)
     updatePluginCommands();
   else if (!listener) {
@@ -504,7 +520,7 @@ int Overlay::run() {
   if (!listener) {
     watchMonitors();
     int pendingAction = dev                     ? 1
-                        : cli.isSet("settings") ? 4
+                        : (onboarding || cli.isSet("settings")) ? 4
                         : cli.isSet("edit")     ? 3
                         : cli.isSet("console")  ? 1
                                                 : 0;
@@ -583,7 +599,7 @@ int Overlay::run() {
       }
       offline = !connected;
     };
-    feed.live(cli.value("port").toInt());
+    feed.live(connection.port);
   }
   int previewResult = 0;
   QObject::connect(qApp, &QApplication::aboutToQuit, &focusOwner,

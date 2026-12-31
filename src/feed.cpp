@@ -49,9 +49,17 @@ void Feed::live(int port) {
             }
           });
   timer.setSingleShot(true);
-  connect(&timer, &QTimer::timeout, this, [this, port] {
-    socket.open(QUrl(QString("ws://127.0.0.1:%1").arg(port)));
+  connect(&timer, &QTimer::timeout, this, [this] {
+    socket.open(QUrl(QString("ws://127.0.0.1:%1").arg(webPort)));
   });
+  setPort(port);
+}
+
+void Feed::setPort(int port) {
+  if (port == webPort)
+    return;
+  webPort = port;
+  socket.abort();
   timer.start(0);
 }
 

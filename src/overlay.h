@@ -9,6 +9,7 @@
 #include "plugins.h"
 #include "preview.h"
 #include "settings.h"
+#include "setupview.h"
 #include <QCommandLineParser>
 #include <QPointer>
 #include <map>
@@ -41,6 +42,7 @@ private:
   Plugins manager;
   Events events;
   Feed feed;
+  GameSetup::Connection connection;
   SnapshotRate rate;
   Metrics metrics;
   qint64 packets = 0, invalid = 0;

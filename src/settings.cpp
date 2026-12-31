@@ -369,8 +369,12 @@ Settings::Settings(Overlay &session)
   nav->setContentsMargins(0, 4, 0, 0);
   nav->setSpacing(6);
   auto *group = new QButtonGroup(tabs);
-  const QStringList names{"Plugins", "HUD layout", "Shortcuts", "Player",
+  QStringList names{"Plugins", "HUD layout", "Shortcuts", "Player",
                           "Saved data"};
+#ifdef Q_OS_LINUX
+  if (app.live)
+    names << "Game setup";
+#endif
   for (int i = 0; i < names.size(); ++i) {
     auto *tab = button(
         names[i], "page-" + QString::number(i),
@@ -536,6 +540,10 @@ void Settings::refresh(const QString &notice) {
     break;
   case DataPage:
     dataPage(body);
+    break;
+  case GamePage:
+    body->addWidget(GameSetup::view(app.configDir + "/game.json", app.connection,
+                                   [this] { app.feed.setPort(app.connection.port); }));
     break;
   }
   body->addStretch();
@@ -1076,7 +1084,7 @@ void Settings::playerSetup(QVBoxLayout *body) {
   backToGame->show();
   if (app.live) {
     setupStatus->show();
-    message->setText("Port " + app.cli.value("port"));
+    message->setText("Port " + QString::number(app.connection.port));
   }
 }
 
@@ -1216,7 +1224,7 @@ void Settings::selectPlayer(const QString &id) {
 
 void Settings::connectionStatus(QHBoxLayout *head) {
   const bool online = displayed.connected;
-  const auto port = app.cli.value("port");
+  const auto port = QString::number(app.connection.port);
   head->addWidget(label(online ? "●  Connected" : "●  Connecting",
                         online ? "connected" : "waiting"));
   head->addWidget(label("Port " + port, "hint"));
@@ -1238,6 +1246,16 @@ void Settings::connectionStatus(QHBoxLayout *head) {
 }
 
 void Settings::connectionHelp(QVBoxLayout *body) {
+#ifdef Q_OS_LINUX
+  if (app.live) {
+    body->addWidget(label("Waiting for Rocket League", "rowTitle"));
+    body->addWidget(label("Start the game or check your configuration and WebPort in Game setup. RLOverlay retries every two seconds."));
+    body->addWidget(button("Open game setup", "openGameSetup", [this] {
+      tabs->findChild<QPushButton *>("page-" + QString::number(GamePage))->click();
+    }, "primary"),0,Qt::AlignLeft);
+    return;
+  }
+#endif
   body->addWidget(label("Check your Stats API settings", "rowTitle"));
   body->addWidget(
       label("Close Rocket League. In the installation folder, open "
@@ -1248,7 +1266,7 @@ void Settings::connectionHelp(QVBoxLayout *body) {
             "Keep Port and WebPort different."));
   auto *config =
       label("[TAGame.MatchStatsExporter_TA]\nPacketSendRate=60\nWebPort=" +
-                app.cli.value("port"),
+                QString::number(app.connection.port),
             "config");
   config->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
   config->setTextInteractionFlags(Qt::TextSelectableByMouse);
