@@ -113,7 +113,16 @@ void Settings::pluginPage(QVBoxLayout *body) {
   }
   auto *plugin = app.manager.find(id);
   const bool enabled = plugin;
-  auto *heading = row(details);
+  // Size the header independently of the options below the preview. Reserve
+  // room for a two-line title, the account prompt and the view controls.
+  auto *header = new QWidget;
+  auto *headerRows = new QVBoxLayout(header);
+  headerRows->setContentsMargins(0, 0, 0, 0);
+  headerRows->setSpacing(details->spacing());
+  header->setMinimumHeight(52 + 32 + 32 + 2 * details->spacing());
+  header->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
+  details->addWidget(header);
+  auto *heading = row(headerRows);
   heading->addWidget(label(info.title.isEmpty() ? id : info.title, "title"), 1);
   if (!info.version.isEmpty())
     heading->addWidget(label("v" + info.version, "hint"));
@@ -138,10 +147,7 @@ void Settings::pluginPage(QVBoxLayout *body) {
         raise();
       },
       enabled ? "" : "primary"));
-  auto *notice = row(details);
-  // Reserve one control row for either the account prompt or the description.
-  // Longer descriptions can still wrap and grow the row.
-  notice->addStrut(32);
+  auto *notice = row(headerRows);
   if (info.requiresPlayer && app.profile.api.player.isEmpty()) {
     notice->addWidget(label("Personal stats need an account.", "waiting"), 1);
     notice->addWidget(button(
@@ -151,7 +157,7 @@ void Settings::pluginPage(QVBoxLayout *body) {
   } else {
     notice->addWidget(label(info.description), 1);
   }
-  auto *views = row(details);
+  auto *views = row(headerRows);
   views->setSpacing(5);
   auto *group = new QButtonGroup(views);
   for (bool visibility : {false, true}) {
