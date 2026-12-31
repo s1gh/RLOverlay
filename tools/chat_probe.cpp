@@ -143,7 +143,7 @@ int gameTest(QApplication &app, Keyboard &keyboard) {
   int sent = 0;
   QObject owner;
   Bindings keys{};
-  keys[0] = {"console", "Type gl once in an open chat field", "F8"};
+  keys[0] = {"console", "Run the one-shot chat test", "F8"};
   auto enable = registerKeys(owner, keys, [&](int action) {
     if (action != 1 || !gate.active || step.isActive())
       return;
@@ -152,7 +152,7 @@ int gameTest(QApplication &app, Keyboard &keyboard) {
       app.exit(1);
       return;
     }
-    qInfo("F8 received. Requesting gl one letter at a time.");
+    qInfo().noquote() << "F8 received. Testing" << keyboard.message;
     elapsed.start();
     step.start();
   });
@@ -170,8 +170,7 @@ int gameTest(QApplication &app, Keyboard &keyboard) {
   QObject::connect(&step, &QTimer::timeout, &owner, [&] {
     if (sent == keyboard.message.size()) {
       step.stop();
-      qInfo("Requested both letters. Check chat for gl and press Esc to "
-            "discard.");
+      qInfo("Requested both letters. Check chat and press Esc to discard.");
       app.quit();
       return;
     }
@@ -199,7 +198,7 @@ int gameTest(QApplication &app, Keyboard &keyboard) {
 int main(int argc, char **argv) {
   QApplication app(argc, argv);
   const bool game = app.arguments().contains("--game");
-  Keyboard keyboard{game ? QStringLiteral("gl") : sample};
+  Keyboard keyboard{game ? QStringLiteral("gg") : sample};
 #ifndef Q_OS_WIN
   auto *wayland = app.nativeInterface<QNativeInterface::QWaylandApplication>();
   if (!wayland) {
