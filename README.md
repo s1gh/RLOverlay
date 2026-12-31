@@ -598,6 +598,12 @@ Focus the test field and press **F8**. The probe types “amazing save” and ch
 
 For a cancellation test, press **F8** again and switch to an empty workspace mid-phrase. The probe should report that focus changed. The desktop routes keys to the focused window, so a key already in flight can reach another application.
 
+### One-shot game compatibility check
+
+Close RLOverlay first because the test reuses its shortcut registration. In a private bot match, run the same probe command with `--game` appended. Focus Rocket League, open an empty chat field manually and tap **F8** within 60 seconds. The probe requests two lowercase letters (`gg`) once and exits. Check the field visually and press **Esc** to discard the draft.
+
+The probe checks game focus. It cannot detect an open chat field or confirm delivery. Outside chat, the game may treat the letters as controls. This test does not establish permission to use macros in online play.
+
 ## Automated frame-time benchmark
 
 Build Release first. Close all copies of RLOverlay. Start the game, use a repeatable free-play scene or long replay, and keep it focused. For a first pass, use synthetic overlay traffic so no game settings need changing. The **game must still be running** for this pass. The runner detects the selected monitor's refresh rate. Use `--hz` only to override the budget calculation. Specify the output with `--monitor DP-2` if the game is on a secondary monitor, using the exact name printed by Qt.

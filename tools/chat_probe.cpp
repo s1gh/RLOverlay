@@ -1,4 +1,6 @@
-// Standalone typing test. No game connection, clipboard or global shortcut.
+// Standalone typing test. Only --game registers a desktop shortcut.
+#include "focus.h"
+#include "platform.h"
 #include <QApplication>
 #include <QElapsedTimer>
 #include <QLabel>
@@ -17,10 +19,11 @@
 #endif
 
 namespace {
-const QString message = "amazing save";
+const QString sample = "amazing save";
 
 #ifdef Q_OS_WIN
 struct Keyboard {
+  const QString message;
   bool start() { return true; }
   void stop() {}
 
@@ -38,6 +41,7 @@ struct Keyboard {
 };
 #else
 struct Keyboard {
+  const QString message;
   zwp_virtual_keyboard_manager_v1 *manager = nullptr;
   zwp_virtual_keyboard_v1 *device = nullptr;
   QList<uint32_t> keys;
@@ -129,11 +133,66 @@ struct Keyboard {
   }
 };
 #endif
+// The Stats API cannot tell us whether chat is open. Require a manual
+// shortcut, never send Enter, and exit after a single attempt.
+int gameTest(QApplication &app, Keyboard &keyboard) {
+  Focus::Gate gate;
+  QTimer step;
+  step.setInterval(80);
+  int sent = 0;
+  QObject owner;
+  Bindings keys{};
+  keys[0] = {"console", "Type gg once in an open chat field", "F8"};
+  auto enable = registerKeys(owner, keys, [&](int action) {
+    if (action != 1 || !gate.active || step.isActive())
+      return;
+    if (!keyboard.start()) {
+      qCritical("Could not create the virtual keyboard");
+      app.exit(1);
+      return;
+    }
+    step.start();
+  });
+  if (!enable)
+    return 1;
+  gate.changed = [&](bool active) {
+    if (!active && step.isActive()) {
+      step.stop();
+      qWarning("Stopped · Rocket League lost focus");
+      app.exit(1);
+    }
+    enable(active);
+  };
+  QObject::connect(&step, &QTimer::timeout, &owner, [&] {
+    if (sent == keyboard.message.size()) {
+      step.stop();
+      qInfo("Requested both letters. Check chat for gg and press Esc to "
+            "discard.");
+      app.quit();
+      return;
+    }
+    if (!gate.active || !keyboard.tap(sent, (sent + 1) * step.interval())) {
+      qWarning("Stopped · Game focus or input unavailable");
+      app.exit(1);
+      return;
+    }
+    ++sent;
+  });
+  QTimer::singleShot(60000, &owner, [&] {
+    qWarning("Test timed out");
+    app.exit(1);
+  });
+  qInfo("Open Rocket League chat manually and press F8 within 60 seconds. No "
+        "Enter key will be sent.");
+  Focus::watch(owner, gate);
+  return app.exec();
+}
 } // namespace
 
 int main(int argc, char **argv) {
   QApplication app(argc, argv);
-  Keyboard keyboard;
+  const bool game = app.arguments().contains("--game");
+  Keyboard keyboard{game ? QStringLiteral("gg") : sample};
 #ifndef Q_OS_WIN
   auto *wayland = app.nativeInterface<QNativeInterface::QWaylandApplication>();
   if (!wayland) {
@@ -147,6 +206,9 @@ int main(int argc, char **argv) {
   }
 
 #endif
+  if (game)
+    return gameTest(app, keyboard);
+  const auto &message = keyboard.message;
   QWidget window;
   window.setWindowTitle("RLOverlay · Typing test");
   window.setStyleSheet(R"(
