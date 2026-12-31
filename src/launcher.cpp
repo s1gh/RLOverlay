@@ -1,4 +1,5 @@
 #include "launcher.h"
+#include "animationprofiles.h"
 #include "overlay.h"
 #include "settingscontrols.h"
 #include <QApplication>
@@ -20,14 +21,14 @@ Launcher::Launcher(Overlay &session) : app(session) {
   setWindowTitle("RLOverlay");
   setObjectName("launcher");
   setProperty("desktopWindow", true);
-  setWindowFlags(Qt::Window | Qt::WindowMinimizeButtonHint |
+  setWindowFlags(Qt::Window | Qt::WindowMinMaxButtonsHint |
                  Qt::WindowCloseButtonHint);
   auto *box = new QVBoxLayout(this);
   box->setContentsMargins(0, 0, 0, 0);
   options = new Settings(session, this, dashboard());
   box->addWidget(options);
-  resize(QSize(972, 664).boundedTo(screen()->availableGeometry().size() -
-                                  QSize(20, 50)));
+  const auto available = screen()->availableGeometry().size() - QSize(20, 50);
+  resize(Settings::preferredSize.boundedTo(available));
   setMinimumSize(QSize(780, 520).boundedTo(size()));
 
   tray.setIcon(windowIcon());
@@ -63,45 +64,89 @@ Launcher::Launcher(Overlay &session) : app(session) {
   applyTheme();
 }
 
+namespace {
+class Pitch final : public QWidget {
+  const QIcon field{":/assets/player-field.svg"};
+
+  void paintEvent(QPaintEvent *) override {
+    QPainter painter(this);
+    QRect bounds(QPoint(), QSize(360, 230).scaled(size(), Qt::KeepAspectRatio));
+    bounds.moveCenter(rect().center());
+    field.paint(&painter, bounds);
+  }
+};
+} // namespace
+
 QWidget *Launcher::dashboard() {
   auto *home = new QWidget;
   home->setObjectName("dashboard");
   auto *box = new QVBoxLayout(home);
-  box->setContentsMargins(0, 22, 0, 22);
+  box->setContentsMargins(0, 20, 0, 0);
   box->setSpacing(18);
+
   auto *card = new QFrame;
   card->setObjectName("connection");
-  auto *content = new QVBoxLayout(card);
-  content->setContentsMargins(22, 18, 22, 18);
-  content->setSpacing(8);
+  auto *hero = new QHBoxLayout(card);
+  hero->setContentsMargins(26, 10, 18, 10);
+  auto *content = new QVBoxLayout;
+  hero->addLayout(content, 2);
+  content->setSpacing(9);
+  content->addStretch();
   auto *line = row(content);
   pulse = label({});
   pulse->setFixedSize(16, 16);
   line->addWidget(pulse);
-  status = label({}, "status");
-  line->addWidget(status, 1);
+  line->addWidget(label("STATS API", "section"));
   port = label({}, "port");
   port->setWordWrap(false);
   line->addWidget(port);
+  line->addStretch();
+  status = label({}, "status");
+  content->addWidget(status);
   detail = label({});
   content->addWidget(detail);
   summary = label({}, "summary");
   content->addWidget(summary);
-  box->addWidget(card);
+  content->addStretch();
+  hero->addWidget(new Pitch, 1);
+  box->addWidget(card, 1);
 
   auto *cards = row(box);
-  cards->setSpacing(16);
-  auto section = [cards](const QString &title) {
+  cards->setSpacing(18);
+  box->setStretch(box->count() - 1, 1);
+  auto section = [cards](const QString &title, QPushButton *action) {
     auto *frame = new QFrame;
     frame->setObjectName("updateGroup");
     cards->addWidget(frame, 1);
     auto *column = new QVBoxLayout(frame);
-    column->setContentsMargins(22, 18, 22, 18);
-    column->setSpacing(12);
-    column->addWidget(label(title, "stepTitle"));
+    column->setContentsMargins(22, 12, 22, 16);
+    column->setSpacing(7);
+    auto *heading = row(column);
+    heading->addWidget(label(title, "stepTitle"), 1);
+    heading->addWidget(action);
+    separator(column);
     return column;
   };
-  auto *bindings = section("In-game shortcuts");
+  auto *overview = section(
+      "Active HUD", button("Manage plugins", "settingsButton",
+                           [this] { options->openPlugins(); }, "quiet"));
+  auto value = [overview](const QString &name) {
+    auto *line = row(overview);
+    line->addWidget(label(name));
+    auto *text = label({}, "rowTitle");
+    text->setWordWrap(false);
+    text->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    text->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    line->addWidget(text, 1);
+    return text;
+  };
+  plugins = value("Widgets");
+  preset = value("Layout");
+  profile = value("Animation profile");
+
+  auto *bindings = section(
+      "In-game shortcuts", button("Edit shortcuts", "editShortcuts",
+                                  [this] { options->openShortcuts(); }, "quiet"));
   const QStringList names{"Console", "Toggle HUD", "Edit HUD"};
   for (int i = 0; i < 3; ++i) {
     auto *binding = row(bindings);
@@ -110,21 +155,16 @@ QWidget *Launcher::dashboard() {
     keys[i]->setWordWrap(false);
     keys[i]->setAlignment(Qt::AlignCenter);
     keys[i]->setMinimumWidth(44);
-    binding->addWidget(keys[i]);
+    binding->addWidget(keys[i], 0, Qt::AlignVCenter);
   }
-  auto *tools = section("Overlay");
-  plugins = label({});
-  tools->addWidget(plugins);
-  tools->addWidget(button("Manage plugins", "settingsButton",
-                          [this] { options->openPlugins(); }));
-  updates = button("Check for updates", "updates",
-                   [this] { options->openUpdates(); });
-  tools->addWidget(updates);
-  box->addStretch();
+
   separator(box);
   auto *foot = row(box);
   foot->addWidget(button("Exit RLOverlay", "exit", [] { qApp->quit(); }, "quiet"));
   foot->addStretch();
+  updates = button("Check for updates", "updates",
+                   [this] { options->openUpdates(); });
+  foot->addWidget(updates);
   minimize = button("Minimize to tray", "minimize",
                     [this] { minimizeToTray(); }, "primary");
   foot->addWidget(minimize);
@@ -216,8 +256,12 @@ void Launcher::refreshStatus() {
   detail->setToolTip(message);
   detail->setText(message);
   const auto count = app.manager.active.size();
-  plugins->setText(count == 1 ? "1 widget enabled"
-                              : QString("%1 widgets enabled").arg(count));
+  plugins->setText(QString("%1 enabled").arg(count));
+  const auto layout = app.store.name();
+  preset->setText(preset->fontMetrics().elidedText(
+      layout == "default" ? "Default" : layout, Qt::ElideRight, 190));
+  preset->setToolTip(layout);
+  profile->setText(profileTitle(app.rendering));
   const auto seconds = QString::number(progress.elapsedMs / 1000., 'f', 1);
   auto stats = online ? QString("Connected in %1 s  ·  %2 attempt%3")
                             .arg(seconds)
@@ -235,7 +279,7 @@ void Launcher::refreshStatus() {
     const auto text = app.shortcuts.bindings()[i].text();
     keys[i]->setToolTip(text);
     keys[i]->setText(
-        keys[i]->fontMetrics().elidedText(text, Qt::ElideRight, 65));
+        keys[i]->fontMetrics().elidedText(text, Qt::ElideRight, 150));
   }
   QPixmap dot(32, 32);
   dot.setDevicePixelRatio(2);
@@ -269,8 +313,9 @@ void Launcher::connectionChanged() {
 }
 
 void Launcher::restore() {
-  if (isMinimized() || !isVisible())
-    showNormal();
+  if (isMinimized())
+    setWindowState(windowState() & ~Qt::WindowMinimized);
+  show();
   if (!qApp->platformName().startsWith("wayland"))
     raise();
   activateWindow();

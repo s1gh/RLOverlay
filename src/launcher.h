@@ -34,7 +34,8 @@ private:
   QMenu menu;
   QSystemTrayIcon tray;
   QTimer refresh;
-  QLabel *status, *detail, *summary, *pulse, *port, *plugins;
+  QLabel *status, *detail, *summary, *pulse, *port;
+  QLabel *plugins, *preset, *profile;
   QLabel *keys[3];
   QPushButton *updates, *minimize;
   const Theme *theme = nullptr;

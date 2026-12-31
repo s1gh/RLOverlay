@@ -5,6 +5,7 @@
 #include "widgetpreview.h"
 #include <QApplication>
 #include <QButtonGroup>
+#include <QFileInfo>
 #include <QFontDatabase>
 #include <QIcon>
 #include <QKeyEvent>
@@ -21,7 +22,6 @@
 
 using namespace SettingsControls;
 
-static constexpr QSize launcherSize(664, 360);
 static constexpr int launcherInset = 10;
 
 void Settings::applyStyle() {
@@ -33,7 +33,9 @@ void Settings::applyStyle() {
                              ->panelStyle(R"(
     #settings {background:%1;border:1px solid @border;border-radius:15px;}
     #desktopSurface {background:@base;}
-    #status {color:@text;font-size:22px;font-weight:700;}
+    #status {color:@text;font-size:25px;font-weight:700;}
+    #dashboard #section {color:@accent;}
+    #dashboard #consoleKey {background:@base;padding:3px 10px;}
     #summary {color:@muted;font-size:13px;}
     QWidget {background:transparent;color:@text;font-size:14px;}
     QLabel {color:@muted;}
@@ -147,6 +149,10 @@ Settings::Settings(Overlay &session, QWidget *desktopOwner, QWidget *dashboard)
     head->addWidget(label("RLOverlay", "brand"));
     head->addWidget(label("v" + qApp->applicationVersion(), "versionTag"),
                     0, Qt::AlignVCenter);
+    const auto dir = QCoreApplication::applicationDirPath();
+    if (QFileInfo::exists(dir + "/CMakeCache.txt") ||
+        QFileInfo::exists(dir + "/../CMakeCache.txt"))
+      head->addWidget(label("Local build", "hint"));
     head->addStretch();
   } else {
     head->addWidget(label("❯❯", "mark"));
@@ -299,6 +305,10 @@ void Settings::openPlugins() {
   tabs->findChild<QPushButton *>("page-" + QString::number(PluginsPage))->click();
 }
 
+void Settings::openShortcuts() {
+  tabs->findChild<QPushButton *>("page-" + QString::number(KeysPage))->click();
+}
+
 void Settings::openUpdates() {
   tabs->findChild<QPushButton *>("page-" + QString::number(UpdatesPage))->click();
   if (!desktop && page == UpdatesPage && !app.updates.busy())
@@ -332,9 +342,7 @@ void Settings::fit() {
   if (desktop)
     return;
   auto size = app.hudSize();
-  const bool launcher = app.cli.isSet("updates");
-  const auto preferred = launcher ? launcherSize : QSize(936, 660);
-  setFixedSize(preferred.boundedTo(size));
+  setFixedSize(preferredSize.boundedTo(size));
   tabs->setStyleSheet(width() < 900
                           ? "QPushButton[kind=nav] {padding:12px 5px;}"
                           : "QPushButton[kind=nav] {padding:12px 10px;}");
@@ -488,24 +496,6 @@ void Settings::refresh(const QString &notice) {
   }
   body->addStretch();
   scroll->setWidget(content);
-  if (launcher) {
-    // Measure the styled text and controls at the available width. Windows
-    // font metrics and wrapped status lines can change the required height.
-    layout()->activate();
-    surface->layout()->activate();
-    const int chrome = height() - scroll->height();
-    const auto screen = app.hudSize();
-    const int available = scroll->maximumViewportSize().width();
-    const int needed = qMax(body->minimumSize().height(),
-                            body->totalHeightForWidth(available));
-    const int h = qMin(screen.height(),
-                       qBound(launcherSize.height(), chrome + needed, 660));
-    if (h != height()) {
-      setFixedHeight(h);
-      panelInput.place(screen, {(screen.width() - width()) / 2,
-                                (screen.height() - h) / 2});
-    }
-  }
   if (!focusName.isEmpty()) {
     if (auto *next = content->findChild<QWidget *>(focusName))
       next->setFocus();

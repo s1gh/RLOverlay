@@ -759,6 +759,10 @@ void Focus::watch(QObject &owner, Gate &gate) {
   if (qEnvironmentVariableIsSet("TEST_LAUNCHER")) {
     auto *launcher = window<Launcher>();
     CHECK(launcher && launcher->isVisible() && !registered);
+    const auto initialSize = Settings::preferredSize.boundedTo(
+        launcher->screen()->availableGeometry().size() - QSize(20, 50));
+    CHECK(launcher->size() == initialSize);
+    CHECK(launcher->windowFlags().testFlag(Qt::WindowMaximizeButtonHint));
     CHECK(!launcher->windowIcon().pixmap(32).isNull());
     const auto hasText = [launcher](const QString &id, const QString &value) {
       auto *label = launcher->findChild<QLabel *>(id);
@@ -778,6 +782,7 @@ void Focus::watch(QObject &owner, Gate &gate) {
     manage->click();
     auto *options = launcher->options;
     CHECK(options && options->isVisible() && options->window() == launcher);
+    CHECK(options->size() == initialSize);
     CHECK(!home->isVisible() && !gate.active);
     CHECK(options->findChild<QWidget *>("pluginLibrary"));
 #ifdef Q_OS_LINUX
@@ -805,11 +810,21 @@ void Focus::watch(QObject &owner, Gate &gate) {
     }
     options->findChild<QPushButton *>("done")->click();
     CHECK(home->isVisible() && launcher->isVisible());
+    auto *shortcuts = home->findChild<QPushButton *>("editShortcuts");
+    CHECK(shortcuts && shortcuts->isVisible());
+    shortcuts->click();
+    CHECK(!home->isVisible() && options->size() == initialSize);
+    CHECK(options->findChild<QPushButton *>("page-2")->isChecked());
+    QTest::keyClick(options, Qt::Key_Escape);
+    CHECK(home->isVisible());
+    launcher->resize(initialSize + QSize(100, 40));
+    const auto resized = launcher->size();
     launcher->findChild<QPushButton *>("updates")->click();
     auto *check = options->findChild<QPushButton *>("checkUpdates");
     CHECK(!home->isVisible() && check && check->window() == launcher);
+    CHECK(options->size() == resized && launcher->size() == resized);
     options->findChild<QPushButton *>("done")->click();
-    CHECK(home->isVisible());
+    CHECK(home->isVisible() && launcher->size() == resized);
     launcher->findChild<QPushButton *>("minimize")->click();
     CHECK(launcher->isMinimized() || !launcher->isVisible());
     launcher->restore();

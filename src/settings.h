@@ -14,9 +14,11 @@ class QVBoxLayout;
 
 class Settings final : public QWidget {
 public:
+  static constexpr QSize preferredSize{936, 660};
   explicit Settings(Overlay &session, QWidget *desktopOwner = nullptr,
                     QWidget *dashboard = nullptr);
   void openPlugins();
+  void openShortcuts();
   void openHome();
   void openUpdates();
   void openGameSetup();

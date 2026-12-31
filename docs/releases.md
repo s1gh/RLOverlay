@@ -17,7 +17,8 @@ Choose a package from [GitHub Releases](https://github.com/s1gh/RLOverlay/releas
 ### Desktop launcher
 
 Start **RLOverlay** on Windows or Linux. **Home** shows your Stats API
-connection, shortcuts and enabled widget count. Use the tabs to manage
+connection, enabled widgets, layout, animation profile and shortcuts.
+Home and Settings share the same resizable window. Use the tabs to manage
 plugins, layouts, shortcuts, player settings, saved data, appearance and
 updates in the same window. Press **Esc** to return home. On Linux, use
 **Game setup** to configure the connection. Open the HUD editor in game.
@@ -27,6 +28,10 @@ area. Click the RL icon or launch RLOverlay again to restore the window.
 Right-click the icon for **Plugins**, **Updates** or **Exit RLOverlay**.
 If the notification area is unavailable, minimize keeps the window on the
 taskbar and closing it exits the app.
+
+If you also build from source, look for **Local build** beside the version.
+Launching a second copy restores the running one. To switch copies, choose
+**Exit RLOverlay** first, then launch the installed app from the Start menu.
 
 ### Run the AppImage
 
