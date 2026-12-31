@@ -3,10 +3,11 @@
 #include "jsonfile.h"
 #include <QJsonArray>
 #include <QRegularExpression>
+#include <algorithm>
 
 QString ChatConfig::validate() const {
   static const QRegularExpression key("^[a-z]\\z");
-  static const QRegularExpression phrase("^[A-Za-z0-9 .,]{1,64}\\z");
+
   if (!key.match(allKey).hasMatch() || !key.match(teamKey).hasMatch() ||
       allKey == teamKey)
     return "All and Team chat need different single-letter bindings.";
@@ -18,8 +19,12 @@ QString ChatConfig::validate() const {
   if (autoChannel != "off" && autoChannel != "all" && autoChannel != "team")
     return "Choose Off, All or Team for Auto GG.";
   for (const auto &text : messages)
-    if (text.trimmed().isEmpty() || !phrase.match(text).hasMatch())
-      return "Use 1–64 letters (A–Z, a–z), digits, spaces, commas or periods.";
+    if (text.trimmed().isEmpty() || text.size() > 64 ||
+        std::any_of(text.begin(), text.end(), [](QChar c) {
+          return !c.isPrint() || c == QChar::LineSeparator ||
+                 c == QChar::ParagraphSeparator;
+        }))
+      return "Use 1–64 printable characters on a single line.";
   return {};
 }
 
@@ -93,6 +98,11 @@ void Chat::start(const QString &channel, const QString &message) {
   constexpr int keyMs = 5; // Equal press and gap durations for message text.
   auto next = std::make_unique<ChatKeyboard>(sequence, keyMs, true);
   if (!next->prepare() || !next->start()) {
+    if (!next->unsupported.isNull()) {
+      warning(QString("Chat can’t type “%1” with this keyboard layout.")
+                  .arg(next->unsupported));
+      return;
+    }
     warning("Chat could not prepare the keyboard. Check the keyboard "
             "layout and desktop support.");
     return;

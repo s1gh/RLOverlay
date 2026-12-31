@@ -1130,10 +1130,9 @@ void Settings::chatPage(QVBoxLayout *body) {
     channels.append(choices(line, QString("chatChannel%1").arg(i + 1),
                             {"All", "Team"}, config.channels.at(i) == "team"));
   }
-  body->addWidget(
-      label("Up to 64 characters per message. Use A–Z, a–z, digits, spaces, "
-            "commas and periods.",
-            "hint"));
+  body->addWidget(label("Up to 64 characters per message. Symbols depend on "
+                        "your keyboard layout.",
+                        "hint"));
   separator(body);
   auto *automatic = row(body, "Auto GG");
   const QStringList destinations{"Off", "All", "Team"};

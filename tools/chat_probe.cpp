@@ -12,7 +12,7 @@
 #include <QVBoxLayout>
 
 namespace {
-const QString sample = "Amazing Save";
+const QString sample = "Amazing Save!";
 
 // The Stats API cannot tell us whether chat is open. Require a manual
 // shortcut, never send Enter, and exit after a single attempt.
@@ -87,7 +87,7 @@ int main(int argc, char **argv) {
   parser.addHelpOption();
   parser.addOption(
       {"game", "Test gg once in manually opened Rocket League chat."});
-  parser.addOption({"phrase", "Use the fixed sample “good luck have fun”."});
+  parser.addOption({"phrase", "Use the fixed sample “Good Luck, Have Fun!”."});
   parser.addOption(
       {"hold", "Key hold in milliseconds (20, 30 or 40). The gap is 20 ms.",
        "ms", "20"});
@@ -99,7 +99,7 @@ int main(int argc, char **argv) {
     return 1;
   }
   const QString text = parser.isSet("phrase")
-                           ? QStringLiteral("good luck have fun")
+                           ? QStringLiteral("Good Luck, Have Fun!")
                            : (game ? QStringLiteral("gg") : sample);
   ChatKeyboard keyboard{text, hold};
   if (!keyboard.prepare()) {
@@ -149,8 +149,8 @@ int main(int argc, char **argv) {
       return false;
 #endif
     auto modifiers = QApplication::keyboardModifiers();
-    // The virtual keyboard holds Shift while typing an uppercase letter.
-    if (keyboard.down && message.at(sent).isUpper())
+    // The sample uses Shift for capitals and punctuation.
+    if (keyboard.down)
       modifiers.setFlag(Qt::ShiftModifier, false);
     return window.isActiveWindow() && field.hasFocus() && !modifiers;
   };

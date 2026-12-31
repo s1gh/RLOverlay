@@ -1,4 +1,5 @@
 #include "chat.h"
+#include "chatkeyboard.h"
 #include "check.h"
 #include <QApplication>
 #include <QElapsedTimer>
@@ -52,6 +53,27 @@ public:
 
 int main(int argc, char **argv) {
   QApplication app(argc, argv);
+#ifdef Q_OS_LINUX
+  // Norwegian punctuation and letters exercise plain keys, Shift and AltGr.
+  auto *context = xkb_context_new(XKB_CONTEXT_NO_FLAGS);
+  CHECK(context);
+  xkb_rule_names names{};
+  names.layout = "no";
+  auto *map =
+      xkb_keymap_new_from_names(context, &names, XKB_KEYMAP_COMPILE_NO_FLAGS);
+  CHECK(map);
+  ChatKeyboard sample{"Gg!?@æØå", 5};
+  CHECK(sample.resolve(map));
+  CHECK(sample.keys[0].code == sample.keys[1].code);
+  CHECK(sample.keys[0].modifier && !sample.keys[1].modifier);
+  CHECK(sample.keys[2].modifier == sample.keys[0].modifier);
+  CHECK(sample.keys[4].modifier &&
+        sample.keys[4].modifier != sample.keys[0].modifier);
+  ChatKeyboard missing{"Hi ★", 5};
+  CHECK(!missing.resolve(map) && missing.unsupported == QChar(0x2605));
+  xkb_keymap_unref(map);
+  xkb_context_unref(context);
+#endif
   QTemporaryDir tmp;
   CHECK(tmp.isValid());
   const auto file = tmp.filePath("chat.json");
@@ -78,14 +100,14 @@ int main(int argc, char **argv) {
   CHECK(!saved.save(file));
   saved.autoChannel = "team";
   saved.channels = {"all", "team", "all"};
-  saved.messages = {"Good Luck, Have Fun.", "GG wp", "2 Fast 4 Me"};
+  saved.messages = {"Good Luck, Have Fun!", "GG :) <3", "2 Fast 4 Me?"};
   CHECK(saved.save(file));
   Chat chat(file);
   CHECK(chat.config.enabled && chat.config.channels == saved.channels);
   CHECK(chat.config.messages == saved.messages);
   CHECK(chat.config.autoChannel == "team");
-  for (const auto &invalid :
-       QStringList{"", " ", "hello\n", "gg\r", "a\tb", QString(65, 'a')}) {
+  for (const auto &invalid : QStringList{"", " ", "hello\n", "gg\r", "a\tb",
+                                         "a\u2028b", QString(65, 'a')}) {
     saved.messages[0] = invalid;
     CHECK(!saved.save(file));
   }
