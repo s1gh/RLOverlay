@@ -538,11 +538,10 @@ int Overlay::run() {
       }
     };
     // The game can stay visible while another monitor has keyboard focus.
-    focus.redraw = [this, pendingAction]() mutable {
+    focus.redraw = [this, pendingAction, resumeConsole = false]() mutable {
       if (!focus.hudVisible && console.isVisible()) {
         // An explicit close may still be animating when focus changes.
-        if (console.isOpen())
-          pendingAction = 1;
+        resumeConsole = console.isOpen();
         console.dismiss();
       }
       if (!focus.hudVisible && closingEditor)
@@ -557,7 +556,10 @@ int Overlay::run() {
         pendingAction = 4;
         settings->hide();
       }
-      if (focus.active && pendingAction) {
+      if (focus.active && resumeConsole) {
+        resumeConsole = false;
+        console.resume();
+      } else if (focus.active && pendingAction) {
         int id = pendingAction;
         pendingAction = 0;
         action(id);

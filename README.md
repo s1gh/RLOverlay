@@ -112,7 +112,7 @@ Demo mode uses test plugin preferences and storage and a temporary player profil
 
 ### Developer console
 
-Open with F2 or launch `./build/rloverlay --mode demo --console`. The panel is centered at the top of the selected display. Its default width is 65% (620–1800 logical pixels, limited to the display) and its default height is 45%. Drag the bottom grip to resize. Full width bypasses the centered width cap. The console slides down in 180 ms and closes in 130 ms, even with Competitive selected. Losing game focus hides it immediately. Run `console.motion false` to turn off just the slide. Static mode and `--no-motion` disable all motion.
+Open with F2 or launch `./build/rloverlay --mode demo --console`. The panel is centered at the top of the selected display. Its default width is 65% (620–1800 logical pixels, limited to the display) and its default height is 45%. Drag the bottom grip to resize. Full width bypasses the centered width cap. The console slides down in 180 ms and closes in 130 ms, even with Competitive selected. When the HUD hides, the console hides with it. Returning to the game restores the console immediately without replaying the slide. Run `console.motion false` to turn off just the slide. Static mode and `--no-motion` disable all motion.
 
 Select **Competitive**, **Balanced** or **Quality** in the console header to change widget motion immediately. You can also type `profile` to check the active profile or `profile quality`, `profile balanced` or `profile competitive` to change it. The selection persists across restarts and applies to all monitors and layouts.
 

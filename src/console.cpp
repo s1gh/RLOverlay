@@ -442,6 +442,12 @@ void Console::toggle(bool motion) {
   motionAllowed = motion;
   slideTo(!isVisible() || closing);
 }
+void Console::resume() {
+  // Place the panel before mapping it so even the first frame is stationary.
+  panel->move(0, 0);
+  panelInput.open(input);
+  flushLog();
+}
 void Console::releaseInput() {
   panelInput.release();
   pendingCommand.clear();

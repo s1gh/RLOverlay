@@ -801,6 +801,8 @@ void Focus::watch(QObject &owner, Gate &gate) {
     CHECK(!console->isVisible());
     gate.update(Window::Game);
     CHECK(hud->isVisible() && console->isOpen() && registered);
+    auto *surface = console->findChild<QWidget *>("surface");
+    CHECK(surface && surface->y() == 0);
     CHECK(input->text() == "plugin.rivals." && console->focusWidget() == input);
     enter("confirm");
     CHECK(assigned[0].text() == "F6");
@@ -810,6 +812,12 @@ void Focus::watch(QObject &owner, Gate &gate) {
     gate.update(Window::Other);
     gate.update(Window::Game);
     CHECK(!console->isVisible());
+    shortcut(1);
+    CHECK(surface->y() < 0); // Only an explicit open should slide down.
+    gate.update(Window::Other);
+    gate.update(Window::Game);
+    CHECK(console->isOpen() && surface->y() == 0);
+    console->dismiss();
     shortcut(2);
     CHECK(!hud->isVisible());
     for (int i = 0; i < 25; ++i) {
