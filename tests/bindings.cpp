@@ -45,6 +45,14 @@ int main() {
   CHECK(settings.bindings()[0].text() == "Bar");
   CHECK(settings.change("reset").isEmpty());
   CHECK(ShortcutSettings(path).list() == initial);
+  CHECK(settings.bindings()[3].key.isEmpty());
+  CHECK(settings.change("chat1 F8").isEmpty());
+  CHECK(ShortcutSettings(path).bindings()[3].key == "F8");
+  CHECK(!settings.change("chat2 F8").isEmpty());
+  CHECK(!settings.change("chat2 Ctrl+F7").isEmpty());
+  CHECK(!settings.change("chat3 Bar").isEmpty());
+  CHECK(!settings.change("console F8").isEmpty());
+  CHECK(settings.change("chat1 off").isEmpty());
   QFile corrupt(path);
   CHECK(corrupt.open(QIODevice::WriteOnly));
   corrupt.write(R"({"console":"F4"})");

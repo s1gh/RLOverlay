@@ -1,4 +1,5 @@
 // Standalone typing test. Only --game registers a desktop shortcut.
+#include "chatkeyboard.h"
 #include "focus.h"
 #include "platform.h"
 #include <QApplication>
@@ -9,153 +10,13 @@
 #include <QShortcut>
 #include <QTimer>
 #include <QVBoxLayout>
-#ifdef Q_OS_WIN
-#include <windows.h>
-#else
-#include "virtual-keyboard.h"
-#include <QTemporaryFile>
-#include <QtGui/qguiapplication_platform.h>
-#include <wayland-client.h>
-#include <xkbcommon/xkbcommon.h>
-#endif
 
 namespace {
 const QString sample = "amazing save";
 
-struct Keyboard {
-  const QString message;
-  const int holdMs;
-  static constexpr int gapMs = 20;
-  bool down = false;
-
-#ifdef Q_OS_WIN
-  bool start() { return true; }
-  void stop() {}
-
-  bool send(int index, uint32_t, bool pressed) {
-    // Unicode input avoids guessing physical keys on different layouts.
-    INPUT event{};
-    event.type = INPUT_KEYBOARD;
-    event.ki.wScan = message.at(index).unicode();
-    event.ki.dwFlags = KEYEVENTF_UNICODE | (pressed ? 0 : KEYEVENTF_KEYUP);
-    return SendInput(1, &event, sizeof(INPUT)) == 1;
-  }
-#else
-  zwp_virtual_keyboard_manager_v1 *manager = nullptr;
-  zwp_virtual_keyboard_v1 *device = nullptr;
-  QList<uint32_t> keys;
-  QByteArray keymap;
-
-  ~Keyboard() {
-    stop();
-    if (manager)
-      zwp_virtual_keyboard_manager_v1_destroy(manager);
-  }
-
-  void stop() {
-    if (!device)
-      return;
-    zwp_virtual_keyboard_v1_destroy(device);
-    device = nullptr;
-    // Cancellation can exit the event loop before Qt flushes the release.
-    wl_display_flush(
-        qApp->nativeInterface<QNativeInterface::QWaylandApplication>()
-            ->display());
-  }
-
-  bool prepare(wl_display *display) {
-    static const wl_registry_listener listener = {
-        [](void *data, wl_registry *registry, uint32_t id, const char *name,
-           uint32_t) {
-          auto &self = *static_cast<Keyboard *>(data);
-          const auto *type = &zwp_virtual_keyboard_manager_v1_interface;
-          if (!self.manager && QByteArrayView(name) == type->name)
-            self.manager = static_cast<zwp_virtual_keyboard_manager_v1 *>(
-                wl_registry_bind(registry, id, type, 1));
-        },
-        [](void *, wl_registry *, uint32_t) {}};
-    auto *registry = wl_display_get_registry(display);
-    wl_registry_add_listener(registry, &listener, this);
-    const int result = wl_display_roundtrip(display);
-    wl_registry_destroy(registry);
-    if (result < 0 || !manager)
-      return false;
-
-    auto *context = xkb_context_new(XKB_CONTEXT_NO_FLAGS);
-    if (!context)
-      return false;
-    auto *map = xkb_keymap_new_from_names(context, nullptr,
-                                          XKB_KEYMAP_COMPILE_NO_FLAGS);
-    xkb_context_unref(context);
-    if (!map)
-      return false;
-    // Resolve unmodified keys in the virtual keyboard's layout. XKB codes
-    // start eight positions above Wayland's evdev codes.
-    for (auto letter : message) {
-      for (auto code = xkb_keymap_min_keycode(map);
-           code <= xkb_keymap_max_keycode(map); ++code) {
-        const xkb_keysym_t *symbols;
-        if (xkb_keymap_key_get_syms_by_level(map, code, 0, 0, &symbols) == 1 &&
-            xkb_keysym_to_utf32(*symbols) == letter.unicode()) {
-          keys.append(code - 8);
-          break;
-        }
-      }
-    }
-    auto *text = xkb_keymap_get_as_string(map, XKB_KEYMAP_FORMAT_TEXT_V1);
-    xkb_keymap_unref(map);
-    if (!text)
-      return false;
-    keymap = QByteArray(text);
-    keymap.append('\0');
-    free(text);
-    return keys.size() == message.size();
-  }
-
-  bool start() {
-    auto *seat =
-        qApp->nativeInterface<QNativeInterface::QWaylandApplication>()->seat();
-    QTemporaryFile file;
-    if (!seat || !file.open() || file.write(keymap) != keymap.size() ||
-        !file.flush())
-      return false;
-    device =
-        zwp_virtual_keyboard_manager_v1_create_virtual_keyboard(manager, seat);
-    if (!device)
-      return false;
-    zwp_virtual_keyboard_v1_keymap(device, WL_KEYBOARD_KEYMAP_FORMAT_XKB_V1,
-                                   file.handle(), keymap.size());
-    return true;
-  }
-
-  bool send(int index, uint32_t time, bool pressed) {
-    zwp_virtual_keyboard_v1_key(device, time, keys.at(index),
-                                pressed ? WL_KEYBOARD_KEY_STATE_PRESSED
-                                        : WL_KEYBOARD_KEY_STATE_RELEASED);
-    return true;
-  }
-#endif
-
-  // Keep the index on the current letter until its release succeeds.
-  bool advance(int &index, qint64 ms) {
-    if (!send(index, ms, !down))
-      return false;
-    down = !down;
-    if (!down)
-      ++index;
-    return true;
-  }
-
-  void cancel(int &index, const QElapsedTimer &elapsed) {
-    if (down && !advance(index, elapsed.elapsed()))
-      qWarning("Could not release the held key");
-    stop();
-  }
-};
-
 // The Stats API cannot tell us whether chat is open. Require a manual
 // shortcut, never send Enter, and exit after a single attempt.
-int gameTest(QApplication &app, Keyboard &keyboard) {
+int gameTest(QApplication &app, ChatKeyboard &keyboard) {
   Focus::Gate gate;
   QTimer step;
   step.setTimerType(Qt::PreciseTimer);
@@ -202,7 +63,7 @@ int gameTest(QApplication &app, Keyboard &keyboard) {
       app.exit(1);
       return;
     }
-    step.start(keyboard.down ? keyboard.holdMs : Keyboard::gapMs);
+    step.start(keyboard.down ? keyboard.holdMs : ChatKeyboard::gapMs);
     qInfo().noquote() << (letter.isSpace() ? QStringLiteral("Space")
                                            : QString(letter))
                       << (keyboard.down ? "down" : "up") << ms << "ms";
@@ -240,20 +101,11 @@ int main(int argc, char **argv) {
   const QString text = parser.isSet("phrase")
                            ? QStringLiteral("good luck have fun")
                            : (game ? QStringLiteral("gg") : sample);
-  Keyboard keyboard{text, hold};
-#ifndef Q_OS_WIN
-  auto *wayland = app.nativeInterface<QNativeInterface::QWaylandApplication>();
-  if (!wayland) {
-    qCritical("Launch this probe under native Wayland.");
+  ChatKeyboard keyboard{text, hold};
+  if (!keyboard.prepare()) {
+    qCritical("Virtual keyboard unavailable or layout cannot type the sample.");
     return 1;
   }
-  if (!keyboard.prepare(wayland->display())) {
-    qCritical("No virtual keyboard manager or the XKB layout cannot type the "
-              "sample.");
-    return 1;
-  }
-
-#endif
   if (game)
     return gameTest(app, keyboard);
   const auto &message = keyboard.message;
@@ -316,7 +168,7 @@ int main(int argc, char **argv) {
                         .arg(elapsed.elapsed()));
     if (!keyboard.advance(sent, elapsed.elapsed()))
       return finish("Stopped · Keyboard input failed");
-    timer.start(keyboard.down ? keyboard.holdMs : Keyboard::gapMs);
+    timer.start(keyboard.down ? keyboard.holdMs : ChatKeyboard::gapMs);
   });
   QShortcut shortcut(Qt::Key_F8, &field);
   shortcut.setAutoRepeat(false);

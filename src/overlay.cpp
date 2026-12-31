@@ -17,7 +17,7 @@ Overlay::Overlay(const QCommandLineParser &options, Profile &player,
                        ? std::make_unique<QWidget>()
                        : nullptr),
       console(configDir + "/console.ini", panelSurface.get()),
-      shortcuts(configDir + "/shortcuts.json"),
+      shortcuts(configDir + "/shortcuts.json"), chat(configDir + "/chat.json"),
       unfocused(listener ? HudState::Hidden : configureHudTransitions()),
       manager(QDir(cli.value("plugins")),
               configDir + (live ? "/plugins.json" : "/plugins-preview.json"),
@@ -31,6 +31,13 @@ Overlay::Overlay(const QCommandLineParser &options, Profile &player,
   manager.visibilityChanged = [this] { showHud(); };
   manager.warning = [this](QString text) {
     console.write(text, Console::Warning);
+  };
+  chat.warning = manager.warning;
+  chat.allowed = [this] {
+    const auto &api = profile.api;
+    return chatAvailable() && focus.active && gameReady && feed.connected() &&
+           api.mode == "match" && !api.historyReplay && api.phase != "paused" &&
+           !editor && !openPanel();
   };
   manager.changed = [this] {
     for (auto &plugin : manager.active)
@@ -81,6 +88,7 @@ void Overlay::updateSubscriptions() {
 void Overlay::updatePluginCommands() {
   console.setPluginCommands(manager.commands(), dev);
   console.setPlugins(
+      int(chatEnabled()) +
       std::count_if(manager.active.begin(), manager.active.end(),
                     [](const auto &p) { return p->error.isEmpty(); }));
 }
@@ -323,8 +331,13 @@ void Overlay::action(int id) {
     closingEditor->dismiss();
   if (settings && settings->isVisible() && settings->captureShortcut(id))
     return;
+  if (id >= 4) {
+    chat.trigger(id - 4);
+    return;
+  }
+  chat.cancel();
   if (id == 1 && settings && settings->playerNoticeVisible())
-    id = 4;
+    id = openSettings;
   if (id == 3) {
     edit();
     return;
@@ -334,7 +347,7 @@ void Overlay::action(int id) {
   if (id == 2) {
     visible = !visible;
     showHud();
-  } else if (id == 4 && !dev && target) {
+  } else if (id == openSettings && !dev && target) {
     if (!settings)
       settings = std::make_unique<Settings>(*this);
     settings->open();
@@ -355,7 +368,11 @@ void Overlay::installShortcuts() {
     qApp->setProperty("shortcutStatus", "Disabled by --no-shortcuts");
     return;
   }
-  const auto &keys = shortcuts.bindings();
+  auto keys = shortcuts.bindings();
+  if (!chatEnabled())
+    for (auto &key : keys)
+      if (key.name.startsWith("chat"))
+        key.key.clear();
   if (std::all_of(keys.begin(), keys.end(),
                   [](const Binding &b) { return b.key.isEmpty(); })) {
     qApp->setProperty("shortcutStatus", "All shortcuts disabled");
@@ -522,12 +539,14 @@ int Overlay::run() {
   if (!listener) {
     watchMonitors();
     int pendingAction = dev                                     ? 1
-                        : (onboarding || cli.isSet("settings")) ? 4
+                        : (onboarding || cli.isSet("settings")) ? openSettings
                         : cli.isSet("edit")                     ? 3
                         : cli.isSet("console")                  ? 1
                                                                 : 0;
     installShortcuts();
     focus.changed = [this](bool active) {
+      if (!active)
+        chat.cancel();
       if (enableShortcuts)
         enableShortcuts(active);
       if (!active) {
@@ -555,7 +574,7 @@ int Overlay::run() {
           arrange(false);
       }
       if (!focus.hudVisible && settings && settings->isVisible()) {
-        pendingAction = 4;
+        pendingAction = openSettings;
         settings->hide();
       }
       if (focus.active && resumeConsole) {

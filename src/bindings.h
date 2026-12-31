@@ -14,7 +14,7 @@ struct Binding {
   bool parse(QString value);
 };
 
-using Bindings = std::array<Binding, 3>;
+using Bindings = std::array<Binding, 6>;
 Bindings defaultBindings();
 
 class ShortcutSettings {

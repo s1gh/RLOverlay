@@ -58,3 +58,5 @@ jobs:
       - run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_CHAT_PROBE=ON
       - run: cmake --build build --parallel 2
       - run: ctest --test-dir build --output-on-failure
+      - name: Verify native chat input in the runner's test window
+        run: ./build/chat_tests.exe --input

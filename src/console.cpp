@@ -24,7 +24,7 @@ const QList<Console::CommandSpec> Console::builtins = {
      "Animate the console independently of widgets"},
     {"clear", "", "Clear the console log"},
     {"bind", "[action key | reset]",
-     "List shortcuts or set console, overlay or edit. Try bind console F2 or "
+     "List or change shortcuts. Try bind console F2 or "
      "bind edit off."},
     {"overlay.edit", "", "Move and resize widgets"},
     {"overlay.toggle", "", "Show or hide the HUD"},

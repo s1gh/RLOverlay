@@ -531,7 +531,8 @@ static void testSettings(Focus::Gate &gate, Console *console) {
   const auto moved = saved.translated(1, 0);
   CHECK(shots->geometry() == moved);
 
-  shortcut(4);
+  shortcut(1);
+  console->findChild<QPushButton *>("openSettings")->click();
   click("page-1");
   click("layout-default");
   CHECK(shots->geometry() == original);
@@ -586,6 +587,30 @@ static void testDemoStreak() {
 }
 
 void Focus::watch(QObject &owner, Gate &gate) {
+  if (qEnvironmentVariableIsSet("TEST_CHAT")) {
+    gate.update(Window::Game);
+    auto *panel = window<Settings>();
+    CHECK(panel && panel->isVisible());
+    auto click = [panel](QString id) {
+      auto *button = panel->findChild<QPushButton *>(id);
+      CHECK(button);
+      button->click();
+    };
+    click("page-0");
+    click("plugin-@chat");
+    panel->findChild<QLineEdit *>("chatMessage1")->setText("good luck");
+    click("saveChat");
+    click("chatShortcuts");
+    panel->findChild<QLineEdit *>("key-chat1")->setText("F8");
+    click("apply-key-chat1");
+    CHECK(assigned[3].text() == "F8");
+    click("page-0");
+    CHECK(panel->findChild<QLineEdit *>("chatMessage1")->text() == "good luck");
+    click("disableChat");
+    CHECK(assigned[3].key.isEmpty());
+    QTimer::singleShot(0, qApp, &QCoreApplication::quit);
+    return;
+  }
   if (qApp->arguments().contains("--settings")) {
     // Open the player page before the demo source sends its first snapshot.
     gate.update(Window::Game);

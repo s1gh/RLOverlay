@@ -1,4 +1,5 @@
 #pragma once
+#include "chat.h"
 #include "console.h"
 #include "events.h"
 #include "feed.h"
@@ -34,7 +35,11 @@ private:
   LayoutStore store;
   std::unique_ptr<QWidget> panelSurface;
   Console console;
+  static constexpr int openSettings = -1;
   ShortcutSettings shortcuts;
+  ChatMacros chat;
+  bool chatAvailable() const { return live && !cli.isSet("preview"); }
+  bool chatEnabled() const { return chatAvailable() && chat.config.enabled; }
   Motion animator;
   QString rendering;
   bool motion = false;

@@ -8,7 +8,10 @@
 Bindings defaultBindings() {
   return {{{"console", "Toggle RLOverlay console", "F2"},
            {"overlay", "Toggle RLOverlay visibility", "F3"},
-           {"edit", "Customize RLOverlay widgets", "F4"}}};
+           {"edit", "Customize RLOverlay widgets", "F4"},
+           {"chat1", "Chat message 1", {}},
+           {"chat2", "Chat message 2", {}},
+           {"chat3", "Chat message 3", {}}}};
 }
 
 QStringList Binding::parts() const {
@@ -83,6 +86,10 @@ static QString validate(const Bindings &keys, const QString &changed = {}) {
   for (const auto &binding : keys) {
     if (binding.key.isEmpty())
       continue;
+    if (binding.name.startsWith("chat") &&
+        (binding.modifiers || !binding.key.startsWith('F') ||
+         binding.key.size() < 2))
+      return "Use an unmodified function key (F1–F24) for chat.";
     const auto shortcut = binding.text();
     if (used.contains(shortcut)) {
       const auto owner =
@@ -132,6 +139,10 @@ ShortcutSettings::arguments(const QStringList &words) const {
       if (words[1] != binding.name)
         continue;
       values["off"] = "Disable shortcut";
+      if (binding.name.startsWith("chat")) {
+        values[""] = "F1–F24";
+        return values;
+      }
       values["|"] = "Vertical bar (Pipe)";
       values["Grave"] = "Backtick";
       values[""] = "F1–F24 or a combination such as Alt+K";
@@ -151,7 +162,8 @@ QString ShortcutSettings::change(const QString &args) {
     auto it = std::find_if(next.begin(), next.end(),
                            [&](const Binding &b) { return b.name == name; });
     if (it == next.end())
-      return "Use bind console, bind overlay, bind edit or bind reset.";
+      return "Use bind console, bind overlay, bind edit, bind chat1–chat3 or "
+             "bind reset.";
     if (!it->parse(args.section(' ', 1)))
       return "Use a combination like Alt+K, Alt+1, F2, Grave, | or off.";
   }

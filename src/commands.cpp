@@ -18,7 +18,10 @@ QMap<QString, QString> Overlay::arguments(const QStringList &words) {
   } else if (cmd == "player.select" && words.size() == 1) {
     return profile.playerChoices();
   } else if (cmd == "bind") {
-    return shortcuts.arguments(words);
+    values = shortcuts.arguments(words);
+    if (!chatEnabled())
+      values.removeIf([](auto it) { return it.key().startsWith("chat"); });
+    return values;
   } else {
     return manager.arguments(words);
   }
@@ -219,6 +222,7 @@ void Overlay::execute(const QString &cmd) {
         !live || (store.resetAll() && shortcuts.change("reset").isEmpty() &&
                   console.resetPreferences() &&
                   saveJson(configDir + "/plugins-preview.json", {}) &&
+                  saveJson(configDir + "/chat.json", {}) &&
                   saveJson(configDir + "/game.json", {}));
     if (!shared || !profile.resetAll() || !manager.resetAll()) {
       console.write("Reset incomplete. Some data may already be cleared. "
@@ -295,13 +299,16 @@ void Overlay::execute(const QString &cmd) {
     console.write(profile.console(cmd));
     identityChanged(old);
   } else if (cmd == "settings")
-    action(4);
+    action(openSettings);
   else if (cmd == "overlay.toggle")
     action(2);
   else if (cmd == "overlay.edit")
     edit();
   else {
     auto reply = manager.execute(cmd);
+    if (cmd == "plugin.list" && chatAvailable())
+      reply += QString("\nChat Macros\t%1 · Manage in Settings")
+                   .arg(chatEnabled() ? "Enabled" : "Disabled");
     if (!reply.isEmpty())
       console.write(reply);
     updatePluginCommands();

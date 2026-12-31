@@ -677,13 +677,18 @@ void Settings::appearancePage(QVBoxLayout *body) {
 }
 
 void Settings::pluginPage(QVBoxLayout *body) {
-  const auto plugins = app.manager.catalog();
+  auto plugins = app.manager.catalog();
+  const QString chatId = "@chat";
+  const auto firstWidget = plugins.isEmpty() ? chatId : plugins.firstKey();
+  if (app.chatAvailable())
+    plugins[chatId] = {"Chat Macros",
+                       "Send a saved message with one shortcut."};
   if (plugins.isEmpty()) {
     body->addWidget(label("No plugins found in " + app.cli.value("plugins")));
     return;
   }
   if (!plugins.contains(selected))
-    selected = plugins.firstKey();
+    selected = firstWidget;
   auto *columns = row(body);
   columns->setSpacing(24);
   auto *list = new QVBoxLayout;
@@ -692,10 +697,11 @@ void Settings::pluginPage(QVBoxLayout *body) {
   auto *count = row(list);
   count->addWidget(label("INSTALLED", "section"));
   count->addStretch();
-  count->addWidget(label(QString("%1 of %2 enabled")
-                             .arg(app.manager.active.size())
-                             .arg(plugins.size()),
-                         "hint"));
+  count->addWidget(
+      label(QString("%1 of %2 enabled")
+                .arg(app.manager.active.size() + int(app.chatEnabled()))
+                .arg(plugins.size()),
+            "hint"));
   list->addSpacing(4);
   for (auto [id, info] : plugins.asKeyValueRange()) {
     auto name = info.title.isEmpty() ? id : info.title;
@@ -716,7 +722,8 @@ void Settings::pluginPage(QVBoxLayout *body) {
     text->setWordWrap(false);
     text->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     line->addWidget(text, 1);
-    const bool on = app.manager.find(id);
+    const bool on = id == chatId ? app.chat.config.enabled
+                                 : app.manager.find(id) != nullptr;
     auto *status = label(on ? "On" : "Off", "hint");
     item->setToolTip(name + (on ? " is enabled" : " is disabled"));
     if (on)
@@ -732,6 +739,10 @@ void Settings::pluginPage(QVBoxLayout *body) {
   columns->addLayout(details, 2);
   const auto id = selected;
   const auto info = plugins.value(id);
+  if (id == chatId) {
+    chatPage(details);
+    return;
+  }
   auto *plugin = app.manager.find(id);
   const bool enabled = plugin;
   auto *heading = row(details);
@@ -1040,6 +1051,87 @@ bool Settings::captureShortcut(int id) {
   return true;
 }
 
+void Settings::chatPage(QVBoxLayout *body) {
+  const auto &config = app.chat.config;
+  auto *heading = row(body);
+  heading->addWidget(label("Chat Macros", "title"), 1);
+  auto save = [this](const ChatConfig &next) {
+    const auto problem = next.validate();
+    if (!problem.isEmpty()) {
+      message->setText(problem);
+      return;
+    }
+    if (!next.save(app.configDir + "/chat.json")) {
+      message->setText("Could not save chat settings.");
+      return;
+    }
+    app.chat.cancel();
+    const bool changed = next.enabled != app.chat.config.enabled;
+    app.chat.config = next;
+    if (changed) {
+      app.installShortcuts();
+      app.updatePluginCommands();
+    }
+    refresh(next.enabled ? "Chat settings saved." : "Chat Macros disabled.");
+  };
+  if (config.enabled)
+    heading->addWidget(button("Disable", "disableChat", [save, config] {
+      auto next = config;
+      next.enabled = false;
+      save(next);
+    }));
+  body->addWidget(
+      label("Each shortcut opens chat, types a message and presses Enter. Use "
+            "it with chat closed. The game does not confirm that chat opened.",
+            "hint"));
+  separator(body);
+  auto *opening = row(body, "In-game chat key");
+  auto *key = new QLineEdit(config.openKey.toUpper());
+  key->setObjectName("chatOpenKey");
+  key->setMaxLength(1);
+  key->setFixedWidth(64);
+  key->setAlignment(Qt::AlignCenter);
+  opening->addWidget(key);
+  body->addWidget(label("Match your Rocket League binding. Use T for all chat "
+                        "or Y for team chat if you use the default keys.",
+                        "hint"));
+  body->addSpacing(6);
+  body->addWidget(label("MESSAGES", "section"));
+  QList<QLineEdit *> fields;
+  for (int i = 0; i < config.messages.size(); ++i) {
+    auto *line = row(body);
+    auto *keyName = label(app.shortcuts.bindings()[3 + i].text(), "rowTitle");
+    keyName->setFixedWidth(64);
+    line->addWidget(keyName);
+    auto *input = new QLineEdit(config.messages.at(i));
+    input->setObjectName(QString("chatMessage%1").arg(i + 1));
+    input->setAccessibleName(QString("Chat message %1").arg(i + 1));
+    input->setMaxLength(64);
+    fields.append(input);
+    line->addWidget(input, 1);
+  }
+  body->addWidget(
+      label("Use lowercase letters, digits, spaces, commas and periods. Assign "
+            "function keys in Shortcuts after enabling.",
+            "hint"));
+  auto *buttons = row(body);
+  buttons->addStretch();
+  if (config.enabled)
+    buttons->addWidget(button("Shortcuts", "chatShortcuts", [this] {
+      tabs->findChild<QPushButton *>("page-2")->click();
+    }));
+  buttons->addWidget(button(
+      config.enabled ? "Save messages" : "Enable", "saveChat",
+      [save, fields, key] {
+        ChatConfig next{true, key->text().toLower(), {}};
+        for (auto *input : fields)
+          next.messages.append(input->text().trimmed());
+        save(next);
+      },
+      "primary"));
+  body->addStretch();
+}
+
 void Settings::shortcutPage(QVBoxLayout *body) {
   body->addWidget(label("Global shortcuts", "title"));
   body->addWidget(label("Click Record and press a shortcut, or type it in the "
@@ -1049,6 +1141,8 @@ void Settings::shortcutPage(QVBoxLayout *body) {
   auto *warning = label({}, "waiting");
   warning->setMinimumHeight(warning->fontMetrics().height());
   for (const auto &binding : app.shortcuts.bindings()) {
+    if (binding.name.startsWith("chat") && !app.chatEnabled())
+      continue;
     auto *line = row(body, binding.description);
     auto *input =
         field(line, binding.text(), "key-" + binding.name, "Apply",

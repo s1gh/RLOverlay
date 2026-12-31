@@ -56,6 +56,7 @@ private:
   void activatePreset(LayoutStore next, const QString &notice);
   void deletePreset(const QString &name);
   void copyPreset(const QString &source, const QString &name);
+  void chatPage(QVBoxLayout *body);
   void shortcutPage(QVBoxLayout *body);
   struct Roster {
     bool connected, replay, inMatch;

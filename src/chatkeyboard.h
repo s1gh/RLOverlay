@@ -1,0 +1,200 @@
+#pragma once
+#include <QApplication>
+#include <QDebug>
+#include <QElapsedTimer>
+#ifdef Q_OS_WIN
+#include "chatwin.h"
+#else
+#include "virtual-keyboard.h"
+#include <QTemporaryFile>
+#include <QtGui/qguiapplication_platform.h>
+#include <wayland-client.h>
+#include <xkbcommon/xkbcommon.h>
+#ifdef HAVE_XTEST
+#include <xcb/xcb_keysyms.h>
+#include <xcb/xtest.h>
+#endif
+#endif
+
+struct ChatKeyboard {
+  const QString message;
+  const int holdMs;
+  static constexpr int gapMs = 20;
+  const bool chat = false;
+  bool down = false;
+
+#ifdef Q_OS_WIN
+  HWND target = nullptr;
+  bool prepare() { return true; }
+  bool start() {
+    target = GetForegroundWindow();
+    return target != nullptr;
+  }
+  void stop() {}
+
+  bool send(int index, uint32_t, bool pressed) {
+    if (pressed && GetForegroundWindow() != target)
+      return false;
+    return sendChatKey(message.at(index).unicode(),
+                       chat && (index == 0 || index == message.size() - 1),
+                       pressed);
+  }
+#else
+  zwp_virtual_keyboard_manager_v1 *manager = nullptr;
+  zwp_virtual_keyboard_v1 *device = nullptr;
+  QList<uint32_t> keys;
+  QByteArray keymap;
+
+#ifdef HAVE_XTEST
+  xcb_connection_t *x11 = nullptr;
+  bool prepareX11() {
+    auto *native = qApp->nativeInterface<QNativeInterface::QX11Application>();
+    if (!native || qEnvironmentVariableIsSet("WAYLAND_DISPLAY"))
+      return false;
+    x11 = native->connection();
+    auto *extension = xcb_get_extension_data(x11, &xcb_test_id);
+    if (!extension || !extension->present)
+      return false;
+    auto *symbols = xcb_key_symbols_alloc(x11);
+    if (!symbols)
+      return false;
+    for (auto c : message) {
+      const xcb_keysym_t sym = c == '\r' ? XKB_KEY_Return : c.unicode();
+      auto *codes = xcb_key_symbols_get_keycode(symbols, sym);
+      if (codes && *codes &&
+          xcb_key_symbols_get_keysym(symbols, *codes, 0) == sym)
+        keys.append(*codes);
+      free(codes);
+    }
+    xcb_key_symbols_free(symbols);
+    return keys.size() == message.size();
+  }
+#endif
+  ~ChatKeyboard() {
+    stop();
+    if (manager)
+      zwp_virtual_keyboard_manager_v1_destroy(manager);
+  }
+
+  void stop() {
+    if (!device)
+      return;
+    zwp_virtual_keyboard_v1_destroy(device);
+    device = nullptr;
+    // Cancellation can exit the event loop before Qt flushes the release.
+    wl_display_flush(
+        qApp->nativeInterface<QNativeInterface::QWaylandApplication>()
+            ->display());
+  }
+
+  bool prepare() {
+#ifdef HAVE_XTEST
+    if (qApp->platformName() == "xcb")
+      return prepareX11();
+#endif
+    auto *wayland =
+        qApp->nativeInterface<QNativeInterface::QWaylandApplication>();
+    if (!wayland)
+      return false;
+    auto *display = wayland->display();
+    static const wl_registry_listener listener = {
+        [](void *data, wl_registry *registry, uint32_t id, const char *name,
+           uint32_t) {
+          auto &self = *static_cast<ChatKeyboard *>(data);
+          const auto *type = &zwp_virtual_keyboard_manager_v1_interface;
+          if (!self.manager && QByteArrayView(name) == type->name)
+            self.manager = static_cast<zwp_virtual_keyboard_manager_v1 *>(
+                wl_registry_bind(registry, id, type, 1));
+        },
+        [](void *, wl_registry *, uint32_t) {}};
+    auto *registry = wl_display_get_registry(display);
+    wl_registry_add_listener(registry, &listener, this);
+    const int result = wl_display_roundtrip(display);
+    wl_registry_destroy(registry);
+    if (result < 0 || !manager)
+      return false;
+
+    auto *context = xkb_context_new(XKB_CONTEXT_NO_FLAGS);
+    if (!context)
+      return false;
+    auto *map = xkb_keymap_new_from_names(context, nullptr,
+                                          XKB_KEYMAP_COMPILE_NO_FLAGS);
+    xkb_context_unref(context);
+    if (!map)
+      return false;
+    // Resolve unmodified keys in the virtual keyboard's layout. XKB codes
+    // start eight positions above Wayland's evdev codes.
+    for (auto letter : message) {
+      for (auto code = xkb_keymap_min_keycode(map);
+           code <= xkb_keymap_max_keycode(map); ++code) {
+        const xkb_keysym_t *symbols;
+        if (xkb_keymap_key_get_syms_by_level(map, code, 0, 0, &symbols) == 1 &&
+            (letter == '\r'
+                 ? *symbols == XKB_KEY_Return
+                 : xkb_keysym_to_utf32(*symbols) == letter.unicode())) {
+          keys.append(code - 8);
+          break;
+        }
+      }
+    }
+    auto *text = xkb_keymap_get_as_string(map, XKB_KEYMAP_FORMAT_TEXT_V1);
+    xkb_keymap_unref(map);
+    if (!text)
+      return false;
+    keymap = QByteArray(text);
+    keymap.append('\0');
+    free(text);
+    return keys.size() == message.size();
+  }
+
+  bool start() {
+#ifdef HAVE_XTEST
+    if (x11)
+      return true;
+#endif
+    auto *seat =
+        qApp->nativeInterface<QNativeInterface::QWaylandApplication>()->seat();
+    QTemporaryFile file;
+    if (!seat || !file.open() || file.write(keymap) != keymap.size() ||
+        !file.flush())
+      return false;
+    device =
+        zwp_virtual_keyboard_manager_v1_create_virtual_keyboard(manager, seat);
+    if (!device)
+      return false;
+    zwp_virtual_keyboard_v1_keymap(device, WL_KEYBOARD_KEYMAP_FORMAT_XKB_V1,
+                                   file.handle(), keymap.size());
+    return true;
+  }
+
+  bool send(int index, uint32_t time, bool pressed) {
+#ifdef HAVE_XTEST
+    if (x11) {
+      xcb_test_fake_input(x11, pressed ? XCB_KEY_PRESS : XCB_KEY_RELEASE,
+                          keys.at(index), XCB_CURRENT_TIME, XCB_NONE, 0, 0, 0);
+      return xcb_flush(x11) > 0;
+    }
+#endif
+    zwp_virtual_keyboard_v1_key(device, time, keys.at(index),
+                                pressed ? WL_KEYBOARD_KEY_STATE_PRESSED
+                                        : WL_KEYBOARD_KEY_STATE_RELEASED);
+    return true;
+  }
+#endif
+
+  // Keep the index on the current letter until its release succeeds.
+  bool advance(int &index, qint64 ms) {
+    if (!send(index, ms, !down))
+      return false;
+    down = !down;
+    if (!down)
+      ++index;
+    return true;
+  }
+
+  void cancel(int &index, const QElapsedTimer &elapsed) {
+    if (down && !advance(index, elapsed.elapsed()))
+      qWarning("Could not release the held key");
+    stop();
+  }
+};

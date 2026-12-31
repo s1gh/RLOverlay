@@ -8,7 +8,7 @@ This build uses Qt Widgets, Qt stylesheets and Lua 5.4. It measures the feasibil
 
 ## Build and try
 
-Use CMake 3.22+, Ninja, a C++23 compiler, Qt 6.5+ Widgets, SVG, WebSockets, SQL and the QSQLITE driver, Lua 5.4 development files, and Qt Test and Python 3 for tests. Linux also needs LayerShellQt and its Wayland shell integration, XCB, xcb-present, xcb-keysyms, wayland-client, wayland-scanner and libportal with GlobalShortcuts support (tested build with 0.11). Install the optional Qt 6 KWayland development package before configuring CMake for KDE Plasma focus support. Tests also use wayland-server. On Windows point CMake at Qt and Lua through your toolchain or CMAKE_PREFIX_PATH. Windows code is untested.
+Use CMake 3.22+, Ninja, a C++23 compiler, Qt 6.5+ Widgets, SVG, WebSockets, SQL and the QSQLITE driver, Lua 5.4 development files, and Qt Test and Python 3 for tests. Linux also needs LayerShellQt and its Wayland shell integration, XCB, xcb-present, xcb-keysyms, wayland-client, wayland-scanner, libxkbcommon and libportal with GlobalShortcuts support (tested build with 0.11). Install the optional Qt 6 KWayland development package before configuring CMake for KDE Plasma focus support. Tests also use wayland-server. On Windows point CMake at Qt and Lua through your toolchain or CMAKE_PREFIX_PATH. Windows code is untested.
 
 Run from this directory so the default plugin path resolves correctly.
 
@@ -580,9 +580,24 @@ QT_QPA_PLATFORM=offscreen ./build/rloverlay --preview --mode static --duration 5
 
 Replay accepts one complete Stats API envelope per line and advances every 16 ms, independent of original timing. The smoke test generates synthetic packets and verifies duplicate suppression, reset, parse errors, script errors and runaway loop handling. Offscreen runs cannot measure desktop composition or gameplay latency.
 
+## Chat Macros
+
+Chat Macros is a built-in plugin available in live mode. It starts disabled and has no HUD widget. Lua plugins have no access to keyboard input.
+
+1. Open **Settings → Plugins → Chat Macros**. Match the chat key to the game binding you want to use, such as T for all chat or Y for team chat.
+2. Edit the three messages and click **Enable**. Each accepts up to 64 lowercase ASCII letters, digits, spaces, commas and periods.
+3. Open **Shortcuts** and assign an unused function key to a message, or use `bind chat1 F8` in the console. All three start unbound. Use `bind chat1 off` to release a shortcut.
+4. Test in a private bot match with chat closed. Press once to open chat, wait 250 ms, type the phrase and **send it with Enter**. Each press and gap lasts about 20 ms.
+
+The plugin needs a connected Stats API and a focused match. It ignores overlapping requests and stops on focus loss or when an overlay panel opens. A key already in flight can reach another window. The API cannot confirm that chat opened. If the binding is wrong, chat is disabled or another field is open, input may trigger game controls or submit unintended text. Check the game's rules before using macros online.
+
+Messages and the chat key are stored in `chat.json` beside the layout file. Function keys are stored in `shortcuts.json`. Disabling the plugin releases its bindings and keeps the saved settings.
+
+Windows uses `SendInput`. Wayland needs a compositor exposing `zwp_virtual_keyboard_manager_v1`. Native X11 needs XTEST and the optional `xcb-xtest` development package at build time. The entire phrase must be available without modifiers on the Linux input layout.
+
 ## Optional typing test
 
-This test runs independently of the overlay and Rocket League. Windows uses Unicode keyboard input via `SendInput`. Linux needs libxkbcommon and a Wayland compositor exposing `zwp_virtual_keyboard_manager_v1`.
+This test runs independently of the overlay and Rocket League. Windows uses Unicode keyboard input via `SendInput`. Linux uses the same keyboard backends as Chat Macros.
 
 Build on either platform with the project's dependencies installed.
 
