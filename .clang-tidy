@@ -1,0 +1,11 @@
+# Keep editor feedback focused on correctness and avoid style-only churn.
+Checks: >
+  -*,
+  bugprone-branch-clone,
+  bugprone-dangling-handle,
+  bugprone-infinite-loop,
+  bugprone-macro-parentheses,
+  bugprone-suspicious-semicolon,
+  bugprone-use-after-move,
+  performance-for-range-copy,
+  performance-move-const-arg
