@@ -22,7 +22,7 @@ def main():
         try:
             return subprocess.run([*command, *files]).returncode == 0
         except FileNotFoundError:
-            parser.error(f"{command[0]} is missing from PATH. See Formatting in README.md.")
+            parser.error(f"{command[0]} is missing from PATH. See Formatting in docs/contributing.md.")
 
     cpp = ["*.cpp", "*.h", "*.hpp", "*.cc", "*.c"]
     ok = run(cpp, "clang-format --dry-run --Werror", "clang-format -i")

@@ -93,6 +93,10 @@ int main() {
         Window::Other);
   CHECK(windowsGameWindow(u"Game", false, display, display) == Window::Game);
   CHECK(windowsGameWindow(u"Game", true, {}, display) == Window::Other);
+  CHECK(logicalClient({-1795, 75, 1600, 900}, display.topLeft(), 1.25) ==
+        QRect(100, 60, 1280, 720));
+  CHECK(logicalClient({-2010, 0, 1920, 1080}, display.topLeft(), 1.5) ==
+        QRect(-60, 0, 1280, 720));
   const auto startup = windowsGameWindow(u"Game", true, {-1600, 180, 1280, 720}, display);
   CHECK(startup == Window::WindowedGame);
   int opens = 0;

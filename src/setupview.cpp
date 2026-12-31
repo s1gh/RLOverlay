@@ -60,8 +60,8 @@ static QListWidget *installations(QVBoxLayout *body, int port) {
     auto *item = new QListWidgetItem(description(target.launcher, info), list);
     item->setSizeHint({0, 34});
     item->setIcon(QIcon(target.launcher.startsWith("Steam")
-                            ? ":/plugins/rivals/steam.svg"
-                            : ":/plugins/rivals/epic.svg"));
+                            ? ":/assets/platforms/steam.svg"
+                            : ":/assets/platforms/epic.svg"));
     item->setData(Qt::UserRole + 1, target.launcher);
     item->setData(Qt::UserRole, target.file);
   }

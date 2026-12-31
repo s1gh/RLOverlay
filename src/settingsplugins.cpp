@@ -1,0 +1,272 @@
+#include "animationprofiles.h"
+#include "overlay.h"
+#include "settings.h"
+#include "shortcutrecorder.h"
+#include "widgetpreview.h"
+#include <QApplication>
+#include <QButtonGroup>
+#include <QFontDatabase>
+#include <QIcon>
+#include <QKeyEvent>
+#include <QPainter>
+#include <QRegularExpression>
+#include <QScrollArea>
+#include <QScrollBar>
+#include <QShortcut>
+#include <QSlider>
+#include <QVBoxLayout>
+#include <algorithm>
+
+#include "settingscontrols.h"
+
+using namespace SettingsControls;
+
+void Settings::pluginPage(QVBoxLayout *body) {
+  auto plugins = app.manager.catalog();
+  const QString chatId = "@chat";
+  const auto firstWidget = plugins.isEmpty() ? chatId : plugins.firstKey();
+  if (app.chatAvailable())
+    plugins[chatId] = {
+        "Chat", "Send messages with shortcuts or automatically at match end."};
+  if (plugins.isEmpty()) {
+    body->addWidget(label("No plugins found in " + app.cli.value("plugins")));
+    return;
+  }
+  if (!plugins.contains(selected))
+    selected = firstWidget;
+  auto *columns = row(body);
+  columns->setSpacing(24);
+  auto *list = new QVBoxLayout;
+  list->setSpacing(6);
+  columns->addLayout(list, 1);
+  auto *count = row(list);
+  count->addWidget(label("INSTALLED", "section"));
+  count->addStretch();
+  count->addWidget(
+      label(QString("%1 of %2 enabled")
+                .arg(app.manager.active.size() + int(app.chatEnabled()))
+                .arg(plugins.size()),
+            "hint"));
+  list->addSpacing(4);
+  for (auto [id, info] : plugins.asKeyValueRange()) {
+    auto name = info.title.isEmpty() ? id : info.title;
+    auto *item = button(
+        "", "plugin-" + id,
+        [this, id] {
+          if (!commitChat()) {
+            findChild<QPushButton *>("plugin-" + id)
+                ->setChecked(selected == id);
+            return;
+          }
+          selected = id;
+          refresh();
+        },
+        "item");
+    item->setCheckable(true);
+    item->setChecked(selected == id);
+    item->setFixedHeight(48);
+    item->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+    auto *line = new QHBoxLayout(item);
+    line->setContentsMargins(14, 0, 16, 0);
+    auto *text = label(name, "rowTitle");
+    text->setWordWrap(false);
+    text->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    line->addWidget(text, 1);
+    const bool on = id == chatId ? app.chat.config.enabled
+                                 : app.manager.find(id) != nullptr;
+    auto *status = label(!plugins.value(id).error.isEmpty() ? "Failed"
+                         : on                               ? "On"
+                                                            : "Off",
+                         "hint");
+    item->setToolTip(name + (on ? " is enabled" : " is disabled"));
+    if (on)
+      status->setStyleSheet("color:" + app.console.appearance().theme->accent);
+    line->addWidget(status);
+    item->setAccessibleName(name + (on ? ", enabled" : ", disabled"));
+    list->addWidget(item);
+  }
+  list->addStretch();
+
+  auto *details = new QVBoxLayout;
+  details->setSpacing(height() < 630 ? 7 : 9);
+  columns->addLayout(details, 2);
+  const auto id = selected;
+  const auto info = plugins.value(id);
+  if (id == chatId) {
+    chatPage(details);
+    return;
+  }
+  auto *plugin = app.manager.find(id);
+  const bool enabled = plugin;
+  auto *heading = row(details);
+  heading->addWidget(label(info.title.isEmpty() ? id : info.title, "title"), 1);
+  heading->addWidget(button(
+      enabled ? "Disable" : "Enable", "togglePlugin",
+      [this, id, enabled] {
+        auto error = app.manager.load(id, !enabled);
+        refresh(error);
+        raise();
+      },
+      enabled ? "" : "primary"));
+  if (info.requiresPlayer && app.profile.api.player.isEmpty()) {
+    auto *notice = row(details);
+    notice->addWidget(
+        label("Select your account to track personal stats.", "waiting"), 1);
+    notice->addWidget(button(
+        "Choose account", "choosePlayer",
+        [this] { tabs->findChild<QPushButton *>("page-3")->click(); },
+        "quiet"));
+  } else {
+    auto *description = label(info.description);
+    // Match the vertical padding and border of the Choose account button.
+    description->setContentsMargins(0, 5, 0, 5);
+    details->addWidget(description);
+  }
+  auto *views = row(details);
+  views->setSpacing(5);
+  auto *group = new QButtonGroup(views);
+  for (bool visibility : {false, true}) {
+    auto *tab = button(
+        visibility ? "Visibility" : "Overview",
+        visibility ? "pluginVisibility" : "pluginOverview",
+        [this, visibility] {
+          if (editingVisibility != visibility) {
+            editingVisibility = visibility;
+            refresh();
+          }
+        },
+        "pluginTab");
+    tab->setCheckable(true);
+    tab->setChecked(editingVisibility == visibility);
+    group->addButton(tab);
+    views->addWidget(tab);
+  }
+  views->addStretch();
+  if (editingVisibility) {
+    if (plugin) {
+      visibilityPage(details, *plugin, true);
+    } else {
+      // Use the same isolated sample as Overview, without enabling the HUD.
+      WidgetPreview preview(app.manager, id, app.profile.api.display,
+                            app.rendering, app.console.appearance());
+      visibilityPage(details, preview.sample(), false);
+    }
+    details->addStretch();
+    return;
+  }
+  auto *preview = new WidgetPreview(app.manager, id, app.profile.api.display,
+                                    app.rendering, app.console.appearance());
+  const auto &sample = preview->sample();
+  // Keep the preview frame stable when switching plugins or toggling options.
+  preview->setFixedHeight(height() < 630 ? 248 : 272);
+  details->addWidget(preview);
+  if (sample.error.isEmpty()) {
+    views->addWidget(label(QString("%1 × %2 px")
+                               .arg(sample.original.width())
+                               .arg(sample.original.height()),
+                           "hint"));
+    if (app.motion)
+      views->addWidget(button(
+          "▶   Replay animation", "replayPreview",
+          [preview] { preview->replay(); }, "quiet"));
+    else
+      views->addWidget(label("Animations off", "hint"));
+  }
+  if (!plugin) {
+    if (!sample.settings.isEmpty())
+      details->addWidget(
+          label("Enable this plugin to customize its settings."));
+  } else if (!plugin->error.isEmpty()) {
+    details->addWidget(label(plugin->error));
+  } else if (!plugin->settings.isEmpty()) {
+    separator(details);
+    for (auto [key, option] :
+         std::as_const(plugin->options).asKeyValueRange()) {
+      const auto value = plugin->settings.value(key);
+      auto change = [this, id, key, option](const QString &text) {
+        if (option.color) {
+          const auto error = option.validate(text);
+          if (!error.isEmpty()) {
+            message->setText(error);
+            return;
+          }
+        }
+        refreshPluginOptions(app.manager.setOption(id, key, text));
+      };
+      optionRow(details, scroll, key, option, value, change);
+    }
+    heading->insertWidget(
+        1, button("Restore defaults", "resetOptions", [this, id] {
+          ask(app.confirmation("plugin.reset " + id), [this, id] {
+            refreshPluginOptions(app.manager.resetOptions(id));
+          });
+        }));
+  }
+  details->addStretch();
+}
+
+void Settings::visibilityPage(QVBoxLayout *body, const Plugin &plugin,
+                              bool enabled) {
+  if (!plugin.error.isEmpty()) {
+    body->addWidget(label(plugin.error));
+    return;
+  }
+  const auto id = plugin.id;
+  const auto options = plugin.visibilityOptions();
+  auto *head = row(body);
+  head->addWidget(label("SHOW WIDGET", "section"));
+  head->addStretch();
+  auto *reset = button(
+      "Reset visibility", "resetVisibility",
+      [this, id] { refreshPluginOptions(app.manager.saveVisibility(id, {})); },
+      "quiet");
+  reset->setEnabled(!options.overrides.isEmpty());
+  head->addWidget(reset);
+  if (!enabled)
+    body->addWidget(
+        label("These choices take effect when you enable the plugin.", "hint"));
+  if (plugin.hasVisibilityRule())
+    body->addWidget(
+        label("The plugin can also hide itself when its conditions aren't met.",
+              "hint"));
+
+  auto add = [this, body, id, options](const QString &key, const QString &name,
+                                       const QString &hint = {}) {
+    auto *line = row(body);
+    auto *copy = new QVBoxLayout;
+    copy->setSpacing(2);
+    copy->addWidget(label(name, "rowTitle"));
+    if (!hint.isEmpty())
+      copy->addWidget(label(hint, "hint"));
+    line->addLayout(copy, 1);
+    const bool on = options.enabled(key);
+    const QString initial =
+        options.defaultFor(key) ? "Default on" : "Default off";
+    if (options.overrides.contains(key))
+      line->addWidget(label(initial, "hint"));
+    auto *toggle = button(
+        on ? "On" : "Off", "visibility-" + key, [this, id, key, options, on] {
+          auto next = options;
+          next.set(key, !on);
+          refreshPluginOptions(app.manager.saveVisibility(id, next.overrides));
+        });
+    toggle->setAccessibleName(name);
+    toggle->setAccessibleDescription(hint + " " + initial);
+    toggle->setToolTip(initial);
+    toggle->setCheckable(true);
+    toggle->setChecked(on);
+    toggle->setMinimumWidth(72);
+    line->addWidget(toggle);
+  };
+  separator(body);
+  add("match", "Matches", "Includes countdowns, pauses and overtime.");
+  add("goalReplay", "Goal replays");
+  add("postMatch", "After the match",
+      "Podium, final scoreboard and highlights.");
+  add("spectator", "While spectating",
+      "Extends the match choices above to spectators.");
+  separator(body);
+  add("freeplay", "Free Play");
+  add("training", "Custom Training");
+  add("savedReplay", "Saved replays");
+}

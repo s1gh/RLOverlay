@@ -35,7 +35,7 @@ local total, combo, remaining, last = 0, 0, 0, ""
 
 local function best()
     local id = rl.player_id()
-    return id and rl.store.get(id .. "/best") or 0
+    return id and rl.store.player.get("best") or 0
 end
 
 local function meter()
@@ -90,31 +90,31 @@ local function restore(m)
     if not id or not m.matchId or m.matchId == "" then
         return
     end
-    local key = id .. "/match/"
-    if rl.store.get(key .. "id") ~= m.matchId then
+    local key = "match/"
+    if rl.store.player.get(key .. "id") ~= m.matchId then
         return
     end
-    total = math.floor(rl.store.get(key .. "total") or 0)
-    last = rl.store.get(key .. "last") or ""
-    local hit = rl.store.get(key .. "time")
+    total = math.floor(rl.store.player.get(key .. "total") or 0)
+    last = rl.store.player.get(key .. "last") or ""
+    local hit = rl.store.player.get(key .. "time")
     local now = gameTime(m.seconds, m.isOvertime)
     if hit and now and now >= hit and now - hit < window and m.phase ~= "ended" and m.phase ~= "podium" then
-        combo = math.floor(rl.store.get(key .. "combo") or 0)
+        combo = math.floor(rl.store.player.get(key .. "combo") or 0)
         remaining = window - (now - hit)
     end
 end
 
-local function saveMatch(id)
+local function saveMatch()
     -- The simulator reuses IDs and starts a fresh streak on reload.
     if not matchId or matchId == "" or matchId:match("^demo%-") then
         return
     end
-    local key = id .. "/match/"
-    rl.store.set(key .. "id", matchId)
-    rl.store.set(key .. "total", total)
-    rl.store.set(key .. "last", last)
-    rl.store.set(key .. "combo", combo)
-    rl.store.set(key .. "time", gameTime(seconds, overtime))
+    local key = "match/"
+    rl.store.player.set(key .. "id", matchId)
+    rl.store.player.set(key .. "total", total)
+    rl.store.player.set(key .. "last", last)
+    rl.store.player.set(key .. "combo", combo)
+    rl.store.player.set(key .. "time", gameTime(seconds, overtime))
 end
 
 local function reset()
@@ -125,15 +125,13 @@ rl.on("Preview", function()
     total, combo, remaining, last = 12, 8, window, "River"
     local id = rl.player_id()
     if id then
-        rl.store.set(id .. "/best", 10)
+        rl.store.player.set("best", 10)
     end
     return render(true)
 end)
 
 rl.on("IdentityChanged", reset)
-rl.on("Disconnected", reset)
-rl.on("MatchDestroyed", reset)
-rl.on("MatchCreated", reset)
+rl.on("MatchReset", reset)
 rl.on("MatchEnded", function()
     combo, remaining = 0, 0
     return render()
@@ -187,7 +185,7 @@ rl.on("MatchChanged", function(m)
 end)
 
 local function increment(key)
-    rl.store.set(key, (rl.store.get(key) or 0) + 1)
+    rl.store.player.set(key, (rl.store.player.get(key) or 0) + 1)
 end
 
 rl.on("PlayerDemolished", function(e)
@@ -205,13 +203,13 @@ rl.on("PlayerDemolished", function(e)
     end
     total, combo, remaining = total + 1, remaining > 0 and combo + 1 or 1, window
     last = victim.name or "Unknown"
-    saveMatch(id)
+    saveMatch()
     if combo > best() then
-        rl.store.set(id .. "/best", combo)
+        rl.store.player.set("best", combo)
     end
-    increment(id .. "/total")
+    increment("total")
     if victim.id then
-        increment(id .. "/rival/" .. victim.id)
+        increment("rival/" .. victim.id)
     end
     return render(true)
 end)
@@ -221,12 +219,12 @@ rl.registerCommand("stats", "Show lifetime demolitions and current rivals", func
     if not id then
         return "Select your account with player.select"
     end
-    local lifetime = rl.store.get(id .. "/total") or 0
+    local lifetime = rl.store.player.get("total") or 0
     local noun = lifetime == 1 and "demolition" or "demolitions"
     local result = string.format("%d %s   Best ×%d", lifetime, noun, best())
     for _, p in ipairs(rl.opponents()) do
         if p.id then
-            local count = rl.store.get(id .. "/rival/" .. p.id) or 0
+            local count = rl.store.player.get("rival/" .. p.id) or 0
             result = result .. string.format("\n%s   %d", p.name or "Unknown", count)
         end
     end
@@ -247,10 +245,10 @@ rl.registerCommand("reset", "Reset best, total or all demolition records", funct
         return "Select your account first"
     end
     if args == "all" then
-        rl.store.clearPrefix(id .. "/")
+        rl.store.player.clear()
         return "Demolition records cleared", reset()
     end
-    rl.store.set(id .. "/" .. args, nil)
+    rl.store.player.set(args, nil)
     return args == "best" and "Best combo cleared" or "Lifetime count cleared", render()
 end, function(args)
     if args == "" then

@@ -16,6 +16,7 @@ class Settings final : public QWidget {
 public:
   explicit Settings(Overlay &session);
   void open();
+  void fit();
   void releaseInput();
   void updatePlayers();
   void updatePlayerNotice(bool reposition);

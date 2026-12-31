@@ -44,6 +44,7 @@ int main(int argc, char **argv) {
     return send("UpdateState",
                 {{"Game", game}, {"Players", QJsonArray{me, other}}});
   };
+  CHECK(!Events::player(api, {{"TeamNum", 255}}).contains("team"));
   CHECK(Events::match(api)["mode"] == "unknown");
   guid.clear();
   game = {{"PlaylistId", 9}, {"TimeSeconds", 0}};
@@ -145,8 +146,8 @@ int main(int argc, char **argv) {
   CHECK(send("StatfeedEvent", {{"EventName", "AerialGoal"}}).isEmpty());
   CHECK(send("MatchEnded", {{"WinnerTeamNum", 0}}).isEmpty());
   game["bReplay"] = false;
-  CHECK(tick(1, 0) ==
-        "StateUpdated,MatchChanged,OpponentsChanged,RosterChanged");
+  CHECK(tick(1, 0) == "StateUpdated,MatchChanged,TeamShotsChanged,"
+                      "OpponentsChanged,RosterChanged");
   CHECK(tick(1, 1) ==
         "StateUpdated,MatchChanged,TeamScoreChanged,ScoreEqualized");
   game["bOvertime"] = true;
@@ -157,7 +158,7 @@ int main(int argc, char **argv) {
   CHECK(api.mode == "unknown");
   CHECK(tick(1, 1) == "StateUpdated,MatchChanged,TeamShotsChanged,"
                       "OpponentsChanged,RosterChanged");
-  CHECK(send("MatchEnded", {{"WinnerTeamNum", 0}}) == "MatchEnded");
+  CHECK(send("MatchEnded", {{"WinnerTeamNum", 0}}) == "MatchEnded,MatchResult");
   CHECK(result["won"].toBool() && phase == "ended");
   game["bReplay"] = true;
   game["bHasWinner"] = true;
@@ -187,7 +188,7 @@ int main(int argc, char **argv) {
   guid = "b";
   tick(1, 2);
   CHECK(phase == "unknown");
-  CHECK(send("MatchEnded", {{"WinnerTeamNum", 1}}) == "MatchEnded");
+  CHECK(send("MatchEnded", {{"WinnerTeamNum", 1}}) == "MatchEnded,MatchResult");
   CHECK(result["won"].isBool() && !result["won"].toBool());
   CHECK(send("MatchDestroyed") == "MatchDestroyed");
   guid = "c";
@@ -233,6 +234,23 @@ int main(int argc, char **argv) {
   CHECK(send("GoalScored") == "GoalScored,FirstGoal");
   CHECK(send("MatchDestroyed") == "MatchAbandoned,MatchDestroyed");
   CHECK(seen.size() == Events::names().size());
+
+  guid = "overtime-result";
+  game = {{"PlaylistId", 6},
+          {"bOvertime", true},
+          {"Ball", QJsonObject{{"Speed", 128}}}};
+  tick(0, 0);
+  auto ball = events.updates(api);
+  CHECK(ball.first().data.value("ballSpeed") == 128);
+  CHECK(send("GoalScored", {{"Scorer", me}}).contains("MatchResult"));
+  CHECK(!send("MatchEnded", {{"WinnerTeamNum", 0}}).contains("MatchResult"));
+  send("MatchDestroyed");
+  guid = "saved";
+  send("ReplayCreated");
+  game = {{"bReplay", true}};
+  CHECK(tick(1, 0).contains("TeamShotsChanged"));
+  CHECK(!send("MatchEnded", {{"WinnerTeamNum", 1}}).contains("MatchResult"));
+  send("MatchDestroyed");
 
   // An account never seen on the field may simply be the wrong account.
   // Spectator fields count even when their values are false.

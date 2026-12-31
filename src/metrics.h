@@ -48,7 +48,7 @@ public:
 private:
   struct Widget {
     QPointer<Plugin> instance;
-    qint64 updates = 0, paints = 0, callbacks = 0;
+    qint64 updates = 0, paints = 0, callbacks = 0, animations = 0;
     Timing delivery;
   };
   Widget &widget(Plugin &plugin);

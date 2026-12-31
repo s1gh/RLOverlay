@@ -56,9 +56,18 @@ inline Window windowsGameWindow(QStringView windowClass, bool framed,
                                 QRect bounds, QRect monitor) {
   if (bounds.isEmpty() || windowClass.contains(u"splash", Qt::CaseInsensitive))
     return Window::Other;
+  if (framed && bounds != monitor)
+    return Window::WindowedGame;
   if (!monitor.isEmpty() && bounds.contains(monitor))
     return Window::Game;
-  return framed ? Window::WindowedGame : Window::Other;
+  return Window::Other;
+}
+
+// Qt leaves Windows screen origins in desktop pixels. Only the offset
+// within the monitor and the client size need conversion to logical pixels.
+inline QRect logicalClient(QRect client, QPoint monitorOrigin, qreal scale) {
+  return {(client.topLeft() - monitorOrigin) / scale,
+          (client.size() / scale).expandedTo({1, 1})};
 }
 
 // Returning directly to a panel must reactivate its shortcuts, even when
@@ -82,14 +91,14 @@ struct Gate {
   std::function<void()> refreshForeground;
 #endif
   std::function<void()> redraw;
-  std::function<void(QScreen *)> selectScreen;
+  std::function<void(QScreen *, QRect)> selectScreen;
   quint64 revision = 0;
   void reply(quint64 version, bool game) {
     if (version == revision)
       update(game ? Window::Game : Window::Other);
   }
   std::function<void(bool)> changed;
-  void update(Window window, QScreen *screen = nullptr) {
+  void update(Window window, QScreen *screen = nullptr, QRect client = {}) {
     ++revision;
     if (window == Window::Overlay)
       return;
@@ -97,7 +106,7 @@ struct Gate {
     const bool nextActive = nextAutoOpen || window == Window::WindowedGame;
     // A window can move without a foreground change.
     if (nextActive && screen && selectScreen)
-      selectScreen(screen);
+      selectScreen(screen, client);
     // Passive mode can keep an existing HUD, never open one by itself.
     bool nextHud = nextActive || (window == Window::Passive && hudVisible);
     if (active == nextActive && hudVisible == nextHud &&

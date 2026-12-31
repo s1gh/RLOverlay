@@ -47,13 +47,13 @@ static void testVisibility() {
     if (bad.isObject())
       CHECK(plugin.error.contains(bad.toObject().keys().first()));
   }
-  // Omitting the object preserves unrestricted plugins and Lua-only rules.
+  // Omitting the object allows all contexts and Lua-only rules.
   manifest(QJsonValue::Undefined);
-  Plugin legacy(dir.path(), api, false, motion);
-  CHECK(legacy.error.isEmpty() && legacy.visibleInMatch());
+  Plugin unrestricted(dir.path(), api, false, motion);
+  CHECK(unrestricted.error.isEmpty() && unrestricted.visibleInMatch());
   const QJsonObject training{
       {"mode", "training"}, {"phase", "paused"}, {"isReplay", true}};
-  CHECK(!legacy.updateVisibility(training) && legacy.visibleInMatch());
+  CHECK(!unrestricted.updateVisibility(training) && unrestricted.visibleInMatch());
   write("main.lua",
         "rl.visibleWhen(function(m) return m.mode == 'training' end)");
   Plugin luaOnly(dir.path(), api, false, motion);

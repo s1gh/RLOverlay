@@ -19,6 +19,7 @@ void Metrics::finishWarmup(const Plugins &plugins) {
     item.updates = p->updates;
     item.paints = p->paints;
     item.callbacks = p->callbacks;
+    item.animations = p->animations;
   }
 }
 
@@ -71,6 +72,7 @@ QJsonObject Metrics::report(const Plugins &plugins) {
     details[p->id] = QJsonObject{{"updates", p->updates - item.updates},
                                  {"paints", p->paints - item.paints},
                                  {"callbacks", p->callbacks - item.callbacks},
+                                 {"animations", p->animations - item.animations},
                                  {"error", p->error},
                                  {"x", p->placed.x()},
                                  {"y", p->placed.y()},

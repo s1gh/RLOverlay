@@ -11,18 +11,20 @@ endif()
 add_library(keybindings STATIC src/bindings.cpp)
 target_link_libraries(keybindings PUBLIC Qt6::Core)
 add_library(overlay_widgets STATIC
-  src/gamesetup.cpp src/setupview.cpp src/api.cpp src/events.cpp src/console.cpp src/layout.cpp src/platform.cpp
-  src/motion.cpp src/chat.cpp src/plugins.cpp src/plugin.cpp src/widgetlayout.cpp src/option.cpp src/metrics.cpp)
+  src/gamesetup.cpp src/setupview.cpp src/api.cpp src/events.cpp src/console.cpp src/consolecommands.cpp src/layout.cpp src/layoutstore.cpp src/platform.cpp
+  src/motion.cpp src/chat.cpp src/plugins.cpp src/plugin.cpp src/manifest.cpp src/luabindings.cpp src/widgetrenderer.cpp src/widgetlayout.cpp src/option.cpp src/metrics.cpp)
 target_include_directories(overlay_widgets PUBLIC src PRIVATE ${LUA_INCLUDE_DIR})
 target_link_libraries(overlay_widgets PUBLIC keybindings Qt6::Sql Qt6::Widgets PRIVATE Qt6::Svg ${LUA_LIBRARIES})
 
 qt_add_resources(overlay_widgets hudassets PREFIX "/" FILES
+  sdk/plugin.schema.json
   fonts/FiraSansCondensed-HeavyItalic.ttf fonts/FiraSans-SemiBold.ttf assets/player-field.svg
-  plugins/rivals/steam.svg plugins/rivals/epic.svg plugins/rivals/switch.svg
-  plugins/rivals/xbox.svg plugins/rivals/playstation.svg)
-add_library(overlay_app OBJECT src/main.cpp src/overlay.cpp src/commands.cpp
-  src/monitors.cpp src/settings.cpp src/widgetpreview.cpp src/shortcutrecorder.cpp
-  src/feed.cpp src/preview.cpp)
+  assets/platforms/steam.svg assets/platforms/epic.svg assets/platforms/switch.svg
+  assets/platforms/xbox.svg assets/platforms/playstation.svg)
+add_library(overlay_app OBJECT src/main.cpp src/overlay.cpp src/dispatch.cpp src/commands.cpp
+  src/monitors.cpp src/settings.cpp src/settingscontrols.cpp src/settingsplayer.cpp
+  src/settingsplugins.cpp src/settingsinput.cpp src/widgetpreview.cpp src/shortcutrecorder.cpp
+  src/feed.cpp src/preview.cpp src/scenarios.cpp)
 target_link_libraries(overlay_app PUBLIC overlay_widgets Qt6::WebSockets)
 add_executable(rloverlay src/focus.cpp src/shortcuts.cpp)
 target_link_libraries(rloverlay PRIVATE overlay_app)
@@ -179,6 +181,8 @@ if(BUILD_TESTING)
   add_test(NAME present_intervals COMMAND present_tests)
   find_package(Python3 COMPONENTS Interpreter REQUIRED)
   add_test(NAME benchmark COMMAND Python3::Interpreter ${CMAKE_SOURCE_DIR}/tests/benchmark.py)
+  add_test(NAME validate_plugins COMMAND Python3::Interpreter ${CMAKE_SOURCE_DIR}/tests/validate_plugins.py $<TARGET_FILE:rloverlay>)
+  set_tests_properties(validate_plugins PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 30)
   add_test(NAME smoke COMMAND Python3::Interpreter ${CMAKE_SOURCE_DIR}/tests/smoke.py $<TARGET_FILE:rloverlay>)
   set_tests_properties(smoke PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 25)
 endif()

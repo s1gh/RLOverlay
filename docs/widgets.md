@@ -1,0 +1,87 @@
+# Bundled widgets
+
+[RLOverlay](../README.md)
+
+Run commands from the repository root. In Windows PowerShell with the Visual Studio build, use `.\build-msvc\Release\rloverlay.exe` wherever you see `./build/rloverlay`.
+
+## Try all six widgets
+
+Scoreboard (`scoreboard`) and Shot Tracker (`shots`) start enabled. Scoreboard appears when the match clock and both scores arrive. During goal replays, Shot Tracker keeps the last live shot totals for blue and orange, and Déjà Vu keeps the last live roster until play resumes.
+
+By default all six widgets hide when the match ends. Session Tracker still records results while hidden. To preview the optional widgets with simulated data, run the following from the project directory.
+
+```sh
+./build/rloverlay --mode demo --preview --console --player-id 'Steam|123|0'
+```
+
+Enter these commands in the overlay console, then press Escape.
+
+```text
+plugin.enable demos
+plugin.enable rivals
+plugin.enable session
+plugin.enable velocity
+```
+
+**Velocity** shows current ball speed, the highest live speed observed (PEAK) and the fastest goal by either team (GOAL). PEAK includes pinches and bounces, even when the ball speeds up after contact. It runs without a selected player. Use `plugin.set velocity units mph` for miles per hour or `plugin.set velocity units km/h` to switch back. The meter fills at 216 km/h. The live number stays steady between rounded changes, and new records animate in Balanced and Quality. During goal replays, the speed follows playback while PEAK and GOAL keep their live records. Enable Free Play, Custom Training or Saved replays separately in **Settings → Plugins → Velocity → Visibility**. When Rocket League supplies a `MatchGuid`, Velocity restores PEAK and GOAL after a reconnect, plugin reload or overlay restart in the same match. A new match or saved replay starts fresh.
+
+Velocity reads `Game.Ball.Speed` from `UpdateState` for both the live reading and PEAK, and the speed at the goal line from `GoalScored`. The [Stats API reference](https://www.rocketleague.com/developer/stats-api) labels these fields as Unreal units per second. Based on live gameplay, Velocity reads them as km/h and converts only when you select mph. The host passes the packet values through unchanged. A missing reading appears as a dash. To test without a game, launch `./build/rloverlay --mode dev` and run these commands one at a time.
+
+```text
+plugin.preview velocity
+events.emit UpdateState {"MatchGuid":"speed-test","Game":{"Ball":{"Speed":112}}}
+events.emit UpdateState {"MatchGuid":"speed-test","Game":{"Ball":{"Speed":90}}}
+events.emit GoalScored {"GoalSpeed":90}
+```
+
+With km/h selected, the final values should be 90, 112 and 90. Switch to mph and expect 56, 70 and 56.
+
+**Demolition Derby** counts your own demolitions. Each one restores a 20-second combo window. The meter follows changes in the reported game clock during live play or when the phase is unknown, including the count up in overtime. Pauses, countdowns and goal replays freeze the meter at its displayed level. It resumes when the game clock advances. Balanced and Quality smooth the meter between clock updates. Competitive shows the reported steps. The last sliver stays visible until the clock reaches 20 seconds of play. The meter then empties and the tier returns to READY on the same tick.
+
+Every demolition from ×1 to ×20 has a distinct title. Lightning appears at ×14, hazard stripes at ×16 and a gold blast marks ×20 WAR CRIME. Higher counts keep the final design. Competitive keeps all the artwork and skips the shockwave. Long names and notes end in an ellipsis when space runs out. Use `plugin.rivals.list` or `plugin.demos.stats` for full names of identified current opponents.
+
+In demo mode, enabling or reloading Demolition Derby starts a fresh sequence of 20 hits, three seconds apart. With Alex selected (`Steam|123|0`), ×20 appears after 58 seconds. Run `plugin.reload demos` to try again. The sequence repeats every 100 seconds when the full streak and expiry fit in the match. If you start a sequence with fewer than 78 seconds left, the simulator starts a new match.
+
+The HUD shows the match count, last victim, best combo and current tier. When the selected account and `MatchGuid` match the saved records, Demolition Derby restores the count and victim. Only the time left on the game clock for the combo carries over. Neither plugin can recover events missed while RLOverlay was closed. Use `plugin.demos.stats` for lifetime totals and counts against identified rivals in the current lobby. Lifetime records are stored per selected account.
+
+**Session Tracker** shows wins, losses, win rate and the current streak. It appears in matches and keeps your session results between games. The trophy marks your longest winning streak this session. Read the last eight results from left to right, with the newest on the right. The shield gains wings at three consecutive wins, lightning at five, flames at seven and a crown at ten. Competitive mode keeps the artwork and disables motion.
+
+Run `plugin.session.preview WLWWWWW` to see a five-win streak or `plugin.session.preview WWWWWWWWWW` for the crown. The preview accepts up to 64 wins (W) and losses (L) in play order. It leaves your saved results untouched. Use `plugin.session.preview off` to return to your record. The next recorded match also ends the preview.
+
+Only completed matches with a known result and match ID count. By default, each account starts fresh when RLOverlay launches. Results survive match changes, reconnects and plugin reloads. Enable **Keep results after restart** in Settings → Plugins → Session Tracker or run `plugin.set session keepResults true` to continue the current session across launches. Turning it off keeps the current results until you close RLOverlay. Use `plugin.session.reset` to start fresh immediately for the selected account.
+
+Demo and live enablement are separate. In live play select your account with `player.list` and `player.select N` if needed, then enable the widgets you want.
+
+### Déjà Vu
+
+The optional [Déjà Vu widget](../plugins/rivals) groups up to eight players by team. Platform icons from RLToolkit identify Steam, Epic, PlayStation, Xbox and Switch accounts. **YOU** and **ALLY** mark your own slot and teammates. Each bot gets its own row with a robot icon and **BOT** in the platform column. Bots have no past-game count. A dash means the information is unavailable.
+
+For identified opponents, **NEW** means your selected account has no recorded meetings with them. **×3** means three previous matches. The current match counts only once, even if someone leaves and rejoins. Gold highlights the single most frequent opponent when you have met at least twice.
+
+Déjà Vu hides while you are alone and returns when another player or bot joins. Your row appears first, followed by your teammates and then the opposing team. Turn on **Hide myself** in Settings → Plugins → Déjà Vu or run `plugin.set rivals hideSelf true` to omit your selected account. The header still counts both full teams.
+
+Joins, departures and substitutions appear on the next live roster snapshot. Empty rows disappear. The layout editor shows faint placeholders for unused slots so you can position the full eight-player roster. To opt in, set `"editorPlaceholder":true` on the repeated SVG background. The editor draws placeholders only in empty slots, including the last slot of a partially filled row. Try a full 4v4 in Settings → Plugins → Déjà Vu or run `plugin.preview rivals` in developer mode.
+
+In a live match, use `player.list` and `player.select N` to select yourself if needed. To try notes without the game, run `./build/rloverlay --mode demo --preview --console --player-id 'Steam|123|0'`.
+
+Run these commands in the overlay console, one at a time. Use the number from the opponent list to add a note.
+
+```text
+plugin.enable rivals
+plugin.rivals.list
+plugin.rivals.note 1 Fast kickoffs
+```
+
+Notes follow the opponent's ID and your selected account. Use `plugin.rivals.note 1 -` to clear a note. The list includes all identified opponents and their notes even if you filter the HUD.
+
+| Console command | Effect |
+|---|---|
+| `plugin.list` | Show installed plugins and their status |
+| `plugin.settings rivals` | Show current settings |
+| `plugin.set rivals returningOnly true` | Show only previously encountered opponents. Hide Déjà Vu when none are present. |
+| `plugin.set rivals showNotes false` | Hide notes on the HUD |
+| `plugin.reset rivals` | Restore default settings and visibility and keep notes |
+| `plugin.reload rivals` | Reload only this plugin |
+| `plugin.disable rivals` | Unload the widget, event handlers and commands |
+
+The editor's visibility toggle keeps a plugin running. Enablement persists across launches. Demo, replay, static and simulated runs share separate preferences and storage, so enable the widget again in live mode. The `--preview` flag alone only changes focus behavior.

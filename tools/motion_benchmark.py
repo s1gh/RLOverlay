@@ -47,10 +47,14 @@ def workload():
         yield "MatchDestroyed", {}
 
 
-def trial(binary, folder, replay, profile):
-    folder.mkdir()
+def enable_all_widgets(folder):
     config = {name: {"enabled": True} for name in WIDGETS}
     (folder / "plugins-preview.json").write_text(json.dumps({(ROOT / "plugins").as_posix(): config}))
+
+
+def trial(binary, folder, replay, profile):
+    folder.mkdir()
+    enable_all_widgets(folder)
     report = folder / "metrics.json"
     cmd = [
         binary,

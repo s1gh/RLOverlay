@@ -72,7 +72,7 @@ public:
   static QJsonObject sample(int tick);
   void demo(bool freeze);
   void restartDemoStreak() { timeline.restartStreak(); }
-  void simulate(int hz);
+  void simulate(int hz, bool motion = false);
 
 private:
   DemoTimeline timeline;

@@ -1,4 +1,5 @@
 {
+  "$schema": "../../sdk/plugin.schema.json",
   "api": 1,
   "visibility": {
     "match": true,
@@ -95,16 +96,16 @@
                                 "w": 21,
                                 "children": [
                                   { "id": "bot", "svg": "bot.svg", "visible": false, "size": 20 },
-                                  { "id": "steam", "svg": "steam.svg", "visible": false, "size": 20 },
-                                  { "id": "epic", "svg": "epic.svg", "visible": false, "size": 20 },
+                                  { "id": "steam", "svg": ":/assets/platforms/steam.svg", "visible": false, "size": 20 },
+                                  { "id": "epic", "svg": ":/assets/platforms/epic.svg", "visible": false, "size": 20 },
                                   {
                                     "id": "playstation",
-                                    "svg": "playstation.svg",
+                                    "svg": ":/assets/platforms/playstation.svg",
                                     "visible": false,
                                     "size": 20
                                   },
-                                  { "id": "xbox", "svg": "xbox.svg", "visible": false, "size": 20 },
-                                  { "id": "switch", "svg": "switch.svg", "visible": false, "size": 20 }
+                                  { "id": "xbox", "svg": ":/assets/platforms/xbox.svg", "visible": false, "size": 20 },
+                                  { "id": "switch", "svg": ":/assets/platforms/switch.svg", "visible": false, "size": 20 }
                                 ]
                               },
                               { "id": "platform", "center": true, "elide": true, "w": 48 }

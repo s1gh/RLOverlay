@@ -66,10 +66,32 @@ static void testDisplays(Focus::Gate &gate, Plugin *hud, Console *console) {
 #ifdef Q_OS_WIN
   // Manually opening in windowed mode consumes the pending --console.
   // The subsequent resize must leave the console open.
-  gate.update(Window::WindowedGame, main);
+  QRect client(320, 180, 1280, 720);
+  gate.update(Window::WindowedGame, main, client);
   CHECK(registered && !console->isVisible());
   shortcut(1);
   CHECK(console->isVisible());
+  CHECK(client.contains(hud->geometry()));
+  CHECK(hud->size() == hud->original.size() * .5);
+  CHECK(console->width() == qRound(client.width() * .65));
+  CHECK(console->y() == client.y());
+  const auto initialHud = hud->geometry();
+  const auto initialConsole = console->geometry();
+  client.translate(190, 57);
+  gate.update(Window::WindowedGame, main, client);
+  CHECK(hud->geometry() == initialHud.translated(190, 57));
+  CHECK(console->geometry() == initialConsole.translated(190, 57));
+  client.setSize({1600, 900});
+  gate.update(Window::WindowedGame, main, client);
+  CHECK(client.contains(hud->geometry()) && client.contains(console->geometry()));
+  CHECK(console->width() == qRound(client.width() * .65));
+  gate.update(Window::WindowedGame, side, client);
+  if (pinned) {
+    verify(main);
+  } else {
+    CHECK(hud->geometry().bottomRight() ==
+          side->geometry().topLeft() + client.bottomRight());
+  }
 #endif
   gate.update(Window::Game, side);
   verify(expected);
@@ -85,6 +107,15 @@ static void testDisplays(Focus::Gate &gate, Plugin *hud, Console *console) {
   gate.update(Window::Game, side);
   CHECK(settings->isVisible() && settings->screen() == expected);
   CHECK(settings->geometry().center() == expected->geometry().center());
+#ifdef Q_OS_WIN
+  client = QRect(97, 131, 1280, 720);
+  gate.update(Window::WindowedGame, expected, client);
+  const auto desktop = client.translated(expected->geometry().topLeft());
+  CHECK(settings->geometry().center() == desktop.center());
+  CHECK(desktop.contains(hud->geometry()));
+  gate.update(Window::Game, expected);
+  CHECK(settings->geometry().center() == expected->geometry().center());
+#endif
   // Returning from the terminal must not remap Settings or rebuild its page.
   auto *scroll = settings->findChild<QScrollArea *>();
   CHECK(scroll && scroll->widget());
@@ -120,6 +151,16 @@ static void testDisplays(Focus::Gate &gate, Plugin *hud, Console *console) {
   auto *editor = window<Editor>();
   CHECK(editor && editor->isVisible() && editor->size() == expected->size());
   CHECK(editor->screen() == expected);
+#ifdef Q_OS_WIN
+  QSignalSpy editorVisibility(editor->windowHandle(), &QWindow::visibleChanged);
+  gate.update(Window::WindowedGame, expected, client);
+  CHECK(editor->isVisible() && editor->geometry() == desktop);
+  gate.update(Window::WindowedGame, expected, client.translated(32, 10));
+  CHECK(editor->geometry() == desktop.translated(32, 10));
+  gate.update(Window::Game, expected);
+  CHECK(editor->geometry() == expected->geometry());
+  CHECK(editorVisibility.isEmpty());
+#endif
   CHECK(QTest::qWaitFor([hud] { return !hud->isVisible(); }));
   QTest::keyClick(editor, Qt::Key_Left);
   gate.update(Window::Game, main);

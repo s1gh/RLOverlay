@@ -6,19 +6,19 @@ Keep the native event API tied to game packets and observable state changes. Put
 
 ## Implemented
 
-- Optional [Chat](README.md#chat) plugin with three message shortcuts, All and Team destinations and opt-in Auto GG.
+- Optional [Chat](docs/chat.md#chat) plugin with three message shortcuts, All and Team destinations and opt-in Auto GG.
 - Optional [Velocity](plugins/velocity) widget with live ball speed, match records and switchable units.
-- [Linux game setup](README.md#first-launch-on-linux) with launcher detection, manual config path and WebPort, automatic reconnect, backup and restore.
-- [Player setup](README.md#select-your-account) with connection guidance, measured snapshot rate, automatic roster updates and explicit account selection.
-- Native [Settings](README.md#settings) for on-demand animated previews, typed controls, layouts, shortcut recording, player selection and confirmed data resets.
+- [Linux game setup](docs/setup.md#first-launch-on-linux) with launcher detection, manual config path and WebPort, automatic reconnect, backup and restore.
+- [Player setup](docs/setup.md#select-your-account) with connection guidance, measured snapshot rate, automatic roster updates and explicit account selection.
+- Native [Settings](docs/overlay.md#settings) for on-demand animated previews, typed controls, layouts, shortcut recording, player selection and confirmed data resets.
 - [Starter widget](examples/starter), [Goal Gap example](examples/goalgap), LuaLS definitions and automated checks against the running plugin API.
-- Local [build and test instructions](README.md#build-and-try) for Linux and Windows.
-- Standalone [plugin development mode](README.md#develop-a-plugin) with reload on save, sample matches and simulated packets.
-- Unified Lua event subscriptions, player and match helpers, raw Stats API access, and console event inspection. See the [event reference](README.md#event-reference).
+- Local [build and test instructions](docs/build.md#build-and-try) for Linux and Windows.
+- Standalone [plugin development mode](docs/plugins/getting-started.md#develop-a-plugin) with reload on save, sample matches and simulated packets.
+- Unified Lua event subscriptions, player and match helpers, raw Stats API access, and console event inspection. See the [event reference](docs/plugins/events.md#event-reference).
 - Per-plugin enablement, reload, typed settings, persistent storage and console commands with help and completion.
 - Optional Déjà Vu widget with a live eight-player roster, platform icons, previous opponent counts, account-specific notes and filters.
 - Optional Demolition Derby and Session Tracker plugins with account-specific records, combo tiers, win streak badges, recent results and a session preview command.
-- Static SVG backgrounds, bundled typography, dynamic QSS states, smooth meters and [named text and artwork animations](README.md#artwork-meters-and-animation-presets) with a [motion gallery](examples/motion).
+- Static SVG backgrounds, bundled typography, dynamic QSS states, smooth meters and [named text and artwork animations](docs/plugins/manifest.md#artwork-meters-and-animation-presets) with a [motion gallery](examples/motion).
 - Native HUD and temporary full-display editor with automatic game-monitor detection, optional pinning, independent layout drafts and display context for Lua.
 - Named HUD presets with monitor-specific previews, copying, confirmed deletion and a protected default. Placement is normalized and animation profiles are shared. The editor supports guides, keyboard nudges, visibility, undo, reset and cancel.
 - Global Competitive, Balanced and Quality profiles with a shared animation timer.
@@ -28,8 +28,8 @@ Keep the native event API tied to game packets and observable state changes. Put
 - Persistent console-configurable shortcuts and automatic restoration after Hyprland configuration reloads during game tracking.
 - All six bundled widgets use responsive layouts. Drag a side or Shift-drag a corner to resize freely. The starter demonstrates a row and a portrait column using the same label IDs.
 - Layout errors identify the affected variant. Lua update errors identify the callback and unknown label. The host formats whole-number counters automatically.
-- Optional [Lua visibility rules](README.md#widget-visibility) based on match state, including replay-only widgets. Hidden widgets keep their subscriptions and remain available in the editor.
-- [Data inspection and resets](README.md#inspect-and-reset-local-data) with player records separated from all-account plugin storage. Lua reset commands supply the individual actions and optional button labels. Local factory reset also requires confirmation.
+- Optional [Lua visibility rules](docs/plugins/visibility.md#widget-visibility) based on match state, including replay-only widgets. Hidden widgets keep their subscriptions and remain available in the editor.
+- [Data inspection and resets](docs/overlay.md#inspect-and-reset-local-data) with player records separated from all-account plugin storage. Lua reset commands supply the individual actions and optional button labels. Local factory reset also requires confirmation.
 
 ## Packaging after platform validation
 

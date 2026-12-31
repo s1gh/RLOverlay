@@ -63,7 +63,7 @@ with tempfile.TemporaryDirectory() as folder:
     feed.write_text((first + "\n") * 30 + "bad\n" + json.dumps(state) + "\n")
     report = run("--replay", feed, "--no-motion", "--diagnostics", metrics)
     widgets = json.loads(metrics.read_text())["plugins"]
-    assert widgets["scoreboard"]["callbacks"] == 2 and widgets["shots"]["callbacks"] == 2, widgets
+    assert widgets["scoreboard"]["callbacks"] == 2 and widgets["shots"]["callbacks"] == 1, widgets
     assert "packets=31 invalid=1" in report, report
     assert "scoreboard updates=2" in report and "shots updates=1" in report, report
     feed.write_text(first + '\n{"Event":"MatchDestroyed","Data":{}}\n')
@@ -106,13 +106,13 @@ end)
         assert widgets["scoreboard"]["visibleInMatch"] == shown, widgets
         assert widgets["shots"]["visibleInMatch"] == shots, widgets
     script.write_text("rl.visibleWhen(function() return nil end)")
-    report = run("--plugins", plugins, "--mode", "static", "--duration", "100", expected=2)
+    report = run("--plugins", plugins, "--mode", "static", "--duration", "100")
     assert "must return a boolean" in report, report
     script.write_text("rl.on('StateUpdated', function() while true do end end)")
     report = run("--plugins", plugins, "--mode", "static", "--duration", "100")
     assert "Instruction limit" in report and "shots updates=1" in report, report
     script.write_text("return invalid syntax")
-    run("--plugins", plugins, "--mode", "demo", "--duration", "100", expected=2)
+    assert "shots updates=" in run("--plugins", plugins, "--mode", "demo", "--duration", "100")
     run("--mode", "demo", "--duration", "1150", "--console")
     run("--mode", "listener", "--duration", "100", "--plugins", "missing")
 
@@ -230,7 +230,7 @@ end)
     assert "storage" not in json.loads(prefs.read_text())[root]["session"]
     prefs.write_text(json.dumps({root: {"session": {"enabled": True, "settings": {"keepResults": True}}}}))
     run("--layout-file", tmp / "layouts.json", "--replay", feed, "--player-id", "Steam|123|0")
-    assert json.loads(prefs.read_text())[root]["session"]["storage"]["Steam|123|0"] == "Wone\nWtwo\nLthree\n"
+    assert json.loads(prefs.read_text())[root]["session"]["storage"]["Steam|123|0/results"] == "Wone\nWtwo\nLthree\n"
     # Once effects settle, the exact same labels should appear in both profiles.
     demo = dict(
         Event="StatfeedEvent", Data=dict(MatchGuid="one", EventName="Demolish", MainTarget=blue, SecondaryTarget=orange)
@@ -280,6 +280,23 @@ end)
     assert report["dispatch"]["samples"] == report["ticks"], report
     assert report["decode"]["p99_ms"] <= report["decode"]["max_ms"], report
     run("--simulate-hz", "121", expected=2)
+    run("--simulate-motion", expected=2)
+
+    # A visible demolition counter alone does not exercise its effects.
+    prefs.write_text(json.dumps({root: {"demos": {"enabled": True}}}))
+    run(
+        "--layout-file", tmp / "layouts.json",
+        "--player-id", "Steam|123|0",
+        "--simulate-hz", "120",
+        "--simulate-motion",
+        "--profile", "balanced",
+        "--warmup", "100",
+        "--duration", "1500",
+        "--diagnostics", metrics,
+    )
+    demo = json.loads(metrics.read_text())["plugins"]["demos"]
+    assert demo["animations"] > 0 and demo["paints"] > 0, demo
+    prefs.unlink()
 
     layout = tmp / "layouts.json"
     layout.write_text(

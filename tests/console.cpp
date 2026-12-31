@@ -46,6 +46,20 @@ static void testSharedSurface(const QString &file) {
   const QPoint consoleOrigin = console.pos();
   QSignalSpy hidden(surface.windowHandle(), &QWindow::visibleChanged);
 #ifdef Q_OS_WIN
+  // The input surface must leave the title bar and surrounding desktop free.
+  const QRect client(41, 56, 700, 480);
+  qApp->setProperty("gameOffset", client.topLeft());
+  console.fit(client.size());
+  QCoreApplication::processEvents();
+  CHECK(surface.geometry() ==
+        client.translated(qApp->primaryScreen()->geometry().topLeft()));
+  CHECK(surface.rect().contains(console.geometry()));
+  CHECK(input->hasFocus() && input->text() == "a");
+  qApp->setProperty("gameOffset", QPoint());
+  console.fit(screen);
+  QCoreApplication::processEvents();
+  CHECK(surface.geometry() == qApp->primaryScreen()->geometry());
+  CHECK(hidden.isEmpty());
   QSignalSpy resized(surface.windowHandle(), &QWindow::heightChanged);
   QSignalSpy moved(surface.windowHandle(), &QWindow::xChanged);
   int returnsToGame = 0;

@@ -2,6 +2,6 @@
   "version": 1,
   "Side/default": {
     "scoreboard": { "x": 1, "y": 1, "scale": 1.5 },
-    "pressure": { "x": 1, "y": 1, "scale": 1.5 }
+    "shots": { "x": 1, "y": 1, "scale": 1.5 }
   }
 }

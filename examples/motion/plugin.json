@@ -1,4 +1,5 @@
 {
+  "$schema": "../../sdk/plugin.schema.json",
   "api": 1,
   "name": "Motion gallery",
   "description": "Compare one-shot animations and meter smoothing",

@@ -34,7 +34,11 @@ private:
   QStringList observedStarts;
   bool firstGoal = false, canAbandon = false;
   bool started = false, ended = false, kickoff = false, replay = false;
-  bool goalReplay = false;
+  bool goalReplay = false, resumeShots = false, resultSent = false;
+  QList<Event> processPacket(Api &api, const QString &name,
+                             const QJsonObject &data, bool trackPlayers,
+                             bool trackRoster);
+  void appendResult(const Api &api, QList<Event> &batch);
   bool overtime = false;
   QJsonObject score, lastMatch;
   std::optional<QJsonObject> lastOpponents;

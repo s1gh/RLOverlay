@@ -1,11 +1,83 @@
 #include "plugins.h"
 #include "check.h"
+#include "events.h"
 #include "jsonfile.h"
 #include "metrics.h"
 #include <QApplication>
 #include <QJsonArray>
 #include <QTemporaryDir>
 #include <QtTest/QTest>
+
+static void testStartupIsolation() {
+  QTemporaryDir tmp;
+  QDir root(tmp.path());
+  CHECK(root.mkdir("assets") && root.mkdir("broken") && root.mkdir("working"));
+  for (auto id : {"broken", "working"})
+    for (auto file : {"plugin.json", "style.qss", "main.lua"})
+      CHECK(QFile::copy(QString("examples/starter/") + file,
+                        root.filePath(QString(id) + "/" + file)));
+  const auto path = tmp.filePath("saved.json");
+  const QJsonObject record{{"wins", 42}};
+  CHECK(saveJson(
+      path, {{root.absolutePath(),
+              QJsonObject{{"broken", QJsonObject{{"storage", record}}}}}}));
+  const auto manifest = root.filePath("broken/plugin.json");
+  QFile original(manifest);
+  CHECK(original.open(QIODevice::ReadOnly));
+  auto spec = QJsonDocument::fromJson(original.readAll()).object();
+  original.close();
+  spec["persistStorageWhen"] = "typo";
+  CHECK(saveJson(manifest, spec));
+  Api api;
+  Motion motion;
+  Plugins host(root, path, api, motion, {});
+  CHECK(host.load().isEmpty() && host.find("working") && !host.find("broken"));
+  CHECK(!host.installedIds().contains("assets"));
+  CHECK(host.execute("plugin.list").contains("persistStorageWhen"));
+  CHECK(host.saveVisibility("working", {{"match", false}}).isEmpty());
+  Plugins restart(root, path, api, motion, {});
+  CHECK(restart.storageFor("broken") == record);
+  spec.remove("persistStorageWhen");
+  CHECK(saveJson(manifest, spec));
+  CHECK(host.load("broken").isEmpty() && host.find("broken"));
+  CHECK(host.storageFor("broken") == record);
+  CHECK(host.saveVisibility("working", {}).isEmpty());
+  spec["settings"] = QJsonObject{{"show", true}};
+  CHECK(saveJson(root.filePath("working/plugin.json"), spec));
+  QFile script(root.filePath("working/main.lua"));
+  CHECK(script.open(QIODevice::WriteOnly));
+  script.write(R"(
+    rl.visibleWhen(function() return rl.setting("show") end)
+    rl.registerCommand("write","Write storage", function()
+      rl.store.session.set("total", 3)
+      rl.store.match.set("goals", 2)
+      rl.store.player.set("best", 4)
+    end)
+    rl.registerCommand("check","Read storage", function()
+      return string.format("%d %d %d", rl.store.session.get("total"),
+          rl.store.match.get("goals") or -1, rl.store.player.get("best") or -1)
+    end)
+  )");
+  script.close();
+  api.mode = "match";
+  api.phase = "live";
+  api.player = "Steam|123|0";
+  CHECK(host.load("working").isEmpty());
+  CHECK(host.find("working")->visibleInMatch());
+  CHECK(host.setOption("working", "show", "false").contains("saved"));
+  CHECK(!host.find("working")->visibleInMatch());
+  CHECK(host.execute("plugin.working.write").isEmpty());
+  CHECK(host.load("working").isEmpty());
+  CHECK(host.execute("plugin.working.check") == "3 2 4");
+  api.player = "Steam|456|0";
+  CHECK(host.execute("plugin.working.check") == "3 2 -1");
+  CHECK(host.load("working", false).isEmpty());
+  host.resetMatch();
+  CHECK(host.load("working", true).isEmpty());
+  api.player = "Steam|123|0";
+  CHECK(host.execute("plugin.working.check") == "3 -1 4");
+  CHECK(host.storageFor("working").size() == 1);
+}
 
 static void testVisibilityPreferences() {
   QTemporaryDir tmp;
@@ -80,6 +152,7 @@ static void testVisibilityPreferences() {
 
 int main(int argc, char **argv) {
   QApplication app(argc, argv);
+  testStartupIsolation();
   testVisibilityPreferences();
   QTemporaryDir tmp;
   CHECK(tmp.isValid());
@@ -97,9 +170,7 @@ int main(int argc, char **argv) {
     auto *v = host.find("velocity");
     CHECK(v && v->error.isEmpty());
     auto update = [v](double speed) {
-      QJsonObject ball{{"Speed", speed}};
-      return v->deliver("raw.UpdateState",
-                        {{"Game", QJsonObject{{"Ball", ball}}}}, false);
+      return v->deliver("StateUpdated", {{"ballSpeed", speed}}, false);
     };
     CHECK(update(90));
     CHECK(!update(90.1));
@@ -133,14 +204,14 @@ int main(int argc, char **argv) {
     }
     CHECK(update(0));
     CHECK(v->findChild<QLabel *>("speed")->text() == "0");
-    CHECK(v->deliver("raw.UpdateState", {}, false));
+    CHECK(v->deliver("StateUpdated", {}, false));
     CHECK(v->findChild<QLabel *>("speed")->text() == "—");
     CHECK(!v->deliver("GoalScored", {{"speed", -20}}, false));
     CHECK(!v->deliver("BallHit", {{"speed", 230}}, false));
     CHECK(v->deliver("GoalScored", {{"speed", 90}}, false));
     CHECK(v->findChild<QLabel *>("goal")->text() == "90");
     CHECK(v->findChild<QLabel *>("peak")->text() == "216");
-    CHECK(v->deliver("Disconnected", {}, false));
+    CHECK(v->deliver("MatchReset", {}, false));
     CHECK(v->findChild<QLabel *>("peak")->text() == "—");
   }
   api.player = "Steam|123|0";
@@ -202,13 +273,15 @@ int main(int argc, char **argv) {
       Plugins host(QDir("plugins"), path, api, motion, {});
       CHECK(host.load().isEmpty());
       CHECK(host.storageFor("session").isEmpty());
-      host.find("session")->deliver("MatchEnded",
+      host.find("session")->deliver("MatchResult",
                                     {{"matchId", "one"}, {"won", true}}, false);
       CHECK(host.load("session").isEmpty());
-      CHECK(host.storageFor("session").value(api.player) == "Wone\n");
+      CHECK(host.storageFor("session").value(api.player + "/results") ==
+            "Wone\n");
       CHECK(host.load("session", false).isEmpty());
       CHECK(host.load("session", true).isEmpty());
-      CHECK(host.storageFor("session").value(api.player) == "Wone\n");
+      CHECK(host.storageFor("session").value(api.player + "/results") ==
+            "Wone\n");
       CHECK(host.setOption("session", "keepResults", "true")
                 .startsWith("Settings saved"));
     }
@@ -218,31 +291,14 @@ int main(int argc, char **argv) {
       CHECK(host.find("session")->findChild<QLabel *>("wins")->text() == "1");
       CHECK(host.setOption("session", "keepResults", "false")
                 .startsWith("Settings saved"));
-      CHECK(host.storageFor("session").value(api.player) == "Wone\n");
+      CHECK(host.storageFor("session").value(api.player + "/results") ==
+            "Wone\n");
       CHECK(host.load("rivals", {}, true).isEmpty());
     }
     Plugins restarted(QDir("plugins"), path, api, motion, {});
     CHECK(restarted.load().isEmpty());
     CHECK(restarted.find("session")->findChild<QLabel *>("wins")->text() ==
           "0");
-  }
-  {
-    auto legacy = tmp.filePath("legacy.json");
-    QJsonObject old{
-        {"encounters",
-         QJsonObject{{"enabled", true},
-                     {"storage", QJsonObject{{"Steam|123|0/Epic|456|0",
-                                              "Fast kickoffs"}}}}},
-        {"pressure", QJsonObject{{"enabled", false}}},
-        {"score", QJsonObject{{"enabled", false}}},
-        {"scoreboard", QJsonObject{{"enabled", true}}}};
-    CHECK(saveJson(legacy, {{QDir("plugins").absolutePath(), old}}));
-    Plugins m(QDir("plugins"), legacy, api, motion, {});
-    CHECK(m.load().isEmpty());
-    CHECK(m.execute("plugin.rivals.list").contains("Fast kickoffs"));
-    CHECK(m.arguments({"plugin.disable"})["rivals"] == "Déjà Vu");
-    CHECK(m.arguments({"plugin.disable"}).contains("scoreboard"));
-    CHECK(m.arguments({"plugin.enable"}).contains("shots"));
   }
   {
     Plugins m(QDir("plugins"), file, api, motion, {});
@@ -262,6 +318,8 @@ int main(int argc, char **argv) {
     CHECK(m.execute("plugin.rivals.note 1 Fast kickoffs") == "Note updated");
     CHECK(m.arguments({"plugin.data"})["rivals"] == "1 saved key");
     auto *rivals = m.find("rivals");
+    CHECK(rivals->confirmation("note", "1 -").contains("Clear"));
+    CHECK(rivals->confirmation("note", "1 updated").isEmpty());
     int visibilityChanges = 0;
     m.visibilityChanged = [&] { ++visibilityChanges; };
     CHECK(rivals->visibleInMatch());
@@ -537,7 +595,7 @@ int main(int argc, char **argv) {
     CHECK(QTest::qWaitFor([&] { return label("meter")->height() < frozen; },
                           500));
     CHECK(label("combo")->text() == "×21");
-    demos.deliver("MatchDestroyed", {}, false);
+    demos.deliver("MatchReset", {}, false);
     CHECK(label("total")->text() == "0");
     CHECK(label("last")->text().isEmpty() && label("finale")->isHidden());
     CHECK(demos.error.isEmpty());
@@ -567,7 +625,7 @@ int main(int argc, char **argv) {
     session.show();
     auto field = [&](QString id) { return session.findChild<QLabel *>(id); };
     auto outcome = [&](int n, bool win) {
-      session.deliver("MatchEnded",
+      session.deliver("MatchResult",
                       {{"matchId", QString::number(n)}, {"won", win}}, true);
     };
     outcome(1, true);
@@ -687,7 +745,7 @@ int main(int argc, char **argv) {
             {"MatchGuid", "first"},
             {"Game", QJsonObject{{"bReplay", replay},
                                  {"Ball", QJsonObject{{"Speed", 192}}}}}};
-        velocity->deliver("raw.UpdateState", restart.state, false);
+        velocity->deliver("StateUpdated", Events::match(restart), false);
         CHECK(velocity->findChild<QLabel *>("speed")->text() == "—");
         CHECK(velocity->findChild<QLabel *>("peak")->text() == "157");
         CHECK(velocity->findChild<QLabel *>("goal")->text() == "92");

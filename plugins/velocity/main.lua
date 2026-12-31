@@ -71,24 +71,22 @@ local function finish()
     return render()
 end
 
-local function snapshot(data)
-    local game = type(data.Game) == "table" and data.Game or {}
-    local match = rl.match()
+local function snapshot(match)
     if postMatch(match) then
         if not finished then
             selectMatch(match.matchId)
         end
         return finish()
     end
-    local replay = game.bReplay or match.isSavedReplay or match.phase == "replay"
+    local replay = match.isReplay or match.isSavedReplay or match.phase == "replay"
     if not replay then
-        selectMatch(data.MatchGuid)
+        selectMatch(match.matchId)
     end
     if finished then
         return
     end
 
-    current = speed(type(game.Ball) == "table" and game.Ball.Speed)
+    current = match.ballSpeed
     if not replay and current and (not peak or current > peak) then
         if rounded(current) ~= rounded(peak) then
             shown = nil
@@ -101,12 +99,9 @@ local function snapshot(data)
     end
 end
 
-rl.on("Loaded", function()
-    return snapshot(rl.raw.state() or {})
-end)
 rl.on("MatchEnded", finish)
 rl.on("PodiumStarted", finish)
-rl.raw.on("UpdateState", snapshot)
+rl.on("StateUpdated", snapshot)
 rl.on("GoalScored", function(e)
     selectMatch(e.matchId)
     if not finished and speed(e.speed) and (not goal or e.speed > goal) then
@@ -119,10 +114,7 @@ rl.on("SettingsChanged", function()
     mph = rl.setting("units") == "mph"
     return render()
 end)
-rl.on("MatchCreated", reset)
-rl.on("MatchDestroyed", reset)
-rl.on("Disconnected", reset)
-rl.on("ReplayCreated", reset)
+rl.on("MatchReset", reset)
 rl.on("Preview", function()
     current, peak, goal = 128, 155, 113
     return render()

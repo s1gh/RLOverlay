@@ -12,6 +12,8 @@
 
 static void addOptions(QCommandLineParser &cli) {
   cli.addHelpOption();
+  cli.addOption({"validate-plugin", "Check a trusted plugin offline and exit",
+                 "directory"});
   cli.addOption({"mode", "live, listener (no HUD), static, demo, or dev",
                  "name", "live"});
   cli.addOption(
@@ -27,8 +29,8 @@ static void addOptions(QCommandLineParser &cli) {
       {"setup", "Configure the game connection before starting the overlay"});
 #endif
   cli.addOption(
-      {"no-menu-click-through",
-       "Keep pointer capture outside panels in the game menu on Windows and Wayland"});
+      {"no-menu-click-through", "Keep pointer capture outside panels in the "
+                                "game menu on Windows and Wayland"});
   // Existing test launchers already request the new default.
   QCommandLineOption menuClickThrough("menu-click-through");
   menuClickThrough.setFlags(QCommandLineOption::HiddenFromHelp);
@@ -47,6 +49,8 @@ static void addOptions(QCommandLineParser &cli) {
   cli.addOption(
       {"simulate-hz",
        "Simulate Stats API traffic at 1-120 Hz in live/listener modes", "hz"});
+  cli.addOption(
+      {"simulate-motion", "Exercise widget effects during simulated matches"});
   cli.addOption(
       {"warmup", "Ignore first N milliseconds in diagnostics", "ms", "0"});
   cli.addOption({"monitor",
@@ -76,6 +80,10 @@ int main(int argc, char **argv) {
   sigprocmask(SIG_BLOCK, &signalsToHandle, nullptr);
 #endif
   qputenv("QT_FORCE_STDERR_LOGGING", "1");
+  for (int i = 1; i < argc; ++i)
+    if (QByteArrayView(argv[i]) == "--validate-plugin" ||
+        QByteArrayView(argv[i]).startsWith("--validate-plugin="))
+      qputenv("QT_QPA_PLATFORM", "offscreen");
   QApplication app(argc, argv);
   // Wayland rejects Qt's parentless tooltip animation windows.
   if (app.platformName().startsWith("wayland")) {
@@ -98,7 +106,11 @@ int main(int argc, char **argv) {
     qCritical() << "Unknown monitor. Use --list-monitors.";
     return 2;
   }
-  auto mode = cli.value("mode");
+  const bool validating = cli.isSet("validate-plugin");
+  if (validating &&
+      (cli.value("validate-plugin").isEmpty() || cli.isSet("mode")))
+    cli.showHelp(2);
+  auto mode = validating ? QString("dev") : cli.value("mode");
   const bool listener = mode == "listener";
   const bool dev = mode == "dev";
   if (cli.isSet("settings") &&
@@ -128,6 +140,7 @@ int main(int argc, char **argv) {
   bool ok;
   int warmup = cli.value("warmup").toInt(&ok);
   if (!ok || warmup < 0 || (duration && warmup >= duration) ||
+      (cli.isSet("simulate-motion") && (!simulate || hz < 10)) ||
       (simulate && (hz < 1 || hz > 120 || cli.isSet("replay") ||
                     (mode != "live" && !listener))))
     cli.showHelp(2);

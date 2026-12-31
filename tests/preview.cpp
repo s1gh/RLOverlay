@@ -487,13 +487,22 @@ static void testPreview() {
     CHECK(text("left") == "7");
     enter("events.emit GoalReplayStart");
     CHECK(widget()->isVisible() && text("left") == "7");
-    enter(R"(events.emit UpdateState {"Game":{"PlaylistId":6,"bReplay":true},"Players":[{"TeamNum":0,"Shots":2}]})");
+    enter(
+        R"(events.emit UpdateState {"Game":{"PlaylistId":6,"bReplay":true},"Players":[{"TeamNum":0,"Shots":2}]})");
     CHECK(widget()->isVisible() && text("left") == "7");
     enter("events.emit GoalReplayEnd");
     CHECK(widget()->isVisible() && text("left") == "7");
     enter(R"(events.emit UpdateState {"Game":{"PlaylistId":6,"bReplay":false},)"
           R"("Players":[{"TeamNum":0,"Shots":2,"PrimaryId":"Steam|123|0"}]})");
     CHECK(widget()->isVisible() && text("left") == "2");
+    enter("scenario saved-replay");
+    CHECK(text("left") == "7");
+    enter("scenario goal-replay");
+    CHECK(widget()->isVisible() && text("left") == "7");
+    enter("scenario disconnected");
+    CHECK(!widget()->isVisible());
+    enter("scenario match");
+    CHECK(widget()->isVisible() && text("left") == "7");
     enter("events.emit MatchDestroyed");
     CHECK(!widget()->isVisible());
     enter("plugin.preview shots");

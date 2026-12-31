@@ -12,7 +12,7 @@ static const QStringList stats = {
 
 // Lifecycle callbacks belong to a single plugin and never enter events.watch.
 const QStringList Events::localEvents = {"Loaded", "SettingsChanged",
-                                         "Preview"};
+                                         "MatchReset", "Preview"};
 
 const QStringList Events::playerEvents = {"PlayerStatsChanged",
                                           "PlayerRespawned", "BoostConsumed",
@@ -21,27 +21,21 @@ const QStringList Events::playerEvents = {"PlayerStatsChanged",
 const QStringList &Events::names() {
   static const QStringList names =
       stats + playerEvents +
-      QStringList{"Connected",         "Disconnected",
-                  "IdentityChanged",   "StateUpdated",
-                  "MatchChanged",      "TeamShotsChanged",
-                  "OpponentsChanged",  "RosterChanged",
-                  "ClockUpdated",      "MatchCreated",
-                  "MatchStarted",      "MatchEnded",
-                  "MatchDestroyed",    "MatchPaused",
-                  "MatchResumed",      "CountdownStarted",
-                  "RoundStarted",      "OvertimeStarted",
-                  "GoalReplayStarted", "GoalReplayWillEnd",
-                  "GoalReplayEnded",   "ReplayCreated",
-                  "PodiumStarted",     "PlayerJoined",
-                  "PlayerLeft",        "OpponentEncountered",
-                  "PlayerDemolished",  "BoostPickedUp",
-                  "BallHit",           "FirstTouch",
-                  "CrossbarHit",       "GoalScored",
-                  "TeamScoreChanged",  "LeadChanged",
-                  "ScoreEqualized",    "StatAwarded",
-                  "PossessionChanged", "FirstGoal",
-                  "MatchPhaseChanged", "MatchAbandoned",
-                  "HistoryReset"};
+      QStringList{
+          "Connected",         "Disconnected",      "IdentityChanged",
+          "StateUpdated",      "MatchChanged",      "TeamShotsChanged",
+          "OpponentsChanged",  "RosterChanged",     "ClockUpdated",
+          "MatchCreated",      "MatchStarted",      "MatchEnded",
+          "MatchResult",       "MatchDestroyed",    "MatchPaused",
+          "MatchResumed",      "CountdownStarted",  "RoundStarted",
+          "OvertimeStarted",   "GoalReplayStarted", "GoalReplayWillEnd",
+          "GoalReplayEnded",   "ReplayCreated",     "PodiumStarted",
+          "PlayerJoined",      "PlayerLeft",        "OpponentEncountered",
+          "PlayerDemolished",  "BoostPickedUp",     "BallHit",
+          "FirstTouch",        "CrossbarHit",       "GoalScored",
+          "TeamScoreChanged",  "LeadChanged",       "ScoreEqualized",
+          "StatAwarded",       "PossessionChanged", "FirstGoal",
+          "MatchPhaseChanged", "MatchAbandoned",    "HistoryReset"};
   return names;
 }
 
@@ -57,11 +51,17 @@ static QJsonValue botFlag(const QJsonObject &player) {
 static QJsonObject describe(const Api &api, const QJsonObject &p) {
   const auto id = p["PrimaryId"].toString();
   const int team = p["TeamNum"].toInt(-1), mine = api.me["TeamNum"].toInt(-1);
-  QJsonObject out{{"name", p["Name"]},       {"team", p["TeamNum"]},
-                  {"shots", p["Shots"]},     {"goals", p["Goals"]},
-                  {"saves", p["Saves"]},     {"assists", p["Assists"]},
-                  {"touches", p["Touches"]}, {"demos", p["Demos"]},
-                  {"score", p["Score"]},     {"boost", p["Boost"]},
+  QJsonObject out{{"name", p["Name"]},
+                  {"team", team == 0 || team == 1 ? QJsonValue(team)
+                                                  : QJsonValue::Undefined},
+                  {"shots", p["Shots"]},
+                  {"goals", p["Goals"]},
+                  {"saves", p["Saves"]},
+                  {"assists", p["Assists"]},
+                  {"touches", p["Touches"]},
+                  {"demos", p["Demos"]},
+                  {"score", p["Score"]},
+                  {"boost", p["Boost"]},
                   {"isBot", botFlag(p)}};
   if (Profile::valid(id)) {
     out["id"] = id;
@@ -191,6 +191,39 @@ QJsonObject Events::match(const Api &api) {
 QList<Event> Events::process(Api &api, const QString &name,
                              const QJsonObject &d, bool trackPlayers,
                              bool trackRoster) {
+  auto batch = processPacket(api, name, d, trackPlayers, trackRoster);
+  if (!resultSent && !guid.isEmpty() && api.mode == "match" &&
+      !api.historyReplay && !api.spectating &&
+      (name == "UpdateState" || name == "MatchEnded" || name == "GoalScored"))
+    appendResult(api, batch);
+  return batch;
+}
+
+// A result can arrive through several packets in either order. Only a known
+// winning team and an identified local player can produce a personal result.
+void Events::appendResult(const Api &api, QList<Event> &batch) {
+  const int mine = api.me.value("TeamNum").toInt(-1);
+  if (api.player.isEmpty() || (mine != 0 && mine != 1))
+    return;
+  int winner = -1;
+  for (const auto &item : std::as_const(batch)) {
+    if (item.name == "MatchEnded" || item.name == "MatchChanged")
+      winner = item.data.value("winner").toInt(-1);
+    else if (item.name == "GoalScored" &&
+             item.data.value("isOvertime").toBool())
+      winner = item.data.value("scorer").toObject().value("team").toInt(-1);
+  }
+  if (winner != 0 && winner != 1)
+    return;
+  resultSent = true;
+  batch.append(
+      {"MatchResult",
+       {{"matchId", guid}, {"winner", winner}, {"won", mine == winner}}});
+}
+
+QList<Event> Events::processPacket(Api &api, const QString &name,
+                                   const QJsonObject &d, bool trackPlayers,
+                                   bool trackRoster) {
   QList<Event> out;
   auto id = d["MatchGuid"].toString();
   if (name == "HistoryReset")
@@ -476,6 +509,13 @@ QList<Event> Events::updates(const Api &api, bool trackRoster) {
     state["matchId"] = guid;
   // Keep the full snapshot first. Only MatchChanged rounds the clock.
   QList<Event> out{{"StateUpdated", state}};
+  // High-frequency ball motion belongs to StateUpdated only. Including it
+  // in the comparison below would turn MatchChanged into a per-frame event.
+  const auto speed =
+      api.state.value("Game").toObject().value("Ball").toObject().value(
+          "Speed");
+  if (speed.isDouble() && speed.toDouble() >= 0)
+    out.first().data["ballSpeed"] = speed;
   const bool first = lastMatch.isEmpty();
   const auto seconds = state.value("seconds");
   if (seconds.isDouble() &&
@@ -506,7 +546,14 @@ QList<Event> Events::updates(const Api &api, bool trackRoster) {
     else if (team == 1)
       orange += player.value("Shots").toInt();
   }
-  if (first || blue != blueShots || orange != orangeShots) {
+  // Goal replays rewind the counters. A saved replay is its own timeline.
+  // Refresh on resume even for widgets loaded in the middle of a replay.
+  if (api.mode == "match" &&
+      (replay || goalReplay || state.value("isReplay").toBool())) {
+    resumeShots = true;
+  } else if (first || resumeShots || blue != blueShots ||
+             orange != orangeShots) {
+    resumeShots = false;
     blueShots = blue;
     orangeShots = orange;
     out.append({"TeamShotsChanged",

@@ -3,7 +3,7 @@ local listed, matchId = {}, nil
 local hasOtherPlayers = false
 
 local function noteKey(player)
-    return rl.player_id() .. "/" .. player.id
+    return player.id
 end
 
 -- The platform comes from the ID, never from a player's display name.
@@ -115,7 +115,7 @@ local function render(roster)
         if p then
             count, state = countLabel(p)
             if notes and p.previousMatches ~= nil then
-                note = p.note or (p.id and rl.store.get(noteKey(p))) or ""
+                note = p.note or (p.id and rl.store.player.get(noteKey(p))) or ""
             end
         end
         view["row" .. i] = { visible = p ~= nil and not gold }
@@ -174,10 +174,7 @@ local function reset()
     matchId, listed = nil, {}
     return render({})
 end
-rl.on("Disconnected", reset)
-rl.on("MatchDestroyed", reset)
-rl.on("MatchCreated", reset)
-rl.on("ReplayCreated", reset)
+rl.on("MatchReset", reset)
 
 rl.registerCommand("list", "List current opponents, previous meetings and notes", function()
     listed = {}
@@ -186,7 +183,7 @@ rl.registerCommand("list", "List current opponents, previous meetings and notes"
         if p.previousMatches then
             local key = noteKey(p)
             listed[#listed + 1] = key
-            local note = rl.store.get(key)
+            local note = rl.store.player.get(key)
             local prior = p.previousMatches == 1 and "1 previous match"
                 or string.format("%d previous matches", p.previousMatches)
             if output ~= "" then
@@ -214,7 +211,7 @@ rl.registerCommand("note", "Set a note with N text or clear it with N -", functi
             if text == "-" then
                 text = nil
             end
-            rl.store.set(key, text)
+            rl.store.player.set(key, text)
             return text and "Note updated" or "Note cleared", refresh()
         end
     end
@@ -240,6 +237,13 @@ end, function(args)
     return choices
 end)
 
+rl.confirmCommand("note", function(args)
+    local number = args:match("^(%d+) %-$")
+    if number then
+        return "Clear the note for opponent " .. number .. "?"
+    end
+end)
+
 rl.registerCommand("reset", "Clear all notes for the selected account", function(args)
     if args ~= "notes" then
         return "Use plugin.rivals.reset notes"
@@ -248,7 +252,7 @@ rl.registerCommand("reset", "Clear all notes for the selected account", function
     if not id then
         return "Select your account first"
     end
-    local count = rl.store.clearPrefix(id .. "/")
+    local count = rl.store.player.clear()
     return string.format("Cleared %d notes", count), refresh()
 end, function(args)
     if args == "" then

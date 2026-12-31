@@ -1,0 +1,459 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "RLOverlay widget",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "api": {
+      "const": 1
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "description": {
+      "type": "string"
+    },
+    "enabled": {
+      "type": "boolean"
+    },
+    "requiresPlayer": {
+      "type": "boolean"
+    },
+    "x": {
+      "type": "integer"
+    },
+    "y": {
+      "type": "integer"
+    },
+    "width": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 2048
+    },
+    "height": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1024
+    },
+    "background": {
+      "type": "string",
+      "minLength": 1
+    },
+    "fadeMs": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1000
+    },
+    "resizeMode": {
+      "enum": [
+        "responsive",
+        "stretch",
+        "proportional"
+      ]
+    },
+    "persistStorageWhen": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Name of a boolean setting with default false."
+    },
+    "visibility": {
+      "type": "object",
+      "properties": {
+        "match": {
+          "type": "boolean"
+        },
+        "goalReplay": {
+          "type": "boolean"
+        },
+        "postMatch": {
+          "type": "boolean"
+        },
+        "freeplay": {
+          "type": "boolean"
+        },
+        "training": {
+          "type": "boolean"
+        },
+        "savedReplay": {
+          "type": "boolean"
+        },
+        "spectator": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "settings": {
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^\\S+$"
+      },
+      "additionalProperties": {
+        "anyOf": [
+          {
+            "type": [
+              "boolean",
+              "number",
+              "string"
+            ]
+          },
+          {
+            "$ref": "#/definitions/setting"
+          }
+        ]
+      }
+    },
+    "layout": {
+      "$ref": "#/definitions/node"
+    },
+    "labels": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/node"
+      },
+      "minItems": 1
+    },
+    "rows": {
+      "type": "object",
+      "properties": {
+        "count": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 32
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "y": {
+          "type": "number"
+        },
+        "labels": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/node"
+          },
+          "minItems": 1
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "count",
+        "height",
+        "labels"
+      ]
+    },
+    "compact": {
+      "type": "object",
+      "properties": {
+        "width": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2048
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1024
+        },
+        "layout": {
+          "$ref": "#/definitions/node"
+        },
+        "below": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "below"
+      ]
+    },
+    "portrait": {
+      "type": "object",
+      "properties": {
+        "width": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2048
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1024
+        },
+        "layout": {
+          "$ref": "#/definitions/node"
+        },
+        "below": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "below"
+      ]
+    },
+    "wide": {
+      "type": "object",
+      "properties": {
+        "width": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2048
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1024
+        },
+        "layout": {
+          "$ref": "#/definitions/node"
+        },
+        "above": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "above"
+      ]
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "api",
+    "width",
+    "height"
+  ],
+  "anyOf": [
+    {
+      "required": [
+        "layout"
+      ]
+    },
+    {
+      "required": [
+        "labels"
+      ]
+    },
+    {
+      "required": [
+        "rows"
+      ]
+    }
+  ],
+  "definitions": {
+    "setting": {
+      "type": "object",
+      "properties": {
+        "default": {
+          "type": [
+            "boolean",
+            "number",
+            "string"
+          ]
+        },
+        "label": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "type": {
+          "const": "color"
+        },
+        "min": {
+          "type": "integer"
+        },
+        "max": {
+          "type": "integer"
+        },
+        "choices": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "default"
+      ]
+    },
+    "node": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "group": {
+          "type": "string",
+          "minLength": 1
+        },
+        "use": {
+          "type": "string",
+          "minLength": 1
+        },
+        "svg": {
+          "type": "string",
+          "minLength": 1
+        },
+        "wideSvg": {
+          "type": "string",
+          "minLength": 1
+        },
+        "compactSvg": {
+          "type": "string",
+          "minLength": 1
+        },
+        "portraitSvg": {
+          "type": "string",
+          "minLength": 1
+        },
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        },
+        "w": {
+          "type": "number"
+        },
+        "h": {
+          "type": "number"
+        },
+        "size": {
+          "type": "number"
+        },
+        "grow": {
+          "type": "number"
+        },
+        "gap": {
+          "type": "number"
+        },
+        "padding": {
+          "type": "number"
+        },
+        "spacer": {
+          "type": "boolean"
+        },
+        "center": {
+          "type": "boolean"
+        },
+        "visible": {
+          "type": "boolean"
+        },
+        "collapseWhenEmpty": {
+          "type": "boolean"
+        },
+        "elide": {
+          "type": "boolean"
+        },
+        "editorPlaceholder": {
+          "type": "boolean"
+        },
+        "stretch": {
+          "type": "boolean"
+        },
+        "anchorX": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "anchorY": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "compact": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 4,
+          "maxItems": 4
+        },
+        "wide": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 4,
+          "maxItems": 4
+        },
+        "portrait": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 4,
+          "maxItems": 4
+        },
+        "direction": {
+          "enum": [
+            "column",
+            "row",
+            "stack"
+          ]
+        },
+        "align": {
+          "enum": [
+            "start",
+            "center",
+            "end"
+          ]
+        },
+        "children": {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "$ref": "#/definitions/node"
+              }
+            ]
+          },
+          "minItems": 1
+        },
+        "text": {
+          "type": "string"
+        },
+        "repeat": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 32
+        },
+        "columns": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "fadeMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000
+        },
+        "vertical": {
+          "enum": [
+            true,
+            false,
+            "auto"
+          ]
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

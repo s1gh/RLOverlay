@@ -53,6 +53,11 @@ int main(int argc, char **argv) {
     QTest::mouseRelease(&view, Qt::LeftButton, {}, {490, 220});
   }
   CHECK(item.place.rect(canvas, rect.size()) == rect);
+  CHECK(Placement::fitBase(rect, canvas, canvas) == rect);
+  CHECK(Placement::fitBase(rect, canvas, {500, 350}) == QRect(50, 100, 100, 50));
+  // A wider client still scales both axes equally and keeps edge anchors.
+  CHECK(Placement::fitBase({800, 600, 200, 100}, canvas, {800, 350}) ==
+        QRect(700, 300, 100, 50));
   auto edge = Placement::fromRect({800, 600, 200, 100}, canvas, rect.size());
   CHECK(edge.rect({3840, 2160}, rect.size()).bottomRight() ==
         QPoint(3839, 2159));

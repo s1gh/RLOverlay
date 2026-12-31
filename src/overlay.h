@@ -32,6 +32,10 @@ private:
   const bool live, listener, dev, noMotion;
   const QString file, configDir;
   QPointer<QScreen> target;
+  QRect gameClient; // Monitor-relative logical pixels. Empty uses the monitor.
+  QSize hudSize() const {
+    return gameClient.isEmpty() ? target->size() : gameClient.size();
+  }
   LayoutStore store;
   std::unique_ptr<PanelSurface> panelSurface;
   Console console;
@@ -80,12 +84,15 @@ private:
   void updatePluginCommands();
   void installShortcuts();
   void suspendEditor();
+  void refitEditor();
   void edit();
   bool enabled(const Plugin &plugin) const;
   QWidget *openPanel();
   void showHud();
   void arrange(bool display = true);
   QList<Event> observe(const QString &event, const QJsonObject &data);
+  int validatePlugin(const QString &id);
+  void playScenario(const QString &name);
   void send(const QString &event, const QJsonObject &data);
   QString stats() const;
   bool saveMetrics();
@@ -93,7 +100,7 @@ private:
 
   void watchMonitors();
   void watchScreen(QScreen *screen);
-  void selectScreen(QScreen *screen);
+  void selectScreen(QScreen *screen, QRect client = {});
   static QJsonObject screenInfo(const QScreen *screen);
 
   QMap<QString, QString> arguments(const QStringList &words);

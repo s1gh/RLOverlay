@@ -34,11 +34,24 @@
 - [x] The Windows probe with `--game --scan` typed `gg` in Rocket League chat at the default timing.
 - [x] The Windows probe with `--game --scan --phrase` typed `Good Luck, Have Fun!` correctly, including case and punctuation.
 - [x] The live Windows Chat plugin worked with scan codes at 20 ms per press and gap. Typing felt slow.
-- [ ] In a private bot match, verify that `Good Luck, Have Fun!` sends once with all characters intact at 5 ms per press and gap.
+- [x] In a private bot match, `Good Luck, Have Fun!` sent once with all characters intact at 5 ms per press and gap.
 - [x] Velocity hid on the final scoreboard. Team Shots, Déjà Vu and Demolition Derby still appeared alongside Session Tracker.
-- [ ] During a goal replay, verify that Team Shots stays visible with the last live totals and updates again after play resumes.
-- [ ] With all six widgets enabled and default visibility, check that they hide on the podium and final scoreboard and return for the rematch. Confirm that Session Tracker still counts the result.
-- [ ] Turn on **After the match** for Session Tracker and **Free Play** for Velocity. Verify each override, then use **Reset visibility** to return to Matches and Goal replays only.
+- [x] All six widgets stayed visible during goal replays. Team Shots kept the last live totals and updated again when play resumed.
+- [x] With default visibility, all six widgets hid on the podium and final scoreboard and returned for the rematch. Session Tracker counted the previous result.
+- [x] With visibility overrides, only Velocity appeared in Free Play and only Session Tracker appeared on the final scoreboard. All six widgets appeared in matches and goal replays.
+- [x] Both overrides survived an RLOverlay restart. **Reset visibility** restored Matches and Goal replays only for each widget.
+- [x] Mixed DPI scaling worked on both monitors. HUD placement, console and Settings click targets, and F4 editor dragging and resizing worked on each display.
+- Known limitation: closely spaced widgets can overlap when changing from 1440p to 1080p on the same monitor. Reposition them in the editor if needed.
+- Skipped monitor disconnection and reconnection testing.
+- [x] Win+D hid the widgets. After restoring Rocket League, Esc did not open the pause menu until the game regained focus. Clicking inside the game restored the HUD.
+- [x] In windowed mode, widgets followed Rocket League as it moved and scaled correctly when the in-game resolution changed.
+- [x] In windowed mode, console typing, Settings input and scrolling, title bar dragging with panels open and F4 editing worked. Cancelling edits and returning to borderless restored the original layout.
+- [x] PresentMon on the 165 Hz Odyssey G50A, 3 rounds of 15 seconds per case, 120 Hz simulated packets. Scoreboard and Team Shots only. Balanced P99 was 3.337 ms versus 3.299 ms baseline, with a median paired increase of 0.037 ms. All 15 captures used Composed Flip.
+- [x] The initial all-widget run left Demolition Derby idle. The revised scripted workload triggered effects on all six widgets in offscreen Balanced and Quality tests.
+- [x] All six widgets animated in every Balanced trial on the 165 Hz Odyssey G50A (3 rounds, 15 seconds per capture, 120 Hz scripted feed). Each trial logged 474 animation starts including 154 for Demolition Derby. Median paired P99 increased by 0.055 ms over baseline and 0.050 ms over the same updates without motion. All 16,165 animated present intervals were below 6.06 ms, with a maximum of 4.575 ms. The single 9.156 ms gap occurred in the listener-only trial.
+- [x] Quality under the same conditions triggered all 474 animations per trial and averaged 359.98 presents/s. Median paired P99 increased by 0.078 ms over baseline and 0.026 ms over the same updates without motion. The longest of 16,173 animated intervals was 4.521 ms. All 15 captures used Composed Flip. These measurements cover scripted activity, with GPU headroom and live-match stability still untested.
+- [x] Windows offscreen resource check recorded CPU and working-set samples for Competitive, Balanced and Quality. GPU counters were unavailable in the test sandbox.
+- [x] Windows performance passed on the 165 Hz setup with all six widgets. Across three rounds, Competitive, Balanced and Quality added 0.032, 0.062 and 0.050 ms respectively to median paired p99 present intervals. Average overlay CPU stayed below 0.6% and peak working set below 69 MiB. System GPU increased by 0.18–0.27 percentage points. Windows provided no valid per-process GPU readings for RLOverlay.
 
 ### Hyprland checkpoint
 

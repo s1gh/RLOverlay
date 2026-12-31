@@ -37,7 +37,13 @@ static QRect boundsOf(const RECT &r) {
   return {r.left, r.top, r.right - r.left, r.bottom - r.top};
 }
 
-static Window gameWindowKind(HWND window) {
+struct GameWindow {
+  Window kind = Window::Other;
+  QScreen *screen = nullptr;
+  QRect client;
+};
+
+static GameWindow gameWindow(HWND window) {
   RECT bounds{};
   POINT origin{};
   MONITORINFO info{};
@@ -45,29 +51,29 @@ static Window gameWindowKind(HWND window) {
   const auto monitor = MonitorFromWindow(window, MONITOR_DEFAULTTONULL);
   if (!monitor || !GetClientRect(window, &bounds) ||
       !ClientToScreen(window, &origin) || !GetMonitorInfoW(monitor, &info))
-    return Window::Other;
+    return {};
   OffsetRect(&bounds, origin.x, origin.y);
   wchar_t name[256]{};
   GetClassNameW(window, name, 256);
   const auto style = GetWindowLongW(window, GWL_STYLE);
   const bool framed = (style & WS_CAPTION) == WS_CAPTION &&
                       !(GetWindowLongW(window, GWL_EXSTYLE) & WS_EX_TOOLWINDOW);
-  return windowsGameWindow(QString::fromWCharArray(name), framed,
-                           boundsOf(bounds), boundsOf(info.rcMonitor));
-}
-
-static QScreen *gameScreen(HWND window) {
-  MONITORINFO info{};
-  info.cbSize = sizeof(info);
-  auto monitor = MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST);
-  if (GetMonitorInfoW(monitor, &info)) {
-    // Qt may report a friendly name instead of the Win32 display device.
-    const QPoint origin(info.rcMonitor.left, info.rcMonitor.top);
-    for (auto *screen : qApp->screens())
-      if (screen->geometry().topLeft() == origin)
-        return screen;
+  const auto monitorRect = boundsOf(info.rcMonitor);
+  const auto client = boundsOf(bounds);
+  GameWindow game;
+  game.kind = windowsGameWindow(QString::fromWCharArray(name), framed,
+                                client, monitorRect);
+  // Qt may report a friendly name instead of the Win32 display device.
+  for (auto *screen : qApp->screens()) {
+    if (screen->geometry().topLeft() != monitorRect.topLeft())
+      continue;
+    game.screen = screen;
+    if (game.kind == Window::WindowedGame)
+      game.client = logicalClient(client, monitorRect.topLeft(),
+                                  screen->devicePixelRatio());
+    break;
   }
-  return nullptr;
+  return game;
 }
 
 static bool gameVisible() {
@@ -90,19 +96,22 @@ static bool otherMonitor(HWND window) {
   if (!monitor || monitor == MonitorFromWindow(gameWindowHandle, MONITOR_DEFAULTTONULL))
     return false;
   // A pinned overlay on another display must not cover the user's work.
-  auto *screen = gameScreen(gameWindowHandle);
+  auto *screen = gameWindow(gameWindowHandle).screen;
   return screen && screen->name() == qApp->property("targetMonitor").toString();
 }
 
 static void CALLBACK moved(HWINEVENTHOOK, DWORD, HWND window, LONG object,
                            LONG child, DWORD, DWORD) {
-  if (current && window == gameWindowHandle && object == OBJID_WINDOW &&
-      child == CHILDID_SELF && window == GetForegroundWindow() &&
-      !IsIconic(window) && IsWindowVisible(window)) {
-    const auto kind = gameWindowKind(window);
-    if (kind != Window::Other)
-      current->update(kind, gameScreen(window));
-  }
+  if (!current || window != gameWindowHandle || object != OBJID_WINDOW ||
+      child != CHILDID_SELF || IsIconic(window) || !IsWindowVisible(window))
+    return;
+  const auto game = gameWindow(window);
+  if (game.kind == Window::Other)
+    return;
+  if (window == GetForegroundWindow())
+    current->update(game.kind, game.screen, game.client);
+  else if (current->hudVisible && game.screen && current->selectScreen)
+    current->selectScreen(game.screen, game.client);
 }
 
 static void trackMoves(HWND window, DWORD pid) {
@@ -150,7 +159,8 @@ static void refreshForeground() {
       CloseHandle(process);
     }
   }
-  const auto kind = game ? gameWindowKind(window)
+  const auto geometry = game ? gameWindow(window) : GameWindow{};
+  const auto kind = game ? geometry.kind
                          : nativeWindow(reinterpret_cast<WId>(window), false);
   if (game && kind == Window::Other)
     return waitForGameWindow();
@@ -162,7 +172,7 @@ static void refreshForeground() {
     trackMoves(nullptr, 0);
   if (next == Window::Passive || (next == Window::WindowedGame && !moveHook))
     focusCheck->start();
-  current->update(next, game ? gameScreen(window) : nullptr);
+  current->update(next, geometry.screen, geometry.client);
 }
 
 static void CALLBACK foreground(HWINEVENTHOOK, DWORD, HWND, LONG, LONG, DWORD,
@@ -194,7 +204,7 @@ void watch(QObject &owner, Gate &gate) {
     if (!gameWindowHandle) {
       if (window && IsWindowVisible(window) && !IsIconic(window))
         refreshForeground();
-    } else if (!gameVisible() || !otherMonitor(window)) {
+    } else if (!gameVisible() || !otherMonitor(window) || !moveHook) {
       refreshForeground();
     }
   });

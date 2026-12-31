@@ -57,6 +57,14 @@
 ---@field winner? RL.Team Winning team index when the game reports a unique winning team name.
 ---@field score? RL.Totals
 
+---@class RL.Snapshot: RL.Match
+---@field ballSpeed? number Ball speed in km/h.
+
+---@class RL.MatchResult
+---@field matchId string
+---@field winner RL.Team
+---@field won boolean
+
 ---@class RL.Display
 ---@field name string
 ---@field width number Logical pixels.
@@ -147,7 +155,9 @@ rl.store = {}
 
 ---Subscribe at startup. Return changed labels or nothing.
 ---Use MatchChanged for a whole-second clock and StateUpdated for every snapshot.
----@overload fun(name: "MatchChanged"|"StateUpdated"|"OvertimeStarted"|"Preview", callback: fun(event: RL.Match): RL.View?)
+---@overload fun(name: "MatchResult", callback: fun(event: RL.MatchResult): RL.View?)
+---@overload fun(name: "StateUpdated", callback: fun(event: RL.Snapshot): RL.View?)
+---@overload fun(name: "MatchChanged"|"OvertimeStarted"|"Preview", callback: fun(event: RL.Match): RL.View?)
 ---@overload fun(name: "PlayerDemolished", callback: fun(event: RL.Demolition): RL.View?)
 ---@overload fun(name: "MatchEnded", callback: fun(event: RL.Result): RL.View?)
 ---@overload fun(name: "TeamShotsChanged", callback: fun(event: RL.Shots): RL.View?)
@@ -166,7 +176,7 @@ rl.store = {}
 ---@overload fun(name: "IdentityChanged"|"HistoryReset", callback: fun(event: {id: string}): RL.View?)
 ---@overload fun(name: "SettingsChanged", callback: fun(event: table<string, RL.Value>): RL.View?)
 ---@overload fun(name: "StatAwarded"|"Shot"|"Save"|"EpicSave"|"Assist"|"Center"|"Clear"|"BicycleHit"|"FlipReset"|"HatTrick"|"AerialGoal"|"BackwardsGoal"|"BicycleGoal"|"LongGoal"|"TurtleGoal"|"OvertimeGoal"|"PoolShot"|"HoopsSwishGoal"|"OwnGoal"|"MVP"|"Playmaker"|"Savior"|"HighFive"|"LowFive", callback: fun(event: RL.Award): RL.View?)
----@overload fun(name: "Loaded"|"Connected"|"Disconnected"|"OpponentsChanged"|"RosterChanged"|"MatchCreated"|"MatchStarted"|"MatchDestroyed"|"MatchPaused"|"MatchResumed"|"CountdownStarted"|"RoundStarted"|"GoalReplayStarted"|"GoalReplayWillEnd"|"GoalReplayEnded"|"PodiumStarted"|"MatchAbandoned", callback: fun(event: RL.Event): RL.View?)
+---@overload fun(name: "Loaded"|"MatchReset"|"Connected"|"Disconnected"|"OpponentsChanged"|"RosterChanged"|"MatchCreated"|"MatchStarted"|"MatchDestroyed"|"MatchPaused"|"MatchResumed"|"CountdownStarted"|"RoundStarted"|"GoalReplayStarted"|"GoalReplayWillEnd"|"GoalReplayEnded"|"PodiumStarted"|"MatchAbandoned", callback: fun(event: RL.Event): RL.View?)
 function rl.on(name, callback) end
 
 ---@class RL.RawPlayer
@@ -241,7 +251,7 @@ function rl.raw.state() end
 ---Without that object all contexts default to allowed. Players can override
 ---context defaults in Settings. This rule must still return true to show
 ---the widget. Hidden widgets still receive events.
----See README.md (Widget visibility) and examples/starter/plugin.json.
+---See docs/plugins/visibility.md and examples/starter/plugin.json.
 ---@param rule fun(match: RL.Match): boolean
 function rl.visibleWhen(rule) end
 
@@ -292,6 +302,49 @@ function rl.store.set(key, value) end
 ---@param prefix string
 ---@return integer removed
 function rl.store.clearPrefix(prefix) end
+
+---Account-specific persistent keys. Reads return nil without a selection.
+rl.store.player = {}
+---@param key string
+---@return RL.Value?
+function rl.store.player.get(key) end
+---@param key string
+---@param value RL.Value?
+function rl.store.player.set(key, value) end
+---@param prefix string
+---@return integer removed
+function rl.store.player.clearPrefix(prefix) end
+---@return integer removed
+function rl.store.player.clear() end
+
+---Values scoped to the current match, never written to disk.
+rl.store.match = {}
+---@param key string
+---@return RL.Value?
+function rl.store.match.get(key) end
+---@param key string
+---@param value RL.Value?
+function rl.store.match.set(key, value) end
+---@param prefix string
+---@return integer removed
+function rl.store.match.clearPrefix(prefix) end
+
+---Values scoped to the current session, never written to disk.
+rl.store.session = {}
+---@param key string
+---@return RL.Value?
+function rl.store.session.get(key) end
+---@param key string
+---@param value RL.Value?
+function rl.store.session.set(key, value) end
+---@param prefix string
+---@return integer removed
+function rl.store.session.clearPrefix(prefix) end
+
+---After registering a command, return a prompt for destructive arguments or nil.
+---@param name string
+---@param callback fun(args: string): string?
+function rl.confirmCommand(name, callback) end
 
 ---@alias RL.CommandHandler fun(args: string): string|RL.View|nil, RL.View?
 

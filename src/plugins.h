@@ -15,7 +15,7 @@ public:
   struct Info {
     QString title, description;
     bool requiresPlayer = false;
-    QString persistStorageWhen;
+    QString error;
   };
   QMap<QString, Info> catalog() const;
   Plugin *find(const QString &id) const;
@@ -29,6 +29,7 @@ public:
   QString load(QString id = {}, std::optional<bool> enable = {},
                bool clearStorage = false);
   bool resetAll();
+  void resetMatch();
   QString preview(const QString &id);
   QMap<QString, QString> arguments(const QStringList &words);
   QString execute(const QString &line);
@@ -44,7 +45,9 @@ private:
   Motion &motion;
   QStringList allowed;
   QJsonObject document, saved;
-  QMap<QString, QString> persistenceOptions;
+  QMap<QString, QString> persistenceOptions, failures;
+  bool started = false;
+  QMap<QString, PluginMemory> inactiveMemory;
   QJsonObject persistentConfig(QJsonObject config) const;
   bool writeConfig(const QJsonObject &config) const;
   QTimer timer;

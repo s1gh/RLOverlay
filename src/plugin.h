@@ -24,21 +24,28 @@ struct WidgetVisibility {
   bool allows(const QJsonObject &match) const;
 };
 
+struct PluginMemory {
+  QJsonObject session, match;
+};
+
 class Plugin final : public QWidget {
 public:
   explicit Plugin(const QString &path, Api &game, bool allowCommands,
-                  Motion &animator, const QJsonObject &config = {});
+                  Motion &animator, const QJsonObject &config = {},
+                  PluginMemory memory = {});
   ~Plugin() override;
   bool subscribed(const QString &name) const { return handlers.contains(name); }
   bool deliver(const QString &event, const QJsonObject &payload, bool animate);
-  QString id, title, error;
+  QString id, title, error, persistStorageWhen;
   bool enabled = true;
   QJsonObject defaults, settings, storage;
+  PluginMemory memory;
   QMap<QString, PluginOption> options;
   QMap<QString, QString> consoleCommands;
   QString commandName(const QString &name) const {
     return "plugin." + id + "." + name;
   }
+  QString confirmation(const QString &name, const QString &args);
   QString resetButton(const QString &argument) const;
   std::function<void()> storageChanged;
   QMap<QString, QString> complete(const QString &name, const QString &args);
@@ -56,7 +63,7 @@ public:
   QRect contentBounds() const { return panel->childrenRect(); }
   void setHudOpacity(int percent);
   void setHudState(HudState state, QWidget *openPanel = nullptr);
-  qint64 updates = 0, paints = 0, callbacks = 0;
+  qint64 updates = 0, paints = 0, callbacks = 0, animations = 0;
 
 protected:
   void paintEvent(QPaintEvent *) override;
@@ -104,8 +111,9 @@ private:
   int visibilityRule = 0;
   bool ruleVisible = true;
   QJsonObject lastMatch;
-  QHash<QString, int> completions;
+  QHash<QString, int> completions, confirmations;
   QHash<QString, QList<int>> handlers;
+  void loadScript(const QByteArray &code);
   void bindApi();
   bool apply(bool animate);
   bool applyLabel(HudLabel *label, bool animate);

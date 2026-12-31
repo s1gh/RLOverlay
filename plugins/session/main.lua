@@ -19,7 +19,7 @@ end
 
 local function load()
     account = rl.player_id()
-    local saved = account and rl.store.get(account)
+    local saved = account and rl.store.player.get("results")
     results = type(saved) == "string" and saved or ""
     seen, session = {}, newSession()
     for result, guid in results:gmatch("([WL])([^\n]+)\n") do
@@ -115,32 +115,11 @@ local function record(id, won)
     seen[id] = true
     count(session, result)
     results = results .. result .. id .. "\n"
-    rl.store.set(account, results)
+    rl.store.player.set("results", results)
     return display(session, true)
 end
 
-local function recordWinner(id, team)
-    if team ~= 0 and team ~= 1 then
-        return
-    end
-    local me = rl.me()
-    if me and (me.team == 0 or me.team == 1) then
-        return record(id, me.team == team)
-    end
-end
-
--- Overtime ends on the goal. MatchEnded can arrive after the replay.
-rl.on("GoalScored", function(e)
-    if e.isOvertime and e.scorer and rl.match().mode == "match" then
-        return recordWinner(e.matchId, e.scorer.team)
-    end
-end)
-rl.on("MatchChanged", function(m)
-    if m.mode == "match" and m.winner then
-        return recordWinner(m.matchId, m.winner)
-    end
-end)
-rl.on("MatchEnded", function(e)
+rl.on("MatchResult", function(e)
     return record(e.matchId, e.won)
 end)
 
@@ -191,6 +170,6 @@ rl.registerCommand("reset", "Clear wins, losses, streaks and recent results", fu
     if not id then
         return "Select your account first"
     end
-    rl.store.set(id, nil)
+    rl.store.player.set("results", nil)
     return "Session reset", refresh()
 end, nil, "Reset session")

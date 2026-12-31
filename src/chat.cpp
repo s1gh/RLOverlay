@@ -37,17 +37,9 @@ ChatConfig ChatConfig::load(const QString &path) {
   config.enabled = data["enabled"].toBool();
   config.autoChannel = data["autoChannel"].toString("off");
   config.messages = data["messages"].toVariant().toStringList();
-  if (data.contains("channels")) {
-    config.channels = data["channels"].toVariant().toStringList();
-    config.allKey = data["allKey"].toString("t");
-    config.teamKey = data["teamKey"].toString("y");
-  } else {
-    // Preserve the destination of every existing shortcut on upgrade.
-    const auto oldKey = data["openKey"].toString();
-    if (oldKey != config.teamKey)
-      config.allKey = oldKey;
-    config.channels.fill(oldKey == config.teamKey ? "team" : "all");
-  }
+  config.channels = data["channels"].toVariant().toStringList();
+  config.allKey = data["allKey"].toString("t");
+  config.teamKey = data["teamKey"].toString("y");
   return config.validate().isEmpty() ? config : ChatConfig{};
 }
 

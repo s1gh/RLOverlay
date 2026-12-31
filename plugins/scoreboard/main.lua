@@ -15,8 +15,7 @@ local function reset()
     }
 end
 
-rl.on("MatchDestroyed", reset)
-rl.on("Disconnected", reset)
+rl.on("MatchReset", reset)
 rl.on("MatchChanged", function(match)
     local state = match.isOvertime and "overtime" or "normal"
     local view = { phase = { text = match.isOvertime and "OVERTIME" or "MATCH", state = state } }

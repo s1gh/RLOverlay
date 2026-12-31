@@ -77,7 +77,7 @@ int main(int argc, char **argv) {
         if (box("banner").top() != 0 || box("row1").height() > 55 ||
             box("row8").bottom() > 492 || box("row8").height() < 53)
           qFatal("Tall roster should stay top-aligned with compact rows");
-        widget.deliver("MatchDestroyed", {}, false);
+        widget.deliver("MatchReset", {}, false);
         const auto point = box("row8").center();
         if (widget.grab().toImage().pixelColor(point).alpha() ||
             !widget.editorImage().toImage().pixelColor(point).alpha())

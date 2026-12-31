@@ -10,26 +10,33 @@
 
 Overlay::Overlay(const QCommandLineParser &options, Profile &player,
                  QScreen *screen, const QString &layoutPath, bool liveGame)
-    : cli(options), profile(player), mode(cli.value("mode")), live(liveGame),
-      listener(mode == "listener"), dev(mode == "dev"),
+    : cli(options), profile(player),
+      mode(cli.isSet("validate-plugin") ? "dev" : cli.value("mode")),
+      live(liveGame), listener(mode == "listener"), dev(mode == "dev"),
       noMotion(mode == "static" || cli.isSet("no-motion")), file(layoutPath),
       configDir(QFileInfo(file).absolutePath()), target(screen),
       store(file, screen->name(), cli.value("layout")),
-      panelSurface(!dev && !listener && !cli.isSet("preview") &&
-                           (QGuiApplication::platformName().startsWith("wayland") ||
-                            (live && QGuiApplication::platformName() == "windows"))
-                       ? std::make_unique<PanelSurface>()
-                       : nullptr),
+      panelSurface(
+          !dev && !listener && !cli.isSet("preview") &&
+                  (QGuiApplication::platformName().startsWith("wayland") ||
+                   (live && QGuiApplication::platformName() == "windows"))
+              ? std::make_unique<PanelSurface>()
+              : nullptr),
       console(configDir + "/console.ini", panelSurface.get()),
       shortcuts(configDir + "/shortcuts.json"), chat(configDir + "/chat.json"),
       unfocused(listener ? HudState::Hidden : configureHudTransitions()),
-      manager(QDir(cli.value("plugins")),
+      manager(QDir(cli.isSet("validate-plugin")
+                       ? QFileInfo(
+                             QDir(cli.value("validate-plugin")).absolutePath())
+                             .absolutePath()
+                       : cli.value("plugins")),
               configDir + (live ? "/plugins.json" : "/plugins-preview.json"),
               profile.api, animator,
               live ? cli.values("allow-commands") : QStringList{}),
       metrics(cli.isSet("diagnostics") && !cli.value("warmup").toInt()) {
   qApp->setProperty("targetMonitor", screen->name());
 #ifdef Q_OS_WIN
+  qApp->setProperty("gameOffset", QPoint());
   // Preserve menu clicks before the first Stats API connection.
   if (panelSurface && !cli.isSet("no-menu-click-through"))
     PanelInput::setMenuClickThrough(*panelSurface, true);
@@ -52,13 +59,12 @@ Overlay::Overlay(const QCommandLineParser &options, Profile &player,
     for (auto &plugin : manager.active)
       plugin->setHudOpacity(console.appearance().widgetOpacity);
     if (mode == "demo" && !demoTracker) {
-      for (const auto &plugin : manager.active) {
-        if (plugin->id == "demos") {
+      for (const auto &plugin : manager.active)
+        if (plugin->subscribed("PlayerDemolished")) {
           demoTracker = plugin.get();
           feed.restartDemoStreak();
           break;
         }
-      }
     }
     drafts.clear();
     updateSubscriptions();
@@ -88,7 +94,7 @@ void Overlay::updateSubscriptions() {
   trackPlayers = Events::playerEvents.contains(watched);
   trackRoster = watched == "RosterChanged";
   for (const auto &p : manager.active) {
-    trackRoster |= p->subscribed("RosterChanged");
+    trackRoster |= p->subscribed("RosterChanged") || p->hasVisibilityRule();
     for (const auto &name : Events::playerEvents)
       trackPlayers |= p->subscribed(name);
   }
@@ -125,165 +131,15 @@ void Overlay::showHud() {
 }
 
 void Overlay::arrange(bool display) {
+  const auto size = hudSize();
   for (auto &p : manager.active) {
-    auto place = store.get(p->id, p->original, target->size(), p->resizeMode);
+    const auto base = Placement::fitBase(p->original, target->size(), size);
+    auto place = store.get(p->id, base, size, p->resizeMode);
     p->hiddenByUser = place.hidden;
-    p->place(place.rect(target->size(), p->original.size()));
+    p->place(place.rect(size, base.size()));
   }
   if (display)
     showHud();
-}
-
-static bool hudReady(const Api &api, const QStringList &starts) {
-  if (api.state.value("Game").toObject().isEmpty())
-    return false;
-  if (api.mode == "freeplay" || api.mode == "training" || api.mode == "replay")
-    return true;
-  if (!starts.isEmpty())
-    return starts.size() > 1 || starts.first() != "MatchCreated";
-
-  // On reconnect we may have missed MatchCreated. An empty or spectator-only
-  // roster can already have a field, a ball and a full match clock.
-  for (const auto &entry : api.state.value("Players").toArray()) {
-    const int team = entry.toObject().value("TeamNum").toInt(-1);
-    if (team == 0 || team == 1)
-      return true;
-  }
-  return false;
-}
-
-QList<Event> Overlay::observe(const QString &event, const QJsonObject &data) {
-  profile.observe(event, data);
-  const auto &api = profile.api;
-  auto batch =
-      events.process(profile.api, event, data, trackPlayers, trackRoster);
-  if (api.state.isEmpty())
-    gameReady = false;
-  else if (!gameReady)
-    gameReady = hudReady(api, events.startEvents());
-  return batch;
-}
-
-void Overlay::send(const QString &event, const QJsonObject &data) {
-  const auto start = metrics.beginDispatch(event);
-  if (listener)
-    return;
-  const auto oldPhase = profile.api.phase;
-  const auto oldMode = profile.api.mode;
-  const bool wasSavedReplay = profile.api.historyReplay;
-  const bool hadSnapshot = !profile.api.state.isEmpty();
-#ifdef Q_OS_WIN
-  // On a game restart Windows can announce the foreground window before
-  // it's visible. Recheck the actual foreground, never infer focus from data.
-  if (live && focus.refreshForeground &&
-      (event == "Connected" ||
-       (!focus.autoOpenPanels && !hadSnapshot && event == "UpdateState")))
-    focus.refreshForeground();
-#endif
-  const bool wasReady = gameReady;
-  const auto previousMatch = profile.matchId();
-  const bool wasPlaying = wasReady && oldMode == "match" && profile.api.onTeam;
-  auto batch = observe(event, data);
-  const auto &api = profile.api;
-  // Late roster events after teardown do not mean a new match started.
-  if (panelSurface && live &&
-      (event == "Connected" || event == "Disconnected" ||
-       event == "MatchDestroyed" || oldPhase != api.phase ||
-       oldMode != api.mode || hadSnapshot != !api.state.isEmpty()) &&
-      !cli.isSet("no-menu-click-through")) {
-    const bool menu = feed.connected() && api.state.isEmpty() &&
-                      api.phase == "none" && !api.historyReplay;
-#ifdef Q_OS_WIN
-    PanelInput::setMenuClickThrough(*panelSurface, menu || !feed.connected());
-#else
-    PanelInput::setMenuClickThrough(*panelSurface, menu);
-#endif
-  }
-  if (previousMatch != profile.matchId() || !gameReady)
-    chat.cancel();
-  // Remember every finish, even if we skip chat. Never send on reconnect.
-  if (live && oldPhase != api.phase &&
-      (api.phase == "ended" || api.phase == "podium") &&
-      profile.rememberFinish() && previousMatch == api.finishedId &&
-      wasPlaying && api.onTeam && !api.spectating && !api.player.isEmpty())
-    chat.matchEnded();
-  if (event == "UpdateState") {
-    rate.observe(metrics.elapsed());
-    if (live) {
-      const auto status = profile.playerStatus(true);
-      if (!status.isEmpty())
-        console.write(status);
-    }
-  } else if (event == "Disconnected" ||
-             (hadSnapshot && profile.api.state.isEmpty()))
-    rate = {};
-  if (settings)
-    settings->updatePlayers();
-  if (!watched.isEmpty() && console.isVisible()) {
-    for (const auto &item : batch)
-      if (item.name == watched)
-        console.write(item.name + " " +
-                          QString::fromUtf8(QJsonDocument(item.data).toJson(
-                              QJsonDocument::Compact)),
-                      Console::Event);
-  }
-  // Reuse the snapshot already built for high-frequency updates.
-  QJsonObject match;
-  if (event == "UpdateState") {
-    for (const auto &item : batch)
-      if (item.name == "StateUpdated") {
-        match = item.data;
-        break;
-      }
-  } else if (event == "IdentityChanged" || oldPhase != profile.api.phase ||
-             oldMode != profile.api.mode ||
-             wasSavedReplay != profile.api.historyReplay ||
-             (hadSnapshot && profile.api.state.isEmpty())) {
-    match = Events::match(profile.api);
-  }
-  if (Api::rawEvents.contains(event))
-    batch.prepend({"raw." + event, data});
-  QStringList changes;
-  for (auto &p : manager.active) {
-    const auto before = metrics.now();
-    const bool wasVisible = p->visibleInMatch();
-    bool healthy = p->error.isEmpty();
-    bool changed = false;
-    for (const auto &item : batch)
-      changed |= p->deliver(item.name, item.data, motion);
-    if (!match.isEmpty())
-      p->updateVisibility(match);
-    if (wasReady != gameReady || wasVisible != p->visibleInMatch()) {
-      // The compositor may keep a transparent HUD window mapped. Log the
-      // game decision independently of focus and desktop window state.
-      const bool allowed = gameReady && p->visibleInMatch();
-      if (allowed != (wasReady && wasVisible))
-        changes << p->id + (allowed ? " shown" : " hidden");
-      const bool shown = enabled(*p) && focus.hudVisible;
-      p->setHudState(shown ? HudState::Visible : HudState::Hidden, openPanel());
-    }
-    if (changed && editor)
-      editor->refreshWidget(p->id, p->editorImage());
-    if (healthy && !p->error.isEmpty()) {
-      console.write(p->id + ": " + p->error, Console::Error);
-      updatePluginCommands();
-    }
-    metrics.delivered(*p, before);
-  }
-  if (!changes.isEmpty()) {
-    const auto game = profile.api.state.value("Game").toObject();
-    QString context = profile.api.mode + "/" + profile.api.phase;
-    if (game["bReplay"].toBool())
-      context += " bReplay";
-    if (game["bHasWinner"].toBool())
-      context += " bHasWinner";
-    visibilityHistory << QString("%1ms  %2  %3  %4")
-                             .arg(metrics.elapsed())
-                             .arg(event, context, changes.join(", "));
-    if (visibilityHistory.size() > 10)
-      visibilityHistory.removeFirst();
-  }
-  metrics.dispatched(start);
 }
 
 void Overlay::suspendEditor() {
@@ -292,6 +148,17 @@ void Overlay::suspendEditor() {
   editor->suspend();
   drafts[target.data()].reset(editor);
   editor = nullptr;
+}
+
+void Overlay::refitEditor() {
+  const auto size = hudSize();
+  for (auto &p : manager.active) {
+    if (!p->error.isEmpty())
+      continue;
+    const auto base = Placement::fitBase(p->original, target->size(), size);
+    editor->refreshWidget(p->id, p->editorImage(), base);
+  }
+  editor->refit(size);
 }
 
 void Overlay::edit() {
@@ -311,21 +178,20 @@ void Overlay::edit() {
   if (settings)
     settings->hide();
   animator.setProfile(rendering);
+  const auto size = hudSize();
   auto draft = drafts.extract(target.data());
   if (!draft.empty()) {
     editor = draft.mapped().release();
     editor->setTheme(*console.appearance().theme);
-    for (auto &p : manager.active)
-      if (p->error.isEmpty())
-        editor->refreshWidget(p->id, p->editorImage());
-    editor->refreshSizes();
+    refitEditor();
   } else {
     QList<Item> items;
     for (auto &p : manager.active) {
       if (!p->error.isEmpty())
         continue;
-      auto place = store.get(p->id, p->original, target->size(), p->resizeMode);
-      items.append({p->id, p->original, place, p->editorImage(), p->title,
+      const auto base = Placement::fitBase(p->original, target->size(), size);
+      auto place = store.get(p->id, base, size, p->resizeMode);
+      items.append({p->id, base, place, p->editorImage(), p->title,
                     [widget = p.get()](QRect bounds) {
                       return widget->editorImage(bounds.size());
                     },
@@ -333,8 +199,8 @@ void Overlay::edit() {
     }
     if (items.isEmpty())
       return;
-    editor = new Editor(target->size(), items, store.profile(),
-                        *console.appearance().theme);
+    editor =
+        new Editor(size, items, store.profile(), *console.appearance().theme);
   }
   editor->firstFrame = [this, current = editor] {
     if (editor == current && !editor->firstFrame)
@@ -515,6 +381,10 @@ int Overlay::capture() {
 }
 
 int Overlay::run() {
+  if (cli.isSet("validate-plugin"))
+    return validatePlugin(
+        QFileInfo(QDir(cli.value("validate-plugin")).absolutePath())
+            .fileName());
   const int warmup = cli.value("warmup").toInt();
   const int duration = cli.value("duration").toInt();
   const int hz = cli.value("simulate-hz").toInt();
@@ -549,7 +419,7 @@ int Overlay::run() {
     QTimer::singleShot(warmup, Qt::PreciseTimer, &focusOwner,
                        [this] { metrics.finishWarmup(manager); });
   if (!listener) {
-    console.fit(target->size());
+    console.fit(hudSize());
     console.setConnection(dev                   ? "Developer"
                           : live                ? "Connecting"
                           : cli.isSet("replay") ? "Replay"
@@ -664,7 +534,7 @@ int Overlay::run() {
     send(packet.name, packet.data);
   };
   if (simulate) {
-    feed.simulate(hz);
+    feed.simulate(hz, cli.isSet("simulate-motion"));
   } else if (cli.isSet("replay")) {
     if (mode != "live" || !feed.replay(cli.value("replay"), !duration))
       return 2;

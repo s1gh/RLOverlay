@@ -160,22 +160,6 @@ int main(int argc, char **argv) {
   ChatConfig saved;
   CHECK(!saved.enabled && saved.autoChannel == "off");
   saved.enabled = true;
-  QFile old(file);
-  CHECK(old.open(QIODevice::WriteOnly));
-  old.write(
-      R"({"enabled":true,"openKey":"y","messages":["gg","nice shot","good luck"]})");
-  old.close();
-  const auto migrated = ChatConfig::load(file);
-  CHECK(migrated.autoChannel == "off");
-  CHECK(migrated.enabled && migrated.channels.count("team") == 3);
-  CHECK(old.open(QIODevice::WriteOnly));
-  old.write(
-      R"({"keyMs":20,"autoMessage":"gg wp","autoChannel":"team","channels":["team","all","team"],"messages":["gg","nice shot","good luck"]})");
-  old.close();
-  const auto previous = ChatConfig::load(file);
-  CHECK(previous.autoChannel == "team");
-  CHECK(previous.messages.at(1) == "nice shot" &&
-        previous.channels.at(0) == "team");
   saved.autoChannel = "invalid";
   CHECK(!saved.save(file));
   saved.autoChannel = "team";

@@ -19,6 +19,7 @@ struct Placement {
   bool operator==(const Placement &) const = default;
   static Placement fromRect(QRect rect, QSize screen, QSize base,
                             bool hidden = false);
+  static QRect fitBase(QRect original, QSize monitor, QSize area);
   void multiplyScale(double factor);
   QRect rect(QSize screen, QSize base) const;
 };
@@ -69,7 +70,8 @@ public:
   void waitForHud(const QList<QWidget *> &widgets);
   void dismiss();
   void refreshSizes();
-  void refreshWidget(const QString &id, const QPixmap &image);
+  void refit(QSize area);
+  void refreshWidget(const QString &id, const QPixmap &image, QRect base = {});
 
 protected:
   bool eventFilter(QObject *, QEvent *) override;

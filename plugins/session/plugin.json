@@ -1,4 +1,5 @@
 {
+  "$schema": "../../sdk/plugin.schema.json",
   "api": 1,
   "visibility": {
     "match": true,

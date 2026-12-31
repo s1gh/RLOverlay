@@ -1,6 +1,7 @@
 #include "plugins.h"
 #include "events.h"
 #include "jsonfile.h"
+#include "manifest.h"
 #include <cmath>
 
 Plugins::Plugins(QDir directory, QString configPath, Api &game,
@@ -17,13 +18,14 @@ Plugins::Plugins(QDir directory, QString configPath, Api &game,
         parsed.isObject() && (!document.contains(root.absolutePath()) ||
                               document.value(root.absolutePath()).isObject());
     saved = document.value(root.absolutePath()).toObject();
-    if (root.absolutePath() == QDir("plugins").absolutePath())
-      renameBundledWidgets(saved);
   }
-  for (auto [id, info] : catalog().asKeyValueRange())
-    if (!info.persistStorageWhen.isEmpty())
+  // Disk data can be filtered only after its persistence key has been
+  // validated.
+  for (const auto &id : installedIds()) {
+    const auto info = PluginManifest::read(root.filePath(id));
+    if (info.error.isEmpty() && !info.persistStorageWhen.isEmpty())
       persistenceOptions.insert(id, info.persistStorageWhen);
-  // Ignore results saved by older versions unless persistence is enabled.
+  }
   saved = persistentConfig(saved);
   timer.setSingleShot(true);
   timer.setInterval(750);
@@ -40,20 +42,18 @@ Plugins::~Plugins() {
 
 QStringList Plugins::installedIds() const {
   root.refresh();
-  return root.entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name);
+  auto ids = root.entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name);
+  ids.removeIf(
+      [this](const QString &id) { return !root.exists(id + "/plugin.json"); });
+  return ids;
 }
 
 QMap<QString, Plugins::Info> Plugins::catalog() const {
   QMap<QString, Info> result;
   for (const auto &id : installedIds()) {
-    QFile manifest(root.filePath(id + "/plugin.json"));
-    if (!manifest.open(QIODevice::ReadOnly))
-      continue;
-    const auto spec = QJsonDocument::fromJson(manifest.readAll()).object();
-    result[id] = {spec["name"].toString().simplified(),
-                  spec["description"].toString().simplified(),
-                  spec["requiresPlayer"].toBool(),
-                  spec["persistStorageWhen"].toString()};
+    auto meta = PluginManifest::read(root.filePath(id));
+    result[id] = {meta.title, meta.description, meta.requiresPlayer,
+                  failures.value(id, meta.error)};
   }
   return result;
 }
@@ -166,11 +166,19 @@ QString Plugins::preview(const QString &id) {
   return {};
 }
 
+void Plugins::resetMatch() {
+  for (auto &data : inactiveMemory)
+    data.match = {};
+  for (const auto &plugin : active)
+    plugin->memory.match = {};
+}
+
 bool Plugins::resetAll() {
   if (!saveJson(file, {}))
     return false;
   timer.stop();
   dirty = false;
+  inactiveMemory.clear();
   document = {};
   saved = {};
   active.clear();
@@ -184,7 +192,8 @@ QString Plugins::load(QString id, std::optional<bool> enable,
   if (!valid)
     return "Invalid plugin data file: " + file;
   const auto ids = installedIds();
-  if (ids.isEmpty())
+  const bool startup = !started && id.isEmpty();
+  if (ids.isEmpty() && !root.exists())
     return "No plugins in " + root.absolutePath();
   if (!id.isEmpty() && !ids.contains(id))
     return "Unknown plugin: " + id;
@@ -207,16 +216,26 @@ QString Plugins::load(QString id, std::optional<bool> enable,
         return "Plugin disabled. Use plugin.enable " + id;
       continue;
     }
-    auto p = std::make_unique<Plugin>(root.filePath(key), api,
-                                      allowed.contains(key), motion, config);
+    const auto *previous = find(key);
+    const auto memory = previous ? previous->memory : inactiveMemory.value(key);
+    auto p = std::make_unique<Plugin>(
+        root.filePath(key), api, allowed.contains(key), motion, config, memory);
     if (!p->enabled) {
       if (!id.isEmpty())
         return "Plugin disabled. Use plugin.enable " + id;
       continue;
     }
     initialize(*p, api);
-    if (!p->error.isEmpty())
-      return key + " — " + p->error;
+    if (!p->error.isEmpty()) {
+      const auto message = key + " - " + p->error;
+      if (!startup)
+        return message;
+      failures[key] = p->error;
+      qWarning().noquote() << message;
+      if (warning)
+        warning(message);
+      continue;
+    }
     next.push_back(std::move(p));
   }
   if (clearStorage) {
@@ -238,11 +257,26 @@ QString Plugins::load(QString id, std::optional<bool> enable,
     if (!commit(id, config))
       return "Could not save plugin preferences";
   }
-  if (id.isEmpty())
+  // Keep transient values across disable/enable. A failed reload never
+  // publishes the candidate's memory.
+  for (const auto &p : active)
+    if (id.isEmpty() || p->id == id)
+      inactiveMemory[p->id] = p->memory;
+  started = true;
+  if (id.isEmpty()) {
+    if (!startup)
+      failures.clear();
     active.clear();
-  else
+  } else
     std::erase_if(active, [&](const auto &p) { return p->id == id; });
+  if (!id.isEmpty())
+    failures.remove(id);
   for (auto &p : next) {
+    inactiveMemory.remove(p->id);
+    if (p->persistStorageWhen.isEmpty())
+      persistenceOptions.remove(p->id);
+    else
+      persistenceOptions[p->id] = p->persistStorageWhen;
     p->storageChanged = [this] { scheduleSave(); };
     if (p->storage != saved.value(p->id).toObject().value("storage").toObject())
       scheduleSave();
@@ -373,7 +407,7 @@ QString Plugins::execute(const QString &line) {
     for (auto key : installedIds()) {
       auto *p = find(key);
       lines << key + "\t" +
-                   (!p                   ? "Disabled"
+                   (!p                   ? failures.value(key, "Disabled")
                     : p->error.isEmpty() ? "Enabled"
                                          : p->error);
     }
@@ -423,7 +457,8 @@ QString Plugins::execute(const QString &line) {
   return "Unknown plugin command";
 }
 
-QString Plugins::saveVisibility(const QString &id, const QJsonObject &overrides) {
+QString Plugins::saveVisibility(const QString &id,
+                                const QJsonObject &overrides) {
   auto *p = find(id);
   if (!p && !installedIds().contains(id))
     return "Unknown plugin: " + id;

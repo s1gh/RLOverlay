@@ -45,7 +45,7 @@ void Overlay::watchScreen(QScreen *screen) {
       editor->finish(false);
     profile.api.display = screenInfo(screen);
     arrange();
-    console.fit(screen->size());
+    console.fit(hudSize());
     if (settings && settings->isVisible())
       settings->open();
   };
@@ -59,27 +59,70 @@ void Overlay::watchScreen(QScreen *screen) {
                    });
 }
 
-void Overlay::selectScreen(QScreen *screen) {
-  if (!screen || screen == target)
+void Overlay::selectScreen(QScreen *screen, QRect client) {
+  const bool changedMonitor = screen != target;
+  if (!screen || (!changedMonitor && client == gameClient))
     return;
+#ifdef Q_OS_WIN
+  const auto offset = client.topLeft() - gameClient.topLeft();
+  const bool moved = !changedMonitor && gameClient.size() == client.size();
+  gameClient = client;
+  qApp->setProperty("gameOffset", client.topLeft());
+  if (moved) {
+    // Dragging the title bar must not reflow widgets or interrupt panel input.
+    const QPoint origin = screen->geometry().topLeft() + client.topLeft();
+    for (auto &p : manager.active)
+      p->move(origin + p->placed.topLeft());
+    if (panelSurface)
+      panelSurface->move(origin);
+    else {
+      console.move(console.pos() + offset);
+      if (settings)
+        settings->move(settings->pos() + offset);
+    }
+    if (editor)
+      editor->move(origin);
+    if (settings)
+      settings->updatePlayerNotice(true);
+    return;
+  }
+#endif
   const bool editing = editor != nullptr;
-  suspendEditor();
-  target = screen;
-  qApp->setProperty("targetMonitor", screen->name());
-  store = LayoutStore(file, screen->name(), store.name());
-  profile.api.display = screenInfo(screen);
+  if (changedMonitor) {
+    suspendEditor();
+    target = screen;
+    qApp->setProperty("targetMonitor", screen->name());
+    store = LayoutStore(file, screen->name(), store.name());
+    profile.api.display = screenInfo(screen);
+    qInfo() << "Overlay monitor" << screen->name() << screen->size();
+  }
   arrange(!editing);
-  console.fit(screen->size());
-  if (settings && settings->isVisible())
-    settings->open();
-  if (editing)
-    edit();
-  qInfo() << "Overlay monitor" << screen->name() << screen->size();
+  console.fit(hudSize());
+  if (settings && settings->isVisible()) {
+    if (changedMonitor)
+      settings->open();
+    else
+      settings->fit();
+  }
+  if (editing) {
+    if (changedMonitor)
+      edit();
+    else
+      refitEditor();
+  }
 }
 
 void Overlay::watchMonitors() {
   if (!cli.isSet("monitor"))
-    focus.selectScreen = [this](QScreen *screen) { selectScreen(screen); };
+    focus.selectScreen = [this](QScreen *screen, QRect client) {
+      selectScreen(screen, client);
+    };
+#ifdef Q_OS_WIN
+  else
+    focus.selectScreen = [this](QScreen *screen, QRect client) {
+      selectScreen(target, screen == target ? client : QRect{});
+    };
+#endif
   for (auto *screen : qApp->screens())
     watchScreen(screen);
   QObject::connect(qApp, &QGuiApplication::screenAdded, &focusOwner,

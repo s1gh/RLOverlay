@@ -1,5 +1,6 @@
 #pragma once
 #include <QFileSystemWatcher>
+#include <QMap>
 #include <QTimer>
 #include <functional>
 
@@ -8,6 +9,7 @@ class Preview {
 public:
   std::function<void()> reload;
   Preview();
+  static const QMap<QString, QString> scenarios;
   void watch(const QString &path);
 
 private:

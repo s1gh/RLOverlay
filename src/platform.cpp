@@ -214,6 +214,9 @@ void positionWindow(QWidget &widget, QPoint origin, bool interactive) {
     widget.hide();
     widget.setScreen(target);
   }
+#ifdef Q_OS_WIN
+  origin += qApp->property("gameOffset").toPoint();
+#endif
   widget.move(target->geometry().topLeft() + origin);
 #ifdef Q_OS_WIN
   const BOOL disabled = TRUE;

@@ -6,6 +6,8 @@
 QMap<QString, QString> Overlay::arguments(const QStringList &words) {
   QMap<QString, QString> values;
   const auto &cmd = words.first();
+  if (dev && cmd == "scenario" && words.size() == 1)
+    return Preview::scenarios;
   if (dev && cmd == "events.emit" && words.size() == 1) {
     for (const auto &event : Api::rawEvents)
       values[event] = "Simulate Stats API packet";
@@ -42,13 +44,13 @@ QString Overlay::confirmation(const QString &cmd) {
     return "Erase " + source + " storage for " + cmd.section(' ', 1) +
            " across all accounts. Keep settings and layouts.";
   if (cmd.startsWith("plugin.reset ") && cmd.count(' ') == 1)
-    return "Restore default settings and visibility for " + cmd.section(' ', 1) +
-           ". Keep saved data.";
+    return "Restore default settings and visibility for " +
+           cmd.section(' ', 1) + ". Keep saved data.";
   if (cmd == "bind reset")
     return "Restore all default shortcuts.";
-  if (account.isEmpty())
-    return {};
-  const auto scope = " (" + source + " account " + account + ").";
+  const auto scope = account.isEmpty()
+                         ? QString("?")
+                         : " (" + source + " account " + account + ").";
   if (cmd == "player.history.reset")
     return "Erase encounter history and keep notes" + scope;
   const auto key = cmd.section(' ', 0, 0);
@@ -59,9 +61,9 @@ QString Overlay::confirmation(const QString &cmd) {
       return description + scope;
     return manager.commands().value(key, "Run " + cmd) + scope;
   }
-  if (cmd.startsWith("plugin.rivals.note ") && cmd.endsWith(" -") &&
-      cmd.count(' ') == 2)
-    return "Clear the note for opponent " + cmd.section(' ', 1, 1) + scope;
+  if (key.startsWith("plugin.") && key.count('.') == 2)
+    if (auto *plugin = manager.find(key.section('.', 1, 1)))
+      return plugin->confirmation(key.section('.', 2), cmd.section(' ', 1));
   return {};
 }
 
@@ -203,6 +205,17 @@ void Overlay::execute(const QString &cmd) {
     }
     previewId = id;
     preview->reload();
+  } else if (dev && command == "scenario") {
+    if (manager.active.empty())
+      console.write("Select a plugin with plugin.preview first",
+                    Console::Warning);
+    else if (!Preview::scenarios.contains(args))
+      console.write("Use scenario " + Preview::scenarios.keys().join(" | "),
+                    Console::Warning);
+    else {
+      playScenario(args);
+      console.write("Scenario " + args);
+    }
   } else if (dev && command == "events.emit") {
     const auto event = cmd.section(' ', 1, 1, QString::SectionSkipEmpty);
     auto json = cmd.section(' ', 2, -1, QString::SectionSkipEmpty);
