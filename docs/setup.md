@@ -34,13 +34,13 @@ and setup instructions.
 
 ## First launch on Linux
 
-Run `./build/rloverlay` without arguments. With no selected account or previous setup, the connection window opens first. Choose **Continue to overlay** to reach the launcher. Use **Game setup** in the launcher to change the port or browse for your installation later. You can also start with `./build/rloverlay --setup` or use **Settings → Game setup** during live play.
+Run `./build/rloverlay` without arguments. The launcher opens on **Game setup** if you have no selected account or previous setup. Use the same tab to change the port later. You can also start with `./build/rloverlay --setup` or use **Settings → Game setup** in the game.
 
 1. Choose your installation. RLOverlay checks Steam libraries, Heroic/Legendary and common Lutris configurations, including Flatpak locations. Wine and Proton prefix copies appear separately. Start with the game installation. Only the selected file is edited.
-2. To override detection, enter a game directory, a `TAGame/Config` directory, or the exact path to `TAStatsAPI.ini` or `DefaultStatsAPI.ini`. The standalone window also has **Browse**.
+2. To override detection, enter a game directory, a `TAGame/Config` directory, or the exact path to `TAStatsAPI.ini` or `DefaultStatsAPI.ini`. Use **Browse** in the desktop launcher to select a file.
 3. Enter the WebSocket port (default 49124). **Save overlay only** remembers the path and port without touching the game. You can clear the path to save just the port. In live settings a port change reconnects immediately. The next launch uses the saved port unless you specify `--port`.
 4. If needed, **Apply to game** also updates the selected INI file. It preserves a positive packet rate, enables 60 Hz when disabled and leaves TCP settings alone. The ports must differ. Restart Rocket League if it was running.
-5. Choose **Continue to overlay**. With no selected account, the Player page opens when Rocket League gains focus. Enter Free Play and follow the prompt to select your account.
+5. Enter Free Play, then open **Player** in the launcher to select your account. With the standalone setup wizard, choose **Continue to overlay** first.
 
 Path and port preferences are stored in `game.json` alongside `layouts.json`. Before editing, RLOverlay copies the original file to the same location with `.rloverlay.bak` appended. **Restore backup** requires confirmation, restores the original file and removes that backup on success. It keeps the overlay port. Restart the game after restoring. If the game file has diverged from the expected edits, compare it with the backup manually before making further changes.
 

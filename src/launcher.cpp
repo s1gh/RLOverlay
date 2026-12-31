@@ -6,6 +6,7 @@
 #include <QLocalSocket>
 #include <QPainter>
 #include <QProcess>
+#include <QScreen>
 #include <QStandardPaths>
 #ifdef Q_OS_WIN
 #include <windows.h>
@@ -22,70 +23,24 @@ Launcher::Launcher(Overlay &session) : app(session) {
   setWindowFlags(Qt::Window | Qt::WindowMinimizeButtonHint |
                  Qt::WindowCloseButtonHint);
   auto *box = new QVBoxLayout(this);
-  box->setContentsMargins(24, 22, 24, 20);
-  box->setSpacing(18);
-  auto *head = row(box);
-  auto *logo = label({});
-  logo->setPixmap(windowIcon().pixmap({40, 40}, devicePixelRatioF()));
-  head->addWidget(logo);
-  head->addWidget(label("RLOverlay", "brand"));
-  head->addWidget(label("v" + qApp->applicationVersion(), "version"));
-  head->addStretch();
-  updates = button("Updates", "updates", [this] { openSettings()->openUpdates(); });
-  head->addWidget(updates);
-
-  auto *card = new QFrame;
-  card->setObjectName("connection");
-  auto *content = new QVBoxLayout(card);
-  content->setContentsMargins(18, 18, 18, 18);
-  content->setSpacing(9);
-  auto *line = row(content);
-  pulse = label({});
-  pulse->setFixedSize(16, 16);
-  line->addWidget(pulse);
-  status = label({}, "status");
-  line->addWidget(status, 1);
-  port = label({}, "port");
-  line->addWidget(port);
-  detail = label({}, "detail");
-  detail->setWordWrap(false);
-  content->addWidget(detail);
-  summary = label({}, "summary");
-  content->addWidget(summary);
-  box->addWidget(card);
-
-  auto *bindings = row(box);
-  const QStringList names{"Console", "Toggle HUD", "Edit HUD"};
-  for (int i = 0; i < 3; ++i) {
-    if (i)
-      bindings->addStretch();
-    keys[i] = label({}, "key");
-    keys[i]->setWordWrap(false);
-    keys[i]->setFixedHeight(29);
-    bindings->addWidget(keys[i]);
-    auto *caption = label(names[i]);
-    caption->setWordWrap(false);
-    bindings->addWidget(caption);
-  }
-  separator(box);
-  auto *foot = row(box);
-  foot->addWidget(button("Exit", "exit", [] { qApp->quit(); }));
-  foot->addStretch();
-#ifdef Q_OS_LINUX
-  foot->addWidget(button("Game setup", "gameSetupButton",
-                         [this] { openSettings()->openGameSetup(); }));
-#endif
-  foot->addWidget(
-      button("Settings", "settingsButton", [this] { openSettings(); }));
-  minimize =
-      button("Minimize to tray", "minimize", [this] { minimizeToTray(); });
-  foot->addWidget(minimize);
+  box->setContentsMargins(0, 0, 0, 0);
+  options = new Settings(session, this, dashboard());
+  box->addWidget(options);
+  resize(QSize(972, 664).boundedTo(screen()->availableGeometry().size() -
+                                  QSize(20, 50)));
+  setMinimumSize(QSize(780, 520).boundedTo(size()));
 
   tray.setIcon(windowIcon());
   tray.setContextMenu(&menu);
   menu.addAction("Open RLOverlay", this, &Launcher::restore);
-  menu.addAction("Settings", this, [this] { openSettings(); });
-  menu.addAction("Updates", this, [this] { openSettings()->openUpdates(); });
+  menu.addAction("Plugins", this, [this] {
+    restore();
+    options->openPlugins();
+  });
+  menu.addAction("Updates", this, [this] {
+    restore();
+    options->openUpdates();
+  });
   menu.addSeparator();
   menu.addAction("Exit RLOverlay", qApp, &QCoreApplication::quit);
   connect(&tray, &QSystemTrayIcon::activated, this,
@@ -106,7 +61,74 @@ Launcher::Launcher(Overlay &session) : app(session) {
   });
   refresh.setInterval(1000);
   applyTheme();
-  setFixedWidth(520);
+}
+
+QWidget *Launcher::dashboard() {
+  auto *home = new QWidget;
+  home->setObjectName("dashboard");
+  auto *box = new QVBoxLayout(home);
+  box->setContentsMargins(0, 22, 0, 22);
+  box->setSpacing(18);
+  auto *card = new QFrame;
+  card->setObjectName("connection");
+  auto *content = new QVBoxLayout(card);
+  content->setContentsMargins(22, 18, 22, 18);
+  content->setSpacing(8);
+  auto *line = row(content);
+  pulse = label({});
+  pulse->setFixedSize(16, 16);
+  line->addWidget(pulse);
+  status = label({}, "status");
+  line->addWidget(status, 1);
+  port = label({}, "port");
+  port->setWordWrap(false);
+  line->addWidget(port);
+  detail = label({});
+  content->addWidget(detail);
+  summary = label({}, "summary");
+  content->addWidget(summary);
+  box->addWidget(card);
+
+  auto *cards = row(box);
+  cards->setSpacing(16);
+  auto section = [cards](const QString &title) {
+    auto *frame = new QFrame;
+    frame->setObjectName("updateGroup");
+    cards->addWidget(frame, 1);
+    auto *column = new QVBoxLayout(frame);
+    column->setContentsMargins(22, 18, 22, 18);
+    column->setSpacing(12);
+    column->addWidget(label(title, "stepTitle"));
+    return column;
+  };
+  auto *bindings = section("In-game shortcuts");
+  const QStringList names{"Console", "Toggle HUD", "Edit HUD"};
+  for (int i = 0; i < 3; ++i) {
+    auto *binding = row(bindings);
+    binding->addWidget(label(names[i]), 1);
+    keys[i] = label({}, "consoleKey");
+    keys[i]->setWordWrap(false);
+    keys[i]->setAlignment(Qt::AlignCenter);
+    keys[i]->setMinimumWidth(44);
+    binding->addWidget(keys[i]);
+  }
+  auto *tools = section("Overlay");
+  plugins = label({});
+  tools->addWidget(plugins);
+  tools->addWidget(button("Manage plugins", "settingsButton",
+                          [this] { options->openPlugins(); }));
+  updates = button("Check for updates", "updates",
+                   [this] { options->openUpdates(); });
+  tools->addWidget(updates);
+  box->addStretch();
+  separator(box);
+  auto *foot = row(box);
+  foot->addWidget(button("Exit RLOverlay", "exit", [] { qApp->quit(); }, "quiet"));
+  foot->addStretch();
+  minimize = button("Minimize to tray", "minimize",
+                    [this] { minimizeToTray(); }, "primary");
+  foot->addWidget(minimize);
+  return home;
 }
 
 bool Launcher::claim() {
@@ -161,6 +183,7 @@ void Launcher::start() {
     minimize->setText("Minimize");
   connectionChanged();
   refreshStatus();
+  options->open();
   show();
 #ifdef Q_OS_WIN
   if (qApp->platformName() == "windows") {
@@ -175,23 +198,8 @@ void Launcher::applyTheme() {
   theme = app.console.appearance().theme;
   setStyleSheet(theme->panelStyle(R"(
     #launcher {background:@base;}
-    QLabel {color:@muted;font-size:14px;}
-    #brand {color:@text;font-weight:700;font-size:23px;}
-    #version, #port {font-size:13px;}
-    #connection {background:@surface;border:1px solid @border;border-radius:13px;}
-    #status {color:@text;font-size:20px;font-weight:700;}
-    #detail {color:@text;font-size:14px;}
-    #summary {font-size:13px;}
-    #key {padding:4px 8px;border-radius:5px;background:@surface;color:@text;
-          font-size:13px;font-weight:600;border:1px solid @border;}
-    #separator {background:@border;}
-    QPushButton {color:@text;background:@surface;font-size:14px;font-weight:600;
-                 padding:8px 15px;border:1px solid @border;border-radius:7px;}
-    QPushButton:hover {background:@hover;}
-    #exit {background:transparent;color:@muted;border-color:transparent;}
-    #exit:hover {color:@error;background:@surface;}
-    #minimize {color:@base;background:@accent;border-color:@accent;}
-    QPushButton:focus, #minimize:hover, #exit:focus {border-color:@text;}
+    #connection {background:qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 @surface,stop:1 @base);
+                 border:1px solid @border;border-radius:13px;}
   )"));
 }
 
@@ -206,8 +214,10 @@ void Launcher::refreshStatus() {
   const auto message =
       online ? app.rate.description(app.metrics.elapsed()) : progress.detail;
   detail->setToolTip(message);
-  detail->setText(
-      detail->fontMetrics().elidedText(message, Qt::ElideRight, 430));
+  detail->setText(message);
+  const auto count = app.manager.active.size();
+  plugins->setText(count == 1 ? "1 widget enabled"
+                              : QString("%1 widgets enabled").arg(count));
   const auto seconds = QString::number(progress.elapsedMs / 1000., 'f', 1);
   auto stats = online ? QString("Connected in %1 s  ·  %2 attempt%3")
                             .arg(seconds)
@@ -245,7 +255,7 @@ void Launcher::refreshStatus() {
 
 void Launcher::updatesChanged() {
   const int n = app.updates.count();
-  updates->setText(n ? QString("Updates (%1)").arg(n) : "Updates");
+  updates->setText(n ? QString("View updates (%1)").arg(n) : "Check for updates");
   if (options)
     options->updatesChanged();
 }
@@ -258,23 +268,12 @@ void Launcher::connectionChanged() {
     refreshStatus();
 }
 
-Settings *Launcher::openSettings() {
-  restore();
-  if (!options)
-    options = new Settings(app, this);
-  if (!options->isVisible())
-    options->open();
-  return options;
-}
-
 void Launcher::restore() {
-  showNormal();
-  QWidget *window = this;
-  if (options && options->isVisible())
-    window = options;
+  if (isMinimized() || !isVisible())
+    showNormal();
   if (!qApp->platformName().startsWith("wayland"))
-    window->raise();
-  window->activateWindow();
+    raise();
+  activateWindow();
 }
 
 void Launcher::showEvent(QShowEvent *) {
@@ -286,8 +285,6 @@ void Launcher::hideEvent(QHideEvent *) { refresh.stop(); }
 
 void Launcher::minimizeToTray() {
   if (tray.isVisible() && QSystemTrayIcon::isSystemTrayAvailable()) {
-    if (options)
-      options->hide();
     hide();
   } else if (!isMinimized())
     showMinimized();

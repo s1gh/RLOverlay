@@ -19,6 +19,7 @@ public:
   void restore();
   void updatesChanged();
   void connectionChanged();
+  void minimizeToTray();
   Settings *options = nullptr;
 
 protected:
@@ -33,12 +34,11 @@ private:
   QMenu menu;
   QSystemTrayIcon tray;
   QTimer refresh;
-  QLabel *status, *detail, *summary, *pulse, *port;
+  QLabel *status, *detail, *summary, *pulse, *port, *plugins;
   QLabel *keys[3];
   QPushButton *updates, *minimize;
   const Theme *theme = nullptr;
   void refreshStatus();
-  Settings *openSettings();
-  void minimizeToTray();
+  QWidget *dashboard();
   void applyTheme();
 };

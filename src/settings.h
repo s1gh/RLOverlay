@@ -14,7 +14,10 @@ class QVBoxLayout;
 
 class Settings final : public QWidget {
 public:
-  explicit Settings(Overlay &session, QWidget *desktopOwner = nullptr);
+  explicit Settings(Overlay &session, QWidget *desktopOwner = nullptr,
+                    QWidget *dashboard = nullptr);
+  void openPlugins();
+  void openHome();
   void openUpdates();
   void openGameSetup();
   void open();
@@ -29,6 +32,8 @@ public:
 protected:
   void keyPressEvent(QKeyEvent *event) override;
   void hideEvent(QHideEvent *event) override;
+  void showEvent(QShowEvent *event) override;
+  void resizeEvent(QResizeEvent *event) override;
 
 private:
   enum Page {
@@ -39,10 +44,12 @@ private:
     DataPage,
     AppearancePage,
     UpdatesPage,
-    GamePage
+    GamePage,
+    HomePage
   };
   Overlay &app;
   const bool desktop;
+  QWidget *home;
   PanelInput panelInput{*this};
   Page page = PluginsPage;
   QString selected;

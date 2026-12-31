@@ -757,19 +757,28 @@ void Focus::watch(QObject &owner, Gate &gate) {
     auto *launcher = window<Launcher>();
     CHECK(launcher && launcher->isVisible() && !registered);
     CHECK(!launcher->windowIcon().pixmap(32).isNull());
-    CHECK(launcher->findChild<QLabel *>("status")->text().contains("Connecting"));
-    CHECK(launcher->findChild<QLabel *>("port")->text().contains("49124"));
-    CHECK(launcher->findChild<QLabel *>("summary")->text().contains("Attempt"));
-    auto *key = launcher->findChild<QLabel *>("key");
-    CHECK(key->width() >= key->fontMetrics().horizontalAdvance(key->text()) + 16);
+    const auto hasText = [launcher](const QString &id, const QString &value) {
+      auto *label = launcher->findChild<QLabel *>(id);
+      return label && label->text().contains(value);
+    };
+    CHECK(hasText("status", "Connecting"));
+    CHECK(hasText("port", "49124"));
+    CHECK(hasText("summary", "Attempt"));
+    auto *key = launcher->findChild<QLabel *>("consoleKey");
+    CHECK(key && key->width() >= key->fontMetrics().horizontalAdvance(key->text()) + 16);
     if (auto path = qEnvironmentVariable("TEST_LAUNCHER_PNG"); !path.isEmpty())
       CHECK(launcher->grab().save(path));
-    launcher->findChild<QPushButton *>("settingsButton")->click();
+    auto *home = launcher->findChild<QWidget *>("dashboard");
+    CHECK(home && home->isVisible());
+    auto *manage = launcher->findChild<QPushButton *>("settingsButton");
+    CHECK(manage);
+    manage->click();
     auto *options = launcher->options;
-    CHECK(options && options->isVisible() && options->isWindow());
-    CHECK(options->property("desktopWindow").toBool() && !gate.active);
+    CHECK(options && options->isVisible() && options->window() == launcher);
+    CHECK(!home->isVisible() && !gate.active);
+    CHECK(options->findChild<QWidget *>("pluginLibrary"));
 #ifdef Q_OS_LINUX
-    launcher->findChild<QPushButton *>("gameSetupButton")->click();
+    launcher->findChild<QPushButton *>("page-7")->click();
     CHECK(options->findChild<QWidget *>("gameSetup"));
     CHECK(options->findChild<QPushButton *>("browseConfig"));
     auto *port = options->findChild<QLineEdit *>("webPort");
@@ -789,10 +798,15 @@ void Focus::watch(QObject &owner, Gate &gate) {
     CHECK(toggle && toggle->isCheckable() && !library->isAncestorOf(toggle));
     if (auto path = qEnvironmentVariable("TEST_PLUGINS_PNG"); !path.isEmpty()) {
       QCoreApplication::processEvents();
-      CHECK(options->grab().save(path));
+      CHECK(launcher->grab().save(path));
     }
     options->findChild<QPushButton *>("done")->click();
-    CHECK(!options->isVisible());
+    CHECK(home->isVisible() && launcher->isVisible());
+    launcher->findChild<QPushButton *>("updates")->click();
+    auto *check = options->findChild<QPushButton *>("checkUpdates");
+    CHECK(!home->isVisible() && check && check->window() == launcher);
+    options->findChild<QPushButton *>("done")->click();
+    CHECK(home->isVisible());
     launcher->findChild<QPushButton *>("minimize")->click();
     CHECK(launcher->isMinimized() || !launcher->isVisible());
     launcher->restore();

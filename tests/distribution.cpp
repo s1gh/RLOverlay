@@ -259,10 +259,16 @@ int main(int argc, char **argv) {
     updates.check();
     wait();
     CHECK(updates.lastCheck.isValid() && !updates.checking);
-    CHECK(updates.appIssue == "No public release found.");
+    CHECK(updates.appIssue.isEmpty() && updates.app.version.isEmpty());
     CHECK(updates.registryIssue == "Plugin registry unavailable.");
     CHECK(!updates.status.contains("https://") &&
           !updates.status.contains("up to date"));
+    responses["https://raw.githubusercontent.com/s1gh/RLOverlay/main/registry/"
+              "plugins.json"] = catalog({});
+    updates.check();
+    wait();
+    CHECK(updates.registryIssue.isEmpty() && updates.appIssue.isEmpty());
+    CHECK(updates.count() == 0 && updates.status == "No updates available");
     responses = published;
     updates.check();
     wait();

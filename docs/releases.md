@@ -16,14 +16,15 @@ Choose a package from [GitHub Releases](https://github.com/s1gh/RLOverlay/releas
 
 ### Desktop launcher
 
-Start **RLOverlay** on Windows or Linux to see the Stats API connection, your
-shortcuts and the current update rate. **Settings** and **Updates** work
-before Rocket League starts. On Linux, **Game setup** lets you configure the
-connection from the launcher. Open the HUD editor from inside the game.
+Start **RLOverlay** on Windows or Linux. **Home** shows your Stats API
+connection, shortcuts and enabled widget count. Use the tabs to manage
+plugins, layouts, shortcuts, player settings, saved data, appearance and
+updates in the same window. Press **Esc** to return home. On Linux, use
+**Game setup** to configure the connection. Open the HUD editor in game.
 
 Minimize or close the window to keep the overlay running in the notification
 area. Click the RL icon or launch RLOverlay again to restore the window.
-Right-click the icon for **Settings**, **Updates** or **Exit RLOverlay**.
+Right-click the icon for **Plugins**, **Updates** or **Exit RLOverlay**.
 If the notification area is unavailable, minimize keeps the window on the
 taskbar and closing it exits the app.
 
@@ -44,7 +45,7 @@ The AppImage and archive use the same Debian 13 build targeting recent glibc dis
 
 Open **Settings → Updates**. Live sessions check GitHub shortly after launch and every 12 hours. The console announces new versions and the Updates tab shows a count. Turn off **Check automatically** to use manual checks only.
 
-To check without Rocket League, close the running overlay and open **RLOverlay Updates** from the Windows Start menu, use the **Check for updates** desktop action on Linux, or run one of the commands below. This opens only the update window. It checks immediately without connecting to the game or registering shortcuts.
+Open **Updates** in the launcher at any time, even before starting Rocket League. For a standalone check, close the running overlay and open **RLOverlay Updates** from the Windows Start menu, use the **Check for updates** desktop action on Linux, or run one of the commands below. This opens only the update window. It checks immediately without connecting to the game or registering shortcuts.
 
 ```powershell
 .\build-msvc\Release\rloverlay.exe --updates

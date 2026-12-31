@@ -202,18 +202,20 @@ void Settings::updatesPage(QVBoxLayout *body) {
   const auto appDetail = commonIssue        ? ""
                          : updates.checking ? "Checking for a release…"
                          : !updates.appIssue.isEmpty() ? updates.appIssue
+                         : checked && r.version.isEmpty() ? "No stable release published yet."
                          : upgrade ? "Version " + r.version + " is available."
                          : checked ? "You're running the latest version."
                                    : "Installed version";
   auto *host = component(list, symbol(Symbol::App, theme), "RLOverlay",
                          "v" + current, appDetail, !updates.appIssue.isEmpty());
-  host->addWidget(button(
-      "Release notes ↗", "appReleases",
-      [] {
-        QDesktopServices::openUrl(
-            QUrl("https://github.com/s1gh/RLOverlay/releases/latest"));
-      },
-      "quiet"));
+  if (!r.version.isEmpty())
+    host->addWidget(button(
+        "Release notes ↗", "appReleases",
+        [] {
+          QDesktopServices::openUrl(
+              QUrl("https://github.com/s1gh/RLOverlay/releases/latest"));
+        },
+        "quiet"));
   if (upgrade) {
     if (!updates.ready.isEmpty()) {
       const auto path = updates.ready;

@@ -286,7 +286,7 @@ void Overlay::action(int id) {
     return;
   if (launcher && launcher->options && launcher->options->isVisible() &&
       (id == 1 || id == 3 || id == openSettings))
-    launcher->options->hide();
+    launcher->options->openHome();
   if (closingEditor)
     closingEditor->dismiss();
   if (settings && settings->isVisible() && settings->captureShortcut(id))
@@ -489,7 +489,10 @@ int Overlay::run() {
 #ifdef Q_OS_LINUX
     const bool first = !connection.seen && profile.api.player.isEmpty() &&
                        QCoreApplication::arguments().size() == 1;
-    if (first || cli.isSet("setup")) {
+    if (first && launcher) {
+      launcher->options->openGameSetup();
+      onboarding = true;
+    } else if (cli.isSet("setup")) {
       if (!GameSetup::welcome(path, connection))
         return 0;
       onboarding = profile.api.player.isEmpty();

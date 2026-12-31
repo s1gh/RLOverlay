@@ -24,6 +24,7 @@ const QString registryUrl = "https://raw.githubusercontent.com/s1gh/RLOverlay/"
                             "main/registry/plugins.json";
 const QString latestUrl =
     "https://api.github.com/repos/s1gh/RLOverlay/releases/latest";
+const QString noRelease = "No stable release published yet.";
 constexpr int maxApp = 256 * 1024 * 1024;
 bool validHash(const QString &s) {
   static const QRegularExpression sha(R"(\A[a-f0-9]{64}\z)");
@@ -232,7 +233,7 @@ void Updates::get(QUrl url, int limit, Callback callback, int redirects) {
                   .toInt();
           const auto url = reply->url().toString();
           if (code == 404)
-            callback({}, url == latestUrl     ? "No public release found."
+            callback({}, url == latestUrl     ? noRelease
                          : url == registryUrl ? "Plugin registry unavailable."
                                               : "Release file unavailable.");
           else if (code == 403 || code == 429)
@@ -280,6 +281,7 @@ void Updates::complete() {
                ? "Couldn't check for updates"
            : !appIssue.isEmpty() || !registryIssue.isEmpty()
                ? "Some checks failed"
+           : app.version.isEmpty() ? "No updates available"
                : "You're up to date";
   if (changed)
     changed(n > 0);
@@ -298,7 +300,11 @@ void Updates::check() {
     changed(false);
   get(QUrl(latestUrl), 1024 * 1024, [this](QByteArray bytes, QString error) {
     Release latest;
-    if (error.isEmpty())
+    // GitHub returns 404 until the first stable release. Plugin releases
+    // can already be available during this period.
+    if (error == noRelease)
+      error.clear();
+    else if (error.isEmpty())
       error = parseApp(bytes, platform(), latest);
     if (latest.version != app.version || latest.sha256 != app.sha256)
       ready.clear();
