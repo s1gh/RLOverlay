@@ -73,31 +73,11 @@ jobs:
           $env:QT_QPA_FONTDIR = "$env:WINDIR\Fonts"
           ctest --test-dir build-msvc -C Release --output-on-failure --no-tests=error
       - name: Stage, smoke test and package
-        id: package
         if: "!cancelled() && steps.compile.outcome == 'success'"
         shell: pwsh
         run: |
           $env:PATH = ($env:PATH.Split(';') | Where-Object { $_ -notlike "$env:QT_ROOT_DIR*" }) -join ';'
           ./packaging/windows.ps1
-      - name: Test extracted ZIP, installed application and uninstall
-        if: "!cancelled() && steps.package.outcome == 'success'"
-        shell: pwsh
-        run: |
-          $env:QT_PLUGIN_PATH = $null
-          $env:PATH = ($env:PATH.Split(';') | Where-Object { $_ -notlike "$env:QT_ROOT_DIR*" }) -join ';'
-          $packages = 'build-msvc/packages'
-          $zip = Join-Path $env:RUNNER_TEMP 'RLOverlay ZIP'
-          Expand-Archive "$packages/RLOverlay-Windows-x64.zip" -DestinationPath $zip
-          python tests/packages.py "$zip/rloverlay.exe"
-          if ($LASTEXITCODE) { throw 'ZIP test failed' }
-          $app = Join-Path $env:RUNNER_TEMP 'RLOverlay Install'
-          $argsList = '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'
-          $setup = Start-Process "$packages/RLOverlay-Setup-x64.exe" -WindowStyle Hidden -Wait -PassThru -ArgumentList ($argsList + "/DIR=`"$app`"")
-          if ($setup.ExitCode) { throw 'Installation failed' }
-          python tests/packages.py "$app/rloverlay.exe"
-          if ($LASTEXITCODE) { throw 'Installed application test failed' }
-          $remove = Start-Process "$app/unins000.exe" -WindowStyle Hidden -Wait -PassThru -ArgumentList $argsList
-          if ($remove.ExitCode -or (Test-Path "$app/rloverlay.exe")) { throw 'Uninstall failed' }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: windows
@@ -129,15 +109,13 @@ jobs:
         run: ctest --test-dir build --output-on-failure --no-tests=error
       # Report packaging failures in the same run. The job still fails on any
       # test failure and only successful jobs can upload or publish packages.
-      - name: Build and test Arch package
+      - name: Build Arch package
         if: "!cancelled() && steps.compile.outcome == 'success' && !startsWith(github.ref, 'refs/tags/plugin-')"
         shell: bash
         run: |
           useradd -m builder
           chown -R builder:builder build
           sudo -u builder bash packaging/linux.sh arch
-          pacman -U --noconfirm build/packages/*.pkg.tar.zst
-          python tests/packages.py /usr/bin/rloverlay
           mkdir -p artifacts
           cp build/packages/*.tar.* artifacts/
           sed -n 's/^CMAKE_PROJECT_VERSION:STATIC=//p' build/CMakeCache.txt > artifacts/version.txt
@@ -197,17 +175,10 @@ jobs:
           cmake --build build --parallel 2
       - name: Run Debian tests
         run: ctest --test-dir build --output-on-failure --no-tests=error
-      - name: Build and test the AppImage and archive
+      - name: Build the AppImage and archive
         if: "!cancelled() && steps.compile.outcome == 'success'"
         shell: bash
-        run: |
-          bash packaging/linux.sh portable
-          archive=$(mktemp -d)
-          tar -xzf build/packages/RLOverlay-Linux-x86_64.tar.gz -C "$archive"
-          python3 tests/packages.py "$archive/RLOverlay/rloverlay"
-          image="$PWD/build/packages/RLOverlay-x86_64.AppImage"
-          (cd "$archive" && "$image" --appimage-extract >/dev/null)
-          python3 tests/packages.py "$archive/squashfs-root/AppRun"
+        run: bash packaging/linux.sh portable
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: portable
@@ -216,13 +187,95 @@ jobs:
             build/packages/*.tar.gz
           if-no-files-found: error
 
+  # Download the actual artifacts in jobs that have never installed a Qt SDK.
+  windows-runtime:
+    needs: windows
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: windows
+          path: packages
+      - name: Test the standalone ZIP
+        shell: pwsh
+        run: |
+          $zip = Join-Path $env:RUNNER_TEMP 'RLOverlay ZIP'
+          Expand-Archive packages/RLOverlay-Windows-x64.zip -DestinationPath $zip
+          python tests/packages.py "$zip/rloverlay.exe" "$zip/plugins"
+      - name: Test setup, in-place repair, uninstall and reinstall
+        shell: pwsh
+        run: |
+          $app = Join-Path $env:RUNNER_TEMP 'RLOverlay Install'
+          $flags = '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'
+          foreach ($pass in 'install', 'repair', 'reinstall') {
+            Write-Host "Testing $pass"
+            $setup = Start-Process packages/RLOverlay-Setup-x64.exe -WindowStyle Hidden -Wait -PassThru -ArgumentList ($flags + "/DIR=`"$app`"")
+            if ($setup.ExitCode) { throw "Setup failed during $pass" }
+            python tests/packages.py "$app/rloverlay.exe" "$app/plugins"
+            if ($LASTEXITCODE) { throw "Application failed during $pass" }
+            if ($pass -eq 'install') { continue }
+            $remove = Start-Process "$app/unins000.exe" -WindowStyle Hidden -Wait -PassThru -ArgumentList $flags
+            if ($remove.ExitCode -or (Test-Path "$app/rloverlay.exe")) { throw 'Uninstall failed' }
+          }
+
+  arch-runtime:
+    needs: linux
+    if: "!startsWith(github.ref, 'refs/tags/plugin-')"
+    runs-on: ubuntu-latest
+    container: archlinux:base
+    steps:
+      - run: pacman -Syu --needed --noconfirm git python ttf-dejavu
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: linux
+          path: packages
+      - name: Install with declared dependencies and test
+        run: |
+          pacman -U --noconfirm "packages/rloverlay-$(cat packages/version.txt)-1-x86_64.pkg.tar.zst"
+          python tests/packages.py /usr/bin/rloverlay /usr/share/rloverlay/plugins
+
+  portable-runtime:
+    needs: portable
+    runs-on: ubuntu-latest
+    container: debian:trixie-slim
+    env:
+      LANG: C.UTF-8
+    steps:
+      - name: Install desktop runtime libraries without Qt
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates git python3 fonts-dejavu-core \
+            fontconfig libgl1 libegl1 libgbm1 libvulkan1 xkb-data
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: portable
+          path: packages
+      - name: Test extracted portable archive
+        run: |
+          tar -xzf packages/RLOverlay-Linux-x86_64.tar.gz -C packages
+          python3 tests/packages.py packages/RLOverlay/rloverlay packages/RLOverlay/share/rloverlay/plugins
+      - name: Test the AppImage without FUSE
+        run: |
+          chmod +x packages/RLOverlay-x86_64.AppImage
+          (cd packages && ./RLOverlay-x86_64.AppImage --appimage-extract >/dev/null)
+          python3 tests/packages.py packages/squashfs-root/AppRun packages/squashfs-root/usr/share/rloverlay/plugins
+
   release:
-    needs: [registry, windows, linux, portable]
+    needs: [registry, linux, windows-runtime, arch-runtime, portable-runtime]
     concurrency: publish-${{ github.ref }}
     if: >-
       always() && !cancelled() && (github.event_name == 'push' || github.event_name == 'release') && startsWith(github.ref, 'refs/tags/')
       && needs.registry.result == 'success' && needs.linux.result == 'success'
-      && ((needs.windows.result == 'success' && needs.portable.result == 'success')
+      && ((needs.windows-runtime.result == 'success' && needs.arch-runtime.result == 'success' && needs.portable-runtime.result == 'success')
           || startsWith(github.ref, 'refs/tags/plugin-'))
     runs-on: ubuntu-latest
     permissions:

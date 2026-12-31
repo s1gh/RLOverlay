@@ -57,6 +57,8 @@ The app uses GitHub's public latest release endpoint and the reviewed [registry]
 
 Windows CI downloads the prebuilt Qt 6.9.1 MSVC kit and uses vcpkg for Lua, SQLite and zlib. The job saves the native dependency cache before compiling the application. Local `build.ps1` builds still use vcpkg for Qt. On both platforms the workflow checks packaging after a successful compile even when a test fails. Any failed check blocks publication.
 
+Three fresh jobs download the packaged artifacts. Windows tests the ZIP, installs the application twice in place, uninstalls it and reinstalls it. Arch installs the package with its declared dependencies. Debian tests the archive and extracted AppImage without system Qt. Each package must load all six bundled widgets, preserve a disabled plugin and its visibility settings through an upgrade, reject older and damaged packages, and render the standalone updater. These checks run offscreen. They do not require an existing GitHub release.
+
 1. Run **Build, test and package** from the Actions tab. Download and test the artifacts on clean machines without a development environment.
 2. Set the three-part application version in [CMakeLists.txt](../CMakeLists.txt). Merge the version change to main. Keep plugin versions independent.
 3. From that commit, create and push a matching tag. For the initial `0.1.0` build, use the following commands.
