@@ -190,7 +190,8 @@ int gameTest(QApplication &app, Keyboard &keyboard) {
   QObject::connect(&step, &QTimer::timeout, &owner, [&] {
     if (sent == keyboard.message.size()) {
       step.stop();
-      qInfo("Requested both letters. Check chat and press Esc to discard.");
+      qInfo("Requested %d characters. Check chat and press Esc to discard.",
+            sent);
       app.quit();
       return;
     }
@@ -202,8 +203,9 @@ int gameTest(QApplication &app, Keyboard &keyboard) {
       return;
     }
     step.start(keyboard.down ? keyboard.holdMs : Keyboard::gapMs);
-    qInfo().noquote() << letter << (keyboard.down ? "down" : "up") << ms
-                      << "ms";
+    qInfo().noquote() << (letter.isSpace() ? QStringLiteral("Space")
+                                           : QString(letter))
+                      << (keyboard.down ? "down" : "up") << ms << "ms";
   });
   QTimer::singleShot(60000, &owner, [&] {
     qWarning("Test timed out");
@@ -224,6 +226,7 @@ int main(int argc, char **argv) {
   parser.addHelpOption();
   parser.addOption(
       {"game", "Test gg once in manually opened Rocket League chat."});
+  parser.addOption({"phrase", "Use the fixed sample “good luck have fun”."});
   parser.addOption(
       {"hold", "Key hold in milliseconds (20, 30 or 40). The gap is 20 ms.",
        "ms", "20"});
@@ -234,7 +237,10 @@ int main(int argc, char **argv) {
     qCritical("Use --hold 20, 30 or 40.");
     return 1;
   }
-  Keyboard keyboard{game ? QStringLiteral("gg") : sample, hold};
+  const QString text = parser.isSet("phrase")
+                           ? QStringLiteral("good luck have fun")
+                           : (game ? QStringLiteral("gg") : sample);
+  Keyboard keyboard{text, hold};
 #ifndef Q_OS_WIN
   auto *wayland = app.nativeInterface<QNativeInterface::QWaylandApplication>();
   if (!wayland) {
