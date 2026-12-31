@@ -27,8 +27,10 @@ static constexpr int launcherInset = 10;
 void Settings::applyStyle() {
   const auto &look = app.console.appearance();
   QColor background(look.theme->base);
-  if (!app.cli.isSet("updates"))
+  if (!desktop && !app.cli.isSet("updates"))
     background.setAlphaF(look.settingsOpacity / 100.);
+  if (desktop)
+    setStyleSheet("#desktopSettings {background:" + background.name() + ";}");
   surface->setStyleSheet(look.theme
                              ->panelStyle(R"(
     #settings {background:%1;border:1px solid @border;border-radius:15px;}
@@ -100,6 +102,14 @@ void Settings::applyStyle() {
     QPushButton[kind="danger"]:hover {color:@text;border-color:@error;}
     QPushButton:focus, QLineEdit:focus {border-color:@accent;}
     QPushButton:disabled {color:@muted;background:@surface;}
+    #pluginLibrary {background:@surface;border:1px solid @border;border-radius:12px;}
+    #pluginLibrary QPushButton[kind="item"]:checked {background:@selected;border-color:@accent;}
+    QPushButton[kind="libraryAction"] {background:transparent;border:1px solid transparent;color:@text;text-align:left;padding:7px 10px;}
+    QPushButton[kind="libraryAction"]:hover {background:@hover;}
+    QPushButton[kind="switch"] {color:@muted;background:transparent;border-color:transparent;padding:6px 4px;}
+    QPushButton[kind="switch"]:checked {color:@accent;background:transparent;border-color:transparent;}
+    QPushButton[kind="switch"]:hover {background:@hover;}
+    QPushButton[kind="libraryAction"]:focus, QPushButton[kind="switch"]:focus {border-color:@accent;}
     QScrollBar:vertical {background:transparent;width:7px;margin:6px 0;}
     QScrollBar::handle:vertical {background:@border;border-radius:3px;min-height:22px;}
     QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {height:0;}
@@ -108,8 +118,14 @@ void Settings::applyStyle() {
                              .arg(background.name(QColor::HexArgb)));
 }
 
-Settings::Settings(Overlay &session)
-    : QWidget(session.panelSurface.get()), app(session) {
+Settings::Settings(Overlay &session, QWidget *desktopOwner)
+    : QWidget(desktopOwner ? desktopOwner : session.panelSurface.get(),
+              desktopOwner ? Qt::Dialog : Qt::Widget),
+      app(session), desktop(desktopOwner != nullptr) {
+  if (desktop) {
+    setObjectName("desktopSettings");
+    setProperty("desktopWindow", true);
+  }
   const bool launcher = app.cli.isSet("updates");
   if (launcher)
     page = UpdatesPage;
@@ -246,13 +262,33 @@ Settings::Settings(Overlay &session)
     foot->addWidget(b);
 }
 
+void Settings::openUpdates() {
+  tabs->findChild<QPushButton *>("page-" + QString::number(UpdatesPage))->click();
+  if (!app.updates.busy())
+    app.updates.check();
+}
+
+void Settings::openGameSetup() {
+  if (auto *tab = tabs->findChild<QPushButton *>("page-" + QString::number(GamePage)))
+    tab->click();
+}
+
 void Settings::open() {
+  // The other settings window may have changed the theme since the last open.
+  if (app.launcher)
+    applyStyle();
   allAccounts = false;
   editingVisibility = false;
   waitingForPlayer = false;
   playerNotice.reset();
   fit();
   refresh();
+  if (desktop) {
+    show();
+    raise();
+    activateWindow();
+    return;
+  }
   panelInput.open(
       app.cli.isSet("updates")
           ? done
@@ -260,6 +296,11 @@ void Settings::open() {
 }
 
 void Settings::fit() {
+  if (desktop) {
+    setFixedSize(QSize(936, 660).boundedTo(
+        parentWidget()->screen()->availableGeometry().size() - QSize(20, 50)));
+    return;
+  }
   auto size = app.hudSize();
   const bool launcher = app.cli.isSet("updates");
   const auto preferred = launcher ? launcherSize : QSize(936, 660);
@@ -382,8 +423,12 @@ void Settings::refresh(const QString &notice) {
   case GamePage:
     body->addWidget(GameSetup::view(
         app.configDir + "/game.json", app.connection,
-        [this] { app.feed.setPort(app.connection.port); },
-        *app.console.appearance().theme));
+          [this] {
+            app.feed.setPort(app.connection.port);
+            if (app.launcher)
+              app.launcher->connectionChanged();
+          },
+          *app.console.appearance().theme, desktop));
     break;
   }
   body->addStretch();

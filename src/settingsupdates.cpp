@@ -124,24 +124,6 @@ QHBoxLayout *component(QVBoxLayout *box, QLabel *icon, const QString &name,
   line->addLayout(copy, 1);
   return line;
 }
-QIcon switchIcon(const Theme &theme) {
-  QIcon icon;
-  for (bool on : {false, true}) {
-    QPixmap pixmap(72, 40);
-    pixmap.setDevicePixelRatio(2);
-    pixmap.fill(Qt::transparent);
-    QPainter painter(&pixmap);
-    painter.setRenderHint(QPainter::Antialiasing);
-    painter.setPen(Qt::NoPen);
-    painter.setBrush(QColor(on ? theme.accent : theme.border));
-    painter.drawRoundedRect(QRectF(0, 0, 36, 20), 10, 10);
-    painter.setBrush(QColor(on ? theme.base : theme.text));
-    painter.drawEllipse(QRectF(on ? 19 : 3, 3, 14, 14));
-    painter.end();
-    icon.addPixmap(pixmap, QIcon::Normal, on ? QIcon::On : QIcon::Off);
-  }
-  return icon;
-}
 } // namespace
 
 QPushButton *Settings::automaticUpdatesButton() {

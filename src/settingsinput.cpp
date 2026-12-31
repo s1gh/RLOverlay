@@ -136,10 +136,16 @@ void Settings::layoutPage(QVBoxLayout *body) {
                                 ? "Using default positions"
                                 : "Active",
                             "connected"));
-      auto *edit = button(
-          "Customize HUD", "customize", [this] { app.edit(); }, "primary");
-      edit->setEnabled(!app.manager.active.empty());
-      line->addWidget(edit);
+      if (desktop) {
+        const auto &key = app.shortcuts.bindings()[2];
+        line->addWidget(label(key.key.isEmpty() ? "Assign a HUD shortcut"
+                                               : key.text() + " in game"));
+      } else {
+        auto *edit = button(
+            "Customize HUD", "customize", [this] { app.edit(); }, "primary");
+        edit->setEnabled(!app.manager.active.empty());
+        line->addWidget(edit);
+      }
     } else {
       line->addWidget(button("Use preset", "layout-" + name, [this, name] {
         activatePreset(app.store.forPreset(name),
@@ -263,14 +269,12 @@ void Settings::chatPage(QVBoxLayout *body) {
     heading->addWidget(button("Shortcuts", "chatShortcuts", [this] {
       tabs->findChild<QPushButton *>("page-2")->click();
     }));
-  heading->addWidget(button(
-      config.enabled ? "Disable" : "Enable",
-      config.enabled ? "disableChat" : "enableChat",
-      [this] {
+  heading->addWidget(enableSwitch(
+      *app.console.appearance().theme, config.enabled ? "disableChat" : "enableChat",
+      "Chat", config.enabled, [this] {
         if (saveChat(!app.chat.config.enabled))
           refresh();
-      },
-      config.enabled ? "" : "primary"));
+      }));
   body->addWidget(
       label("Keep chat closed. The overlay opens it and presses Enter for you. "
             "It can’t tell if you’re already typing.",

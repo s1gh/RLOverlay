@@ -10,10 +10,17 @@
 #include <QApplication>
 #include <QGraphicsOpacityEffect>
 #include <QLayout>
+#include "launcher.h"
+#include <QStandardPaths>
 #ifdef Q_OS_WIN
 #include <QPainter>
 #include <QStyleOptionFocusRect>
 #endif
+
+static void isolateProfile() {
+  QStandardPaths::setTestModeEnabled(true);
+}
+Q_COREAPP_STARTUP_FUNCTION(isolateProfile)
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QSignalSpy>
@@ -746,6 +753,53 @@ static void testDemoStreak() {
 }
 
 void Focus::watch(QObject &owner, Gate &gate) {
+  if (qEnvironmentVariableIsSet("TEST_LAUNCHER")) {
+    auto *launcher = window<Launcher>();
+    CHECK(launcher && launcher->isVisible() && !registered);
+    CHECK(!launcher->windowIcon().pixmap(32).isNull());
+    CHECK(launcher->findChild<QLabel *>("status")->text().contains("Connecting"));
+    CHECK(launcher->findChild<QLabel *>("port")->text().contains("49124"));
+    CHECK(launcher->findChild<QLabel *>("summary")->text().contains("Attempt"));
+    auto *key = launcher->findChild<QLabel *>("key");
+    CHECK(key->width() >= key->fontMetrics().horizontalAdvance(key->text()) + 16);
+    if (auto path = qEnvironmentVariable("TEST_LAUNCHER_PNG"); !path.isEmpty())
+      CHECK(launcher->grab().save(path));
+    launcher->findChild<QPushButton *>("settingsButton")->click();
+    auto *options = launcher->options;
+    CHECK(options && options->isVisible() && options->isWindow());
+    CHECK(options->property("desktopWindow").toBool() && !gate.active);
+#ifdef Q_OS_LINUX
+    launcher->findChild<QPushButton *>("gameSetupButton")->click();
+    CHECK(options->findChild<QWidget *>("gameSetup"));
+    CHECK(options->findChild<QPushButton *>("browseConfig"));
+    auto *port = options->findChild<QLineEdit *>("webPort");
+    auto *save = options->findChild<QPushButton *>("saveConnection");
+    port->setText("49212");
+    save->click();
+    CHECK(launcher->findChild<QLabel *>("port")->text().contains("49212"));
+    port->setText("49124");
+    save->click();
+#endif
+    options->findChild<QPushButton *>("page-0")->click();
+    CHECK(options->findChild<QPushButton *>("plugin-scoreboard"));
+    auto *library = options->findChild<QWidget *>("pluginLibrary");
+    CHECK(library && library->findChild<QPushButton *>("installPlugin"));
+    CHECK(library->findChild<QPushButton *>("browseUpdates"));
+    auto *toggle = options->findChild<QPushButton *>("togglePlugin");
+    CHECK(toggle && toggle->isCheckable() && !library->isAncestorOf(toggle));
+    if (auto path = qEnvironmentVariable("TEST_PLUGINS_PNG"); !path.isEmpty()) {
+      QCoreApplication::processEvents();
+      CHECK(options->grab().save(path));
+    }
+    options->findChild<QPushButton *>("done")->click();
+    CHECK(!options->isVisible());
+    launcher->findChild<QPushButton *>("minimize")->click();
+    CHECK(launcher->isMinimized() || !launcher->isVisible());
+    launcher->restore();
+    CHECK(launcher->isVisible() && !launcher->isMinimized());
+    QTimer::singleShot(0, qApp, &QCoreApplication::quit);
+    return;
+  }
   if (qEnvironmentVariableIsSet("TEST_CHAT")) {
     gate.update(Window::Game);
     auto *panel = window<Settings>();

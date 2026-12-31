@@ -152,10 +152,16 @@ bool Updates::verified(const QByteArray &bytes, const Release &r) {
              r.sha256.toLatin1();
 }
 
-Updates::Updates(Plugins &manager) : plugins(manager) {}
+Updates::Updates(Plugins &manager)
+    : Updates(manager, nullptr,
+              QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation),
+              QCoreApplication::applicationDirPath()) {}
 Updates::Updates(Plugins &manager,
-                 std::unique_ptr<QNetworkAccessManager> client)
-    : plugins(manager), network(std::move(client)) {}
+                 std::unique_ptr<QNetworkAccessManager> client,
+                 QString dataDirectory, QString binaryDirectory)
+    : launch([](QProcess &process) { return process.startDetached(); }),
+      plugins(manager), network(std::move(client)),
+      dataDir(std::move(dataDirectory)), binDir(std::move(binaryDirectory)) {}
 Updates::~Updates() = default;
 
 bool Updates::automatic() const {
@@ -348,9 +354,7 @@ void Updates::download(Release r) {
         if (error.isEmpty() && !r.id.isEmpty())
           error = plugins.install(bytes, r.id, r.version);
         else if (error.isEmpty()) {
-          const auto dir = QStandardPaths::writableLocation(
-                               QStandardPaths::AppLocalDataLocation) +
-                           "/updates/" + r.version;
+          const auto dir = dataDir + "/updates/" + r.version;
           QSaveFile file(dir + "/" + r.filename);
           if (!QDir().mkpath(dir) || !file.open(QIODevice::WriteOnly) ||
               file.write(bytes) != bytes.size() || !file.commit())
@@ -430,7 +434,7 @@ void Updates::installApp() {
   actionIssue.clear();
   QString parent;
   if (kind == "linux") {
-    const QDir bin(QCoreApplication::applicationDirPath());
+    const QDir bin(binDir);
     if (bin.exists("../rloverlay"))
       parent = QDir::cleanPath(bin.absoluteFilePath("../.."));
     if (parent.isEmpty() || !QFileInfo(parent).isWritable())
@@ -461,7 +465,7 @@ void Updates::installApp() {
   file.close();
   if (kind == "appimage") {
     const auto path = qEnvironmentVariable("APPIMAGE");
-    const auto error = replaceImage(path, bytes, app, [path] {
+    const auto error = replaceImage(path, bytes, app, [this, path] {
       QProcess process;
       auto env = QProcessEnvironment::systemEnvironment();
       for (const auto key : {"APPIMAGE", "APPDIR", "ARGV0", "OWD",
@@ -469,7 +473,7 @@ void Updates::installApp() {
         env.remove(key);
       process.setProcessEnvironment(env);
       process.setProgram(path);
-      return process.startDetached();
+      return launch(process);
     });
     if (!error.isEmpty())
       return finish(error);
@@ -478,18 +482,16 @@ void Updates::installApp() {
     return;
   }
   if (kind != "linux") {
-    const bool installed = QFileInfo::exists(
-        QCoreApplication::applicationDirPath() + "/unins000.exe");
-    const bool launched =
-        kind == "windows"
-            ? QProcess::startDetached(
-                  ready, installed ? QStringList{"/SP-", "/SILENT",
-                                                 "/NORESTART", "/RELAUNCH=1"}
-                                   : QStringList{})
-            : QProcess::startDetached(
-                  "/usr/bin/xdg-terminal-exec",
-                  {"/usr/bin/sudo", "/usr/bin/pacman", "-U", ready});
-    if (!launched)
+    QProcess installer;
+    if (kind == "windows") {
+      installer.setProgram(ready);
+      if (QFileInfo::exists(binDir + "/unins000.exe"))
+        installer.setArguments({"/SP-", "/SILENT", "/NORESTART", "/RELAUNCH=1"});
+    } else {
+      installer.setProgram("/usr/bin/xdg-terminal-exec");
+      installer.setArguments({"/usr/bin/sudo", "/usr/bin/pacman", "-U", ready});
+    }
+    if (!launch(installer))
       return finish("Unable to launch the installer. Open the download folder "
                     "to install manually.");
     QCoreApplication::quit();
@@ -513,15 +515,19 @@ void Updates::installApp() {
             }
           });
   connect(tar, &QProcess::finished, this,
-          [finish, tar, dest](int code, QProcess::ExitStatus exitStatus) {
+          [this, finish, tar, dest](int code, QProcess::ExitStatus exitStatus) {
             tar->deleteLater();
             const auto program = dest->filePath("rloverlay");
             if (code != 0 || exitStatus != QProcess::NormalExit ||
                 !QFileInfo(program).isExecutable())
               return finish("Could not extract the portable archive.");
-            if (!QProcess::startDetached(program, QStringList{}, dest->path()))
+            QProcess replacement;
+            replacement.setProgram(program);
+            replacement.setWorkingDirectory(dest->path());
+            if (!launch(replacement))
               return finish("Could not launch the portable installation.");
             dest->setAutoRemove(false);
+            pending = 0;
             QCoreApplication::quit();
           });
   tar->start("/usr/bin/tar", {"--extract", "--gzip", "--strip-components=1",

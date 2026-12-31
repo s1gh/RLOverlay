@@ -71,7 +71,7 @@ static QListWidget *installations(QVBoxLayout *body, int port) {
 }
 
 QWidget *view(const QString &file, Connection &connection,
-              std::function<void()> reconnect, const Theme &theme) {
+              std::function<void()> reconnect, const Theme &theme, bool desktop) {
   auto *panel = new QWidget;
   panel->setObjectName("gameSetup");
   panel->setStyleSheet(theme.style(R"(
@@ -109,8 +109,9 @@ QWidget *view(const QString &file, Connection &connection,
   location->addWidget(path);
   fields->addLayout(location, 1);
   // Native file pickers take focus away from an in-game layer surface.
-  if (!reconnect) {
+  if (!reconnect || desktop) {
     auto *browse = new QPushButton("Browse…");
+    browse->setObjectName("browseConfig");
     fields->addWidget(browse, 0, Qt::AlignBottom);
     QObject::connect(browse, &QPushButton::clicked, panel, [=] {
       auto folder = QFileDialog::getExistingDirectory(

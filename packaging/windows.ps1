@@ -13,7 +13,7 @@ try {
     New-Item -ItemType Directory -Force -Path $out | Out-Null
     & $cmake --install build-msvc --config Release --prefix $stage
     if ($LASTEXITCODE) { throw 'Staging failed.' }
-    foreach ($runtime in 'platforms\qwindows.dll','platforms\qoffscreen.dll','sqldrivers\qsqlite.dll','tls\qschannelbackend.dll','lua.dll','sqlite3.dll','vcruntime140.dll','plugins\session\main.lua') {
+    foreach ($runtime in 'platforms\qwindows.dll','platforms\qoffscreen.dll','imageformats\qico.dll','sqldrivers\qsqlite.dll','tls\qschannelbackend.dll','lua.dll','sqlite3.dll','vcruntime140.dll','plugins\session\main.lua') {
         if (!(Test-Path -LiteralPath (Join-Path $stage $runtime))) { throw "Missing $runtime" }
     }
     $previousPlatform = $env:QT_QPA_PLATFORM
@@ -24,7 +24,7 @@ try {
         $env:QT_QPA_PLATFORM = 'offscreen'
         $env:QT_QPA_FONTDIR = "$env:WINDIR\Fonts"
         $env:QT_PLUGIN_PATH = $null
-        & "$stage\rloverlay.exe" --mode static --no-shortcuts --preview --duration 400 --layout-file "$out\smoke\layouts.json" --diagnostics "$out\smoke.json"
+        & "$stage\rloverlay.exe" --mode static --no-shortcuts --preview --duration 400 --layout-file "$out\smoke\layouts.json" --diagnostics "$out\smoke.json" | Out-Host
         if ($LASTEXITCODE -or !(Get-Content -Raw smoke.json | ConvertFrom-Json).plugins.scoreboard) { throw 'Installed application smoke test failed.' }
     } finally {
         $env:QT_QPA_PLATFORM = $previousPlatform

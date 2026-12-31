@@ -14,6 +14,19 @@ Choose a package from [GitHub Releases](https://github.com/s1gh/RLOverlay/releas
 | Arch Linux x86-64 | `rloverlay-X.Y.Z-1-x86_64.pkg.tar.zst` | Use `sudo pacman -U ./rloverlay-X.Y.Z-1-x86_64.pkg.tar.zst`, substituting the downloaded filename. Launch it from the applications menu or run `rloverlay`. |
 | Linux x86-64 archive | `RLOverlay-Linux-x86_64.tar.gz` | Run `tar -xzf RLOverlay-Linux-x86_64.tar.gz` in a new directory, then `./RLOverlay/rloverlay`. Use the launcher so Qt finds the included libraries. |
 
+### Desktop launcher
+
+Start **RLOverlay** on Windows or Linux to see the Stats API connection, your
+shortcuts and the current update rate. **Settings** and **Updates** work
+before Rocket League starts. On Linux, **Game setup** lets you configure the
+connection from the launcher. Open the HUD editor from inside the game.
+
+Minimize or close the window to keep the overlay running in the notification
+area. Click the RL icon or launch RLOverlay again to restore the window.
+Right-click the icon for **Settings**, **Updates** or **Exit RLOverlay**.
+If the notification area is unavailable, minimize keeps the window on the
+taskbar and closing it exits the app.
+
 ### Run the AppImage
 
 ```sh

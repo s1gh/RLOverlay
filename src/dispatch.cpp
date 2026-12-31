@@ -88,6 +88,8 @@ void Overlay::send(const QString &event, const QJsonObject &data) {
     rate = {};
   if (settings)
     settings->updatePlayers();
+  if (launcher && launcher->options && launcher->options->isVisible())
+    launcher->options->updatePlayers();
   if (!watched.isEmpty() && console.isVisible()) {
     for (const auto &item : batch)
       if (item.name == watched)

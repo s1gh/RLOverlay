@@ -18,9 +18,23 @@ WebPort=49124
 
 The [official configuration reference](https://www.rocketleague.com/developer/stats-api) caps PacketSendRate at 120. Zero disables the API. Start at 60 Hz for a live ball speed display. A scoreboard can use 10 Hz. Hit and goal events arrive independently of the snapshot rate. Restart the game and run `.\build-msvc\Release\rloverlay.exe` on Windows with MSVC or `./build/rloverlay` on Linux. The app connects to loopback, retries after disconnect and accepts JSON in text or binary frames. Pass `--port N` for a different WebPort. The TCP port must be distinct. Steam and Epic installations use the same client code and must expose the port to the host. Steam gameplay has been checked on Hyprland. Heroic and Lutris still need live verification. A waiting HUD means no usable match state has arrived yet. Open **Settings → Player** or run `status` to see the observed rate of valid `UpdateState` snapshots. The rate takes about a second to appear. After 2.5 seconds without an update the readout shows the age of the last snapshot. A connected socket can be idle between matches.
 
+## Launcher connection status
+
+The launcher shows the configured WebPort, the current attempt and the elapsed
+time since attempts began. Linux waits two seconds between attempts. Windows
+retries quickly at first if the server closes the WebSocket handshake, then
+waits two seconds. Time spent waiting for the server adds to that delay. An increasing
+attempt count means RLOverlay is still retrying. A single attempt that stays
+on the handshake message means the server has yet to complete that request.
+
+After connecting, the launcher shows how many attempts it took and how long
+they took in total. Enter Free Play to check the incoming update rate. If
+the connection keeps failing, open **Settings → Player** to check the port
+and setup instructions.
+
 ## First launch on Linux
 
-Run `./build/rloverlay` without arguments. With no selected account or previous setup, the connection window opens before the game needs focus. You can reopen it with `./build/rloverlay --setup` or use **Settings → Game setup** during live play.
+Run `./build/rloverlay` without arguments. With no selected account or previous setup, the connection window opens first. Choose **Continue to overlay** to reach the launcher. Use **Game setup** in the launcher to change the port or browse for your installation later. You can also start with `./build/rloverlay --setup` or use **Settings → Game setup** during live play.
 
 1. Choose your installation. RLOverlay checks Steam libraries, Heroic/Legendary and common Lutris configurations, including Flatpak locations. Wine and Proton prefix copies appear separately. Start with the game installation. Only the selected file is edited.
 2. To override detection, enter a game directory, a `TAGame/Config` directory, or the exact path to `TAStatsAPI.ini` or `DefaultStatsAPI.ini`. The standalone window also has **Browse**.

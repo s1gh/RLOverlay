@@ -2,9 +2,26 @@
 #include "overlay.h"
 #include "package.h"
 #include <QApplication>
+#include <QIcon>
 #include <QSocketNotifier>
 #include <QStandardPaths>
 #include <QTemporaryDir>
+#ifdef Q_OS_WIN
+#include <windows.h>
+
+// A GUI executable has no console when launched by Explorer. Reuse the
+// calling shell for CLI diagnostics without replacing redirected pipes.
+static void attachTerminal() {
+  if (!AttachConsole(ATTACH_PARENT_PROCESS))
+    return;
+  for (auto *stream : {stdout, stderr}) {
+    if (_fileno(stream) < 0) {
+      FILE *file = nullptr;
+      freopen_s(&file, "CONOUT$", "w", stream);
+    }
+  }
+}
+#endif
 #ifdef Q_OS_LINUX
 #include <signal.h>
 #include <sys/signalfd.h>
@@ -80,6 +97,10 @@ static void addOptions(QCommandLineParser &cli) {
 }
 
 int main(int argc, char **argv) {
+#ifdef Q_OS_WIN
+  if (argc > 1)
+    attachTerminal();
+#endif
 #ifdef Q_OS_LINUX
   sigset_t signalsToHandle;
   sigemptyset(&signalsToHandle);
@@ -98,6 +119,12 @@ int main(int argc, char **argv) {
         QByteArrayView(argv[i]).startsWith("--validate-plugin="))
       qputenv("QT_QPA_PLATFORM", "offscreen");
   QApplication app(argc, argv);
+#ifdef Q_OS_WIN
+  app.setWindowIcon(QIcon(":/packaging/rloverlay.ico"));
+#else
+  app.setDesktopFileName("rloverlay");
+  app.setWindowIcon(QIcon(":/packaging/rloverlay.svg"));
+#endif
   QCoreApplication::setApplicationVersion(RLO_VERSION);
   // Wayland rejects Qt's parentless tooltip animation windows.
   if (app.platformName().startsWith("wayland")) {
@@ -176,7 +203,7 @@ int main(int argc, char **argv) {
     cli.showHelp(2);
 #endif
   QString path = ":memory:";
-  if (live && !cli.isSet("updates")) {
+  if (live && !cli.isSet("updates") && !QStandardPaths::isTestModeEnabled()) {
     auto dir =
         QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
     if (!QDir().mkpath(dir))

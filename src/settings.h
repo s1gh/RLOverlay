@@ -14,7 +14,9 @@ class QVBoxLayout;
 
 class Settings final : public QWidget {
 public:
-  explicit Settings(Overlay &session);
+  explicit Settings(Overlay &session, QWidget *desktopOwner = nullptr);
+  void openUpdates();
+  void openGameSetup();
   void open();
   void fit();
   void releaseInput();
@@ -40,6 +42,7 @@ private:
     GamePage
   };
   Overlay &app;
+  const bool desktop;
   PanelInput panelInput{*this};
   Page page = PluginsPage;
   QString selected;

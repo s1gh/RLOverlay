@@ -113,6 +113,8 @@ Overlay::Overlay(const QCommandLineParser &options, Profile &player,
                     Console::Guide);
     if (settings)
       settings->updatesChanged();
+    if (launcher)
+      launcher->updatesChanged();
   };
 
   console.arguments = [this](const QStringList &words) {
@@ -282,6 +284,9 @@ void Overlay::edit() {
 void Overlay::action(int id) {
   if (!focus.active)
     return;
+  if (launcher && launcher->options && launcher->options->isVisible() &&
+      (id == 1 || id == 3 || id == openSettings))
+    launcher->options->hide();
   if (closingEditor)
     closingEditor->dismiss();
   if (settings && settings->isVisible() && settings->captureShortcut(id))
@@ -474,6 +479,13 @@ int Overlay::run() {
     connection = GameSetup::load(path);
     if (cli.isSet("port"))
       connection.port = cli.value("port").toInt();
+    if (!listener && !cli.isSet("preview") && !cli.isSet("console") &&
+        !cli.isSet("settings") && !cli.isSet("edit") && !duration &&
+        !cli.isSet("diagnostics")) {
+      launcher = std::make_unique<Launcher>(*this);
+      if (!launcher->claim())
+        return 0;
+    }
 #ifdef Q_OS_LINUX
     const bool first = !connection.seen && profile.api.player.isEmpty() &&
                        QCoreApplication::arguments().size() == 1;
@@ -493,6 +505,8 @@ int Overlay::run() {
       return 2;
     }
   }
+  if (launcher)
+    launcher->start();
   if (live && !listener && !manager.storePath().isEmpty() &&
       !cli.isSet("plugin-store") && !cli.isSet("preview"))
     updates.start();
@@ -627,6 +641,8 @@ int Overlay::run() {
       return feed.transmit(bytes);
     };
     feed.connectionChanged = [this, offline = false](bool connected) mutable {
+      if (launcher && (connected || !offline))
+        launcher->connectionChanged();
       if (connected) {
         send("Connected", {});
         console.setConnection("Connected");

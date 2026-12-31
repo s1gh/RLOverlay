@@ -22,7 +22,7 @@ qt_add_resources(overlay_widgets hudassets PREFIX "/" FILES
   fonts/FiraSansCondensed-HeavyItalic.ttf fonts/FiraSans-SemiBold.ttf assets/player-field.svg
   assets/platforms/steam.svg assets/platforms/epic.svg assets/platforms/switch.svg
   assets/platforms/xbox.svg assets/platforms/playstation.svg)
-add_library(overlay_app OBJECT src/main.cpp src/overlay.cpp src/dispatch.cpp src/commands.cpp
+add_library(overlay_app OBJECT src/main.cpp src/overlay.cpp src/launcher.cpp src/dispatch.cpp src/commands.cpp
   src/monitors.cpp src/settings.cpp src/settingscontrols.cpp src/settingsplayer.cpp
   src/settingsplugins.cpp src/updates.cpp src/settingsupdates.cpp src/settingsinput.cpp src/widgetpreview.cpp src/shortcutrecorder.cpp
   src/feed.cpp src/preview.cpp src/scenarios.cpp)
@@ -37,6 +37,10 @@ if(BUILD_CHAT_PROBE)
   target_include_directories(rl-chat-probe PRIVATE src)
 endif()
 if(WIN32)
+  set_target_properties(rloverlay PROPERTIES WIN32_EXECUTABLE TRUE)
+  target_sources(rloverlay PRIVATE packaging/windows.rc)
+  target_include_directories(rloverlay PRIVATE packaging)
+  qt_add_resources(overlay_widgets appicon PREFIX "/" FILES packaging/rloverlay.ico)
   if(VCPKG_TARGET_TRIPLET STREQUAL "x64-windows")
     # vcpkg handles DLLs from its own tree. A separately installed Qt kit
     # needs windeployqt to copy its libraries as well as runtime plugins.
@@ -61,6 +65,7 @@ if(WIN32)
   target_link_libraries(overlay_widgets PRIVATE user32 dwmapi)
   target_link_libraries(rloverlay PRIVATE user32 dwmapi)
 else()
+  qt_add_resources(overlay_widgets appicon PREFIX "/" FILES packaging/rloverlay.svg)
   find_package(LayerShellQt REQUIRED)
   if(LayerShellQt_VERSION VERSION_GREATER_EQUAL 6.6)
     target_compile_definitions(overlay_widgets PRIVATE HAVE_LAYER_SCREEN)
@@ -162,6 +167,11 @@ if(BUILD_TESTING)
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 15)
   add_executable(session_tests tests/session.cpp)
   target_link_libraries(session_tests PRIVATE overlay_app Qt6::Test)
+  add_test(NAME desktop_launcher COMMAND session_tests --no-shortcuts
+    --plugin-store ${CMAKE_CURRENT_BINARY_DIR}/test-launcher/plugins
+    --layout-file ${CMAKE_CURRENT_BINARY_DIR}/test-launcher/layouts.json)
+  set_tests_properties(desktop_launcher PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;TEST_LAUNCHER=1" TIMEOUT 10)
   add_test(NAME session COMMAND session_tests --mode demo --console --profile balanced
     --layout-file ${CMAKE_CURRENT_BINARY_DIR}/test-session/layouts.json)
   if(NOT WIN32)

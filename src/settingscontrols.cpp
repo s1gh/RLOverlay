@@ -1,12 +1,51 @@
 #include "settingscontrols.h"
 #include <QApplication>
 #include <QButtonGroup>
+#include <QPainter>
 #include <QRegularExpression>
 #include <QScrollBar>
 #include <QSlider>
 #include <algorithm>
 
 namespace SettingsControls {
+
+QIcon switchIcon(const Theme &theme) {
+  QIcon icon;
+  for (bool on : {false, true}) {
+    QPixmap pixmap(72, 40);
+    pixmap.setDevicePixelRatio(2);
+    pixmap.fill(Qt::transparent);
+    QPainter painter(&pixmap);
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(QColor(on ? theme.accent : theme.border));
+    painter.drawRoundedRect(QRectF(0, 0, 36, 20), 10, 10);
+    painter.setBrush(QColor(on ? theme.base : theme.text));
+    painter.drawEllipse(QRectF(on ? 19 : 3, 3, 14, 14));
+    painter.end();
+    icon.addPixmap(pixmap, QIcon::Normal, on ? QIcon::On : QIcon::Off);
+  }
+  return icon;
+}
+
+QPushButton *enableSwitch(const Theme &theme, const QString &id,
+                          const QString &name, bool enabled,
+                          std::function<void()> change) {
+  auto *toggle = button(enabled ? " Enabled" : " Disabled", id, {}, "switch");
+  toggle->setIcon(switchIcon(theme));
+  toggle->setIconSize({36, 20});
+  toggle->setAccessibleName("Enable " + name);
+  toggle->setCheckable(true);
+  toggle->setChecked(enabled);
+  toggle->setFixedWidth(124);
+  // Only a successful save refreshes the page with a new switch state.
+  QObject::connect(toggle, &QPushButton::clicked, toggle,
+                   [toggle, enabled, change = std::move(change)] {
+                     toggle->setChecked(enabled);
+                     change();
+                   });
+  return toggle;
+}
 
 QLabel *label(const QString &text, const QString &style) {
   auto *out = new QLabel(text);

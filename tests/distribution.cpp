@@ -8,8 +8,10 @@
 #include <QJsonDocument>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
+#include <QProcess>
 #include <QTemporaryDir>
 #include <QTimer>
+#include <QtTest/QTest>
 
 // Simulate asynchronous GitHub responses, including a separate tagged
 // release lookup. No local sockets, API token or live releases are needed.
@@ -178,6 +180,25 @@ int main(int argc, char **argv) {
   CHECK(QFileInfo(image).isExecutable());
 #endif
 
+  // Exercise the real download, staging and installer selection. Only the
+  // final process launch is intercepted, so no installed app is modified.
+  const auto bin = tmp.filePath("installed/bin");
+  CHECK(QDir().mkpath(bin));
+  QByteArray core("test installer");
+#ifdef Q_OS_WIN
+  put(bin + "/unins000.exe", "installed");
+#else
+  put(tmp.filePath("installed/rloverlay"), "old");
+  CHECK(QDir().mkpath(tmp.filePath("RLOverlay")));
+  const auto wrapper = tmp.filePath("RLOverlay/rloverlay");
+  put(wrapper, "new launcher");
+  CHECK(QFile::setPermissions(wrapper, QFileDevice::ReadOwner | QFileDevice::ExeOwner));
+  const auto archive = tmp.filePath("app.tar.gz");
+  CHECK(QProcess::execute("/usr/bin/tar", {"-czf", archive, "-C", tmp.path(), "RLOverlay"}) == 0);
+  core = read(archive);
+#endif
+  const auto coreHash = QString::fromLatin1(
+      QCryptographicHash::hash(core, QCryptographicHash::Sha256).toHex());
   QByteArray appResponse;
   for (const QString platform : {"windows", "linux", "arch", "appimage"}) {
     QString name = platform == "windows"    ? "RLOverlay-Setup-x64.exe"
@@ -185,7 +206,7 @@ int main(int argc, char **argv) {
                    : platform == "arch" ? "rloverlay-2.0.0-1-x86_64.pkg.tar.zst"
                                         : "RLOverlay-Linux-x86_64.tar.gz";
     QJsonObject asset{{"name", name},
-                      {"digest", "sha256:" + hash},
+                      {"digest", "sha256:" + coreHash},
                       {"browser_download_url", "https://invalid.example/test"}};
     QJsonObject meta{{"tag_name", "v2.0.0"}, {"assets", QJsonArray{asset}}};
     if (platform == Updates::platform())
@@ -228,11 +249,9 @@ int main(int argc, char **argv) {
     widgetRelease["tag_name"] = "v1.10.0";
     widgetRelease["prerelease"] = false;
     responses[tagUrl] = QJsonDocument(widgetRelease).toJson();
-    Updates updates(manager, std::move(github));
+    Updates updates(manager, std::move(github), tmp.path(), bin);
     auto wait = [&] {
-      for (int i = 0; i < 20 && updates.busy(); ++i)
-        QCoreApplication::processEvents();
-      CHECK(!updates.busy());
+      CHECK(QTest::qWaitFor([&] { return !updates.busy(); }, 3000));
     };
     const auto published = responses;
     for (auto &response : responses)
@@ -268,6 +287,35 @@ int main(int argc, char **argv) {
     auto *good = manager.find("starter");
     CHECK(good &&
           good->visibilityOptions().overrides.value("freeplay").toBool());
+    int launches = 0;
+    updates.launch = [&](QProcess &process) {
+      ++launches;
+#ifdef Q_OS_WIN
+      CHECK(process.program() == updates.ready);
+      CHECK(process.arguments().contains("/SILENT"));
+      CHECK(process.arguments().contains("/RELAUNCH=1"));
+#else
+      CHECK(read(process.program()) == "new launcher");
+      CHECK(read(tmp.filePath("installed/rloverlay")) == "old");
+#endif
+      return launches == 2;
+    };
+    const auto url = updates.app.url.toString();
+    responses[url] = core + "corrupt";
+    updates.download(updates.app);
+    wait();
+    CHECK(!launches && updates.ready.isEmpty() && !updates.actionIssue.isEmpty());
+    responses[url] = core;
+    updates.download(updates.app);
+    wait();
+    CHECK(launches == 1 && read(updates.ready) == core && !updates.actionIssue.isEmpty());
+    put(updates.ready, "changed after download");
+    updates.installApp();
+    CHECK(launches == 1 && updates.ready.isEmpty() && !updates.actionIssue.isEmpty());
+    updates.download(updates.app);
+    wait();
+    CHECK(launches == 2 && updates.actionIssue.isEmpty());
+    CHECK(read(store + "/starter.rlplugin") == newer);
     put(src.filePath("main.lua"), "broken syntax");
     CHECK(!manager.install(make("2.0.0")).isEmpty());
     CHECK(manager.find("starter") == good);

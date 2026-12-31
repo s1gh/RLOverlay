@@ -1,8 +1,6 @@
 #pragma once
 #include <QFile>
-#ifdef Q_OS_WIN
 #include <QElapsedTimer>
-#endif
 #include <QTimer>
 #include <QWebSocket>
 #include <functional>
@@ -64,6 +62,13 @@ public:
   std::function<void(bool)> connectionChanged;
   void live(int port);
   void setPort(int port);
+  struct Progress {
+    int attempt;
+    qint64 elapsedMs;
+    QString detail;
+    int earlyCloses = 0;
+  };
+  Progress progress() const;
   bool connected() const {
     return socket.state() == QAbstractSocket::ConnectedState;
   }
@@ -80,13 +85,17 @@ private:
   QFile input;
   QWebSocket socket;
   int webPort = 0;
-#ifdef Q_OS_WIN
   struct {
     QElapsedTimer clock;
     int attempts = 0;
+#ifdef Q_OS_WIN
     HandshakeRetries retries;
+#endif
     qint64 started = 0, written = -1;
     QString lastError;
+    QAbstractSocket::SocketError failure = QAbstractSocket::UnknownSocketError;
+    bool closedDuringUpgrade = false;
+    int earlyCloses = 0;
   } connectionTrace;
-#endif
+  Progress lastConnection{};
 };

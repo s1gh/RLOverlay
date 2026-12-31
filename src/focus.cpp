@@ -21,6 +21,7 @@ namespace Focus {
 static Window nativeWindow(WId id, bool game) {
   if (auto *widget = QWidget::find(id);
       widget && widget->isVisible() &&
+      !widget->property("desktopWindow").toBool() &&
       !widget->windowFlags().testFlag(Qt::WindowDoesNotAcceptFocus))
     return Window::Overlay;
   return game ? Window::Game : Window::Other;
@@ -345,6 +346,7 @@ class HyprFocus final : public QObject {
   static bool interactiveWindowVisible() {
     for (auto *widget : QApplication::topLevelWidgets())
       if (widget->isVisible() &&
+          !widget->property("desktopWindow").toBool() &&
           !widget->windowFlags().testFlag(Qt::WindowDoesNotAcceptFocus))
         return true;
     return false;

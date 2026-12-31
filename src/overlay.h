@@ -12,6 +12,7 @@
 #include "settings.h"
 #include "setupview.h"
 #include "updates.h"
+#include "launcher.h"
 #include <QCommandLineParser>
 #include <QPointer>
 #include <map>
@@ -76,6 +77,8 @@ private:
   QObject focusOwner;
   friend class Settings;
   std::unique_ptr<Settings> settings;
+  friend class Launcher;
+  std::unique_ptr<Launcher> launcher;
   QString applyProfile(const QString &name);
   QString applyShortcut(const QString &args);
   void identityChanged(const QString &previous);
