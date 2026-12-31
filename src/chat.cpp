@@ -6,7 +6,7 @@
 
 QString ChatConfig::validate() const {
   static const QRegularExpression key("^[a-z]\\z");
-  static const QRegularExpression phrase("^[a-z0-9 .,]{1,64}\\z");
+  static const QRegularExpression phrase("^[A-Za-z0-9 .,]{1,64}\\z");
   if (!key.match(allKey).hasMatch() || !key.match(teamKey).hasMatch() ||
       allKey == teamKey)
     return "All and Team chat need different single-letter bindings.";
@@ -19,7 +19,7 @@ QString ChatConfig::validate() const {
     return "Choose Off, All or Team for Auto GG.";
   for (const auto &text : messages)
     if (text.trimmed().isEmpty() || !phrase.match(text).hasMatch())
-      return "Use 1–64 lowercase letters, digits, spaces, commas or periods.";
+      return "Use 1–64 letters (A–Z, a–z), digits, spaces, commas or periods.";
   return {};
 }
 

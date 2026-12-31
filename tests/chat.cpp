@@ -78,7 +78,7 @@ int main(int argc, char **argv) {
   CHECK(!saved.save(file));
   saved.autoChannel = "team";
   saved.channels = {"all", "team", "all"};
-  saved.messages[0] = "good luck have fun";
+  saved.messages = {"Good Luck, Have Fun.", "GG wp", "2 Fast 4 Me"};
   CHECK(saved.save(file));
   Chat chat(file);
   CHECK(chat.config.enabled && chat.config.channels == saved.channels);
@@ -111,7 +111,6 @@ int main(int argc, char **argv) {
   // Desktop input is opt-in. Run only on a disposable, isolated display.
   if (!app.arguments().contains("--input"))
     return 0;
-  chat.config.messages.fill("good luck have fun");
   ChatField field;
   field.show();
   field.activateWindow();
@@ -137,7 +136,7 @@ int main(int argc, char **argv) {
     field.cycle.exec();
     CHECK(timeout.isActive() && field.submits == i + 1 && !field.open);
     CHECK(field.channel == (i == 1 ? Qt::Key_Y : Qt::Key_T));
-    CHECK(field.text() == "good luck have fun");
+    CHECK(field.text() == chat.config.messages.at(i));
     CHECK(field.openingMs >= 50 && field.enterMs >= 50);
     qInfo() << field.typingMs << "ms from first to last character," << submitMs
             << "ms from trigger to Enter";

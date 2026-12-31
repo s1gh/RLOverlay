@@ -587,7 +587,7 @@ Replay accepts one complete Stats API envelope per line and advances every 16 ms
 Chat is a built-in plugin available in live mode. It starts disabled and has no HUD widget. Lua plugins have no access to keyboard input.
 
 1. Open **Settings → Plugins → Chat**. Choose **All** or **Team** beside each message. Existing shortcuts keep their previous destination when upgrading from the default all-chat or team-chat key.
-2. Edit the three messages and click **Enable**. Each accepts up to 64 lowercase ASCII letters, digits, spaces, commas and periods.
+2. Edit the three messages and click **Enable**. Each accepts up to 64 characters including uppercase and lowercase ASCII letters, digits, spaces, commas and periods.
 3. Open **Shortcuts** and assign an unused function key to a message, or use `bind chat1 F8` in the console. All three start unbound. Use `bind chat1 off` to release a shortcut.
 4. Test in a private bot match with chat closed. The macro waits 100 ms after the shortcut, opens chat, waits 100 ms after releasing the chat key, then types the phrase and **sends it with Enter**. The opening key and Enter are held for 80 ms each. Message text uses 5 ms key presses and 5 ms gaps.
 
@@ -597,7 +597,7 @@ The plugin needs a connected Stats API and a focused match. It ignores overlappi
 
 Messages and channels are stored in `chat.json` beside the layout file. If you remapped chat in Rocket League, close the overlay and update `allKey` and `teamKey` in that file to match your single-letter bindings. Function keys are stored in `shortcuts.json`. Disabling the plugin releases its bindings and keeps the saved settings.
 
-Windows uses `SendInput`. Wayland needs a compositor exposing `zwp_virtual_keyboard_manager_v1`. Native X11 needs XTEST and the optional `xcb-xtest` development package at build time. The entire phrase must be available without modifiers on the Linux input layout.
+Windows uses `SendInput`. Wayland needs a compositor exposing `zwp_virtual_keyboard_manager_v1`. Native X11 needs XTEST and the optional `xcb-xtest` development package at build time. On Linux, uppercase letters use Shift. Other characters must be available without modifiers on the keyboard layout.
 
 ## Optional typing test
 
@@ -613,7 +613,7 @@ cmake --build build/chat-probe --target rl-chat-probe
 - Windows — run `.\build\chat-probe\rl-chat-probe.exe`.
 - Wayland — run `QT_QPA_PLATFORM=wayland XKB_DEFAULT_LAYOUT=no ./build/chat-probe/rl-chat-probe`. Use `no` for Norwegian or another XKB layout such as `us`.
 
-Focus the test field and press **F8**. The probe types “amazing save” and checks the field after every character. It never presses Enter or uses the clipboard.
+Focus the test field and press **F8**. The probe types “Amazing Save” and checks the field after every character. It never presses Enter or uses the clipboard.
 
 For a cancellation test, press **F8** again and switch to an empty workspace mid-phrase. The probe should report that focus changed. The desktop routes keys to the focused window, so a key already in flight can reach another application.
 

@@ -608,7 +608,7 @@ void Focus::watch(QObject &owner, Gate &gate) {
     };
     click("page-0");
     click("plugin-@chat");
-    panel->findChild<QLineEdit *>("chatMessage1")->setText("good luck");
+    panel->findChild<QLineEdit *>("chatMessage1")->setText("Good Luck");
     click("chatChannel1Team");
     click("chatChannel2All");
     click("chatAutoOff");
@@ -620,20 +620,20 @@ void Focus::watch(QObject &owner, Gate &gate) {
     panel->findChild<QLineEdit *>("chatMessage1")->clear();
     click("done");
     CHECK(panel->isVisible());
-    panel->findChild<QLineEdit *>("chatMessage1")->setText("good luck");
+    panel->findChild<QLineEdit *>("chatMessage1")->setText("Good Luck");
     click("chatAutoTeam");
     click("done");
     CHECK(!panel->isVisible());
     panel->open();
     CHECK(panel->findChild<QPushButton *>("chatAutoTeam")->isChecked());
-    CHECK(panel->findChild<QLineEdit *>("chatMessage1")->text() == "good luck");
+    CHECK(panel->findChild<QLineEdit *>("chatMessage1")->text() == "Good Luck");
     click("chatAutoAll");
     click("chatShortcuts");
     panel->findChild<QLineEdit *>("key-chat1")->setText("F8");
     click("apply-key-chat1");
     CHECK(assigned[3].text() == "F8");
     click("page-0");
-    CHECK(panel->findChild<QLineEdit *>("chatMessage1")->text() == "good luck");
+    CHECK(panel->findChild<QLineEdit *>("chatMessage1")->text() == "Good Luck");
     for (auto name : {"chatAutoAll", "chatChannel1Team", "chatChannel2All"})
       CHECK(panel->findChild<QPushButton *>(name)->isChecked());
     click("disableChat");

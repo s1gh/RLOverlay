@@ -12,7 +12,7 @@
 #include <QVBoxLayout>
 
 namespace {
-const QString sample = "amazing save";
+const QString sample = "Amazing Save";
 
 // The Stats API cannot tell us whether chat is open. Require a manual
 // shortcut, never send Enter, and exit after a single attempt.
@@ -148,8 +148,11 @@ int main(int argc, char **argv) {
     if (GetForegroundWindow() != reinterpret_cast<HWND>(window.winId()))
       return false;
 #endif
-    return window.isActiveWindow() && field.hasFocus() &&
-           !QApplication::keyboardModifiers();
+    auto modifiers = QApplication::keyboardModifiers();
+    // The virtual keyboard holds Shift while typing an uppercase letter.
+    if (keyboard.down && message.at(sent).isUpper())
+      modifiers.setFlag(Qt::ShiftModifier, false);
+    return window.isActiveWindow() && field.hasFocus() && !modifiers;
   };
   QObject::connect(&app, &QApplication::focusChanged, &timer, [&] {
     if (elapsed.isValid() && !focused())

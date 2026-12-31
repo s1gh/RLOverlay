@@ -1131,8 +1131,8 @@ void Settings::chatPage(QVBoxLayout *body) {
                             {"All", "Team"}, config.channels.at(i) == "team"));
   }
   body->addWidget(
-      label("Use lowercase letters, digits, spaces, commas and periods. Assign "
-            "function keys in Shortcuts after enabling.",
+      label("Up to 64 characters per message. Use A–Z, a–z, digits, spaces, "
+            "commas and periods.",
             "hint"));
   separator(body);
   auto *automatic = row(body, "Auto GG");

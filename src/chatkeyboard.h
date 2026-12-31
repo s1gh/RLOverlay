@@ -44,9 +44,11 @@ struct ChatKeyboard {
   zwp_virtual_keyboard_v1 *device = nullptr;
   QList<uint32_t> keys;
   QByteArray keymap;
+  uint32_t shiftMask = 0;
 
 #ifdef HAVE_XTEST
   xcb_connection_t *x11 = nullptr;
+  xcb_keycode_t shift = 0;
   bool prepareX11() {
     auto *native = qApp->nativeInterface<QNativeInterface::QX11Application>();
     if (!native || qEnvironmentVariableIsSet("WAYLAND_DISPLAY"))
@@ -58,11 +60,16 @@ struct ChatKeyboard {
     auto *symbols = xcb_key_symbols_alloc(x11);
     if (!symbols)
       return false;
+    auto *shifts = xcb_key_symbols_get_keycode(symbols, XKB_KEY_Shift_L);
+    if (shifts)
+      shift = *shifts;
+    free(shifts);
     for (auto c : message) {
       const xcb_keysym_t sym = c == '\r' ? XKB_KEY_Return : c.unicode();
       auto *codes = xcb_key_symbols_get_keycode(symbols, sym);
-      if (codes && *codes &&
-          xcb_key_symbols_get_keysym(symbols, *codes, 0) == sym)
+      if (codes && *codes && (!c.isUpper() || shift) &&
+          xcb_key_symbols_get_keysym(symbols, *codes, c.isUpper() ? 1 : 0) ==
+              sym)
         keys.append(*codes);
       free(codes);
     }
@@ -122,13 +129,19 @@ struct ChatKeyboard {
     xkb_context_unref(context);
     if (!map)
       return false;
-    // Resolve unmodified keys in the virtual keyboard's layout. XKB codes
+    const auto shiftIndex = xkb_keymap_mod_get_index(map, XKB_MOD_NAME_SHIFT);
+    if (shiftIndex < 32)
+      shiftMask = 1u << shiftIndex;
+    // Uppercase letters use the Shift level of the virtual layout. XKB codes
     // start eight positions above Wayland's evdev codes.
     for (auto letter : message) {
+      if (letter.isUpper() && !shiftMask)
+        break;
       for (auto code = xkb_keymap_min_keycode(map);
            code <= xkb_keymap_max_keycode(map); ++code) {
         const xkb_keysym_t *symbols;
-        if (xkb_keymap_key_get_syms_by_level(map, code, 0, 0, &symbols) == 1 &&
+        if (xkb_keymap_key_get_syms_by_level(
+                map, code, 0, letter.isUpper() ? 1 : 0, &symbols) == 1 &&
             (letter == '\r'
                  ? *symbols == XKB_KEY_Return
                  : xkb_keysym_to_utf32(*symbols) == letter.unicode())) {
@@ -168,19 +181,32 @@ struct ChatKeyboard {
   }
 
   bool send(int index, bool pressed) {
+    const bool upper = message.at(index).isUpper();
 #ifdef HAVE_XTEST
     if (x11) {
-      xcb_test_fake_input(x11, pressed ? XCB_KEY_PRESS : XCB_KEY_RELEASE,
-                          keys.at(index), XCB_CURRENT_TIME, XCB_NONE, 0, 0, 0);
+      auto key = [this](xcb_keycode_t code, bool press) {
+        xcb_test_fake_input(x11, press ? XCB_KEY_PRESS : XCB_KEY_RELEASE, code,
+                            XCB_CURRENT_TIME, XCB_NONE, 0, 0, 0);
+      };
+      // Pair Shift with this letter so cancellation releases both keys.
+      if (upper && pressed)
+        key(shift, true);
+      key(keys.at(index), pressed);
+      if (upper && !pressed)
+        key(shift, false);
       return xcb_flush(x11) > 0;
     }
 #endif
     // Keep timestamps monotonic across separate shortcut activations.
     const auto now = std::chrono::steady_clock::now().time_since_epoch();
     const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(now);
+    if (upper && pressed)
+      zwp_virtual_keyboard_v1_modifiers(device, shiftMask, 0, 0, 0);
     zwp_virtual_keyboard_v1_key(device, uint32_t(ms.count()), keys.at(index),
                                 pressed ? WL_KEYBOARD_KEY_STATE_PRESSED
                                         : WL_KEYBOARD_KEY_STATE_RELEASED);
+    if (upper && !pressed)
+      zwp_virtual_keyboard_v1_modifiers(device, 0, 0, 0, 0);
     return true;
   }
 #endif
