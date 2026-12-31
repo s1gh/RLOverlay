@@ -309,6 +309,17 @@ static void testSettings(Focus::Gate &gate, Console *console) {
   click("motion-balanced");
   QTest::keyClick(panel, Qt::Key_Tab, Qt::ControlModifier | Qt::ShiftModifier);
   auto stage = [panel] { return panel->findChild<QWidget *>("widgetPreview"); };
+  auto previewLayout = [&] {
+    QMap<QString, QRect> bounds;
+    auto *content = stage()->parentWidget();
+    for (const auto *name : {"title", "togglePlugin", "choosePlayer",
+                             "resetOptions", "pluginOverview", "widgetPreview"}) {
+      if (auto *control = content->findChild<QWidget *>(name))
+        bounds.insert(name, QRect(control->mapTo(content, QPoint()), control->size()));
+    }
+    return bounds;
+  };
+  const auto initialLayout = previewLayout();
   const auto previewFrame = stage()->geometry();
   // The preview is a child of Settings. Inspect its effects independently of
   // the HUD.
@@ -320,8 +331,8 @@ static void testSettings(Focus::Gate &gate, Console *console) {
   for (auto [id, label] : animated.asKeyValueRange()) {
     click("plugin-" + id);
     if (stage()->geometry() != previewFrame)
-      qWarning() << id << "preview moved from" << previewFrame << "to"
-                 << stage()->geometry();
+      qWarning() << id << "preview layout changed from" << initialLayout
+                 << "to" << previewLayout();
     CHECK(stage()->geometry() == previewFrame);
     click("replayPreview");
     auto *field = stage()->findChild<QLabel *>(label);

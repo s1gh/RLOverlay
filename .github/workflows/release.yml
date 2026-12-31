@@ -82,14 +82,18 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Build and test
+      - name: Compile on Arch
+        id: compile
         shell: bash
         run: |
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
           cmake --build build --parallel 2
-          ctest --test-dir build --output-on-failure
+      - name: Run Arch tests
+        run: ctest --test-dir build --output-on-failure --no-tests=error
+      # Report packaging failures in the same run. The job still fails on any
+      # test failure and only successful jobs can upload or publish packages.
       - name: Build and test Arch package
-        if: "!startsWith(github.ref, 'refs/tags/plugin-')"
+        if: "!cancelled() && steps.compile.outcome == 'success' && !startsWith(github.ref, 'refs/tags/plugin-')"
         shell: bash
         run: |
           useradd -m builder
@@ -148,12 +152,18 @@ jobs:
             -Dtests=false -Dportal-tests=false
           meson install -C /tmp/portal-build
           ldconfig
-      - name: Build and test the AppImage and archive
+      - name: Compile on Debian
+        id: compile
         shell: bash
         run: |
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
           cmake --build build --parallel 2
-          ctest --test-dir build --output-on-failure
+      - name: Run Debian tests
+        run: ctest --test-dir build --output-on-failure --no-tests=error
+      - name: Build and test the AppImage and archive
+        if: "!cancelled() && steps.compile.outcome == 'success'"
+        shell: bash
+        run: |
           bash packaging/linux.sh portable
           archive=$(mktemp -d)
           tar -xzf build/packages/RLOverlay-Linux-x86_64.tar.gz -C "$archive"
