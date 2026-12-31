@@ -584,14 +584,14 @@ Replay accepts one complete Stats API envelope per line and advances every 16 ms
 
 Chat Macros is a built-in plugin available in live mode. It starts disabled and has no HUD widget. Lua plugins have no access to keyboard input.
 
-1. Open **Settings → Plugins → Chat Macros**. Match the chat key to the game binding you want to use, such as T for all chat or Y for team chat.
+1. Open **Settings → Plugins → Chat Macros**. Choose **All** or **Team** beside each message. Existing shortcuts keep their previous destination when upgrading from the default all-chat or team-chat key.
 2. Edit the three messages and click **Enable**. Each accepts up to 64 lowercase ASCII letters, digits, spaces, commas and periods.
 3. Open **Shortcuts** and assign an unused function key to a message, or use `bind chat1 F8` in the console. All three start unbound. Use `bind chat1 off` to release a shortcut.
-4. Test in a private bot match with chat closed. Press once to open chat, wait 250 ms, type the phrase and **send it with Enter**. The opening key and Enter are held for 80 ms each. Text uses 20 ms presses and 20 ms gaps.
+4. Test in a private bot match with chat closed. Press once to open chat, wait 250 ms, type the phrase and **send it with Enter**. The opening key and Enter are held for 80 ms each. **Normal** uses 20 ms presses and 20 ms gaps for the message. **Fast** uses 10 ms for both. Opening and sending keep the same timing.
 
 The plugin needs a connected Stats API and a focused match. It ignores overlapping requests and stops on focus loss or when an overlay panel opens. A key already in flight can reach another window. The API cannot confirm that chat opened. If the binding is wrong, chat is disabled or another field is open, input may trigger game controls or submit unintended text. Check the game's rules before using macros online.
 
-Messages and the chat key are stored in `chat.json` beside the layout file. Function keys are stored in `shortcuts.json`. Disabling the plugin releases its bindings and keeps the saved settings.
+Messages, channels and typing speed are stored in `chat.json` beside the layout file. If you remapped chat in Rocket League, close the overlay and update `allKey` and `teamKey` in that file to match your single-letter bindings. Function keys are stored in `shortcuts.json`. Disabling the plugin releases its bindings and keeps the saved settings.
 
 Windows uses `SendInput`. Wayland needs a compositor exposing `zwp_virtual_keyboard_manager_v1`. Native X11 needs XTEST and the optional `xcb-xtest` development package at build time. The entire phrase must be available without modifiers on the Linux input layout.
 

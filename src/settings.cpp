@@ -1085,18 +1085,20 @@ void Settings::chatPage(QVBoxLayout *body) {
             "it with chat closed. The game does not confirm that chat opened.",
             "hint"));
   separator(body);
-  auto *opening = row(body, "In-game chat key");
-  auto *key = new QLineEdit(config.openKey.toUpper());
-  key->setObjectName("chatOpenKey");
-  key->setMaxLength(1);
-  key->setFixedWidth(64);
-  key->setAlignment(Qt::AlignCenter);
-  opening->addWidget(key);
-  body->addWidget(label("Match your Rocket League binding. Use T for all chat "
-                        "or Y for team chat if you use the default keys.",
-                        "hint"));
-  body->addSpacing(6);
+  auto choices = [](QHBoxLayout *line, const QString &id,
+                    const QStringList &names, int selected) {
+    auto *group = new QButtonGroup(line);
+    for (int i = 0; i < names.size(); ++i) {
+      auto *choice = button(names.at(i), id + names.at(i), {});
+      choice->setCheckable(true);
+      choice->setChecked(i == selected);
+      group->addButton(choice, i);
+      line->addWidget(choice);
+    }
+    return group;
+  };
   body->addWidget(label("MESSAGES", "section"));
+  QList<QButtonGroup *> channels;
   QList<QLineEdit *> fields;
   for (int i = 0; i < config.messages.size(); ++i) {
     auto *line = row(body);
@@ -1109,11 +1111,20 @@ void Settings::chatPage(QVBoxLayout *body) {
     input->setMaxLength(64);
     fields.append(input);
     line->addWidget(input, 1);
+    channels.append(choices(line, QString("chatChannel%1").arg(i + 1),
+                            {"All", "Team"}, config.channels.at(i) == "team"));
   }
   body->addWidget(
       label("Use lowercase letters, digits, spaces, commas and periods. Assign "
             "function keys in Shortcuts after enabling.",
             "hint"));
+  separator(body);
+  auto *speed = choices(row(body, "Typing speed"), "chatSpeed",
+                        {"Normal", "Fast"}, config.fast);
+  body->addWidget(label("Try Fast for longer messages. Switch back to Normal "
+                        "if letters go missing.",
+                        "hint"));
+  body->addSpacing(4);
   auto *buttons = row(body);
   buttons->addStretch();
   if (config.enabled)
@@ -1122,10 +1133,14 @@ void Settings::chatPage(QVBoxLayout *body) {
     }));
   buttons->addWidget(button(
       config.enabled ? "Save messages" : "Enable", "saveChat",
-      [save, fields, key] {
-        ChatConfig next{true, key->text().toLower(), {}};
-        for (auto *input : fields)
-          next.messages.append(input->text().trimmed());
+      [save, config, fields, channels, speed] {
+        auto next = config;
+        next.enabled = true;
+        next.fast = speed->checkedId() == 1;
+        for (int i = 0; i < fields.size(); ++i) {
+          next.messages[i] = fields[i]->text().trimmed();
+          next.channels[i] = channels[i]->checkedId() == 1 ? "team" : "all";
+        }
         save(next);
       },
       "primary"));

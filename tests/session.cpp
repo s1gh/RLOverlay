@@ -599,6 +599,9 @@ void Focus::watch(QObject &owner, Gate &gate) {
     click("page-0");
     click("plugin-@chat");
     panel->findChild<QLineEdit *>("chatMessage1")->setText("good luck");
+    click("chatChannel1Team");
+    click("chatChannel2All");
+    click("chatSpeedFast");
     click("saveChat");
     click("chatShortcuts");
     panel->findChild<QLineEdit *>("key-chat1")->setText("F8");
@@ -606,6 +609,8 @@ void Focus::watch(QObject &owner, Gate &gate) {
     CHECK(assigned[3].text() == "F8");
     click("page-0");
     CHECK(panel->findChild<QLineEdit *>("chatMessage1")->text() == "good luck");
+    for (auto name : {"chatChannel1Team", "chatChannel2All", "chatSpeedFast"})
+      CHECK(panel->findChild<QPushButton *>(name)->isChecked());
     click("disableChat");
     CHECK(assigned[3].key.isEmpty());
     QTimer::singleShot(0, qApp, &QCoreApplication::quit);

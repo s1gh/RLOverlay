@@ -7,7 +7,9 @@ struct ChatKeyboard;
 
 struct ChatConfig {
   bool enabled = false;
-  QString openKey = "t";
+  QString allKey = "t", teamKey = "y";
+  QStringList channels{"all", "all", "team"};
+  bool fast = false;
   QStringList messages{"gg", "good luck have fun", "nice shot"};
 
   QString validate() const;

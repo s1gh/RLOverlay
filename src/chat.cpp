@@ -7,8 +7,12 @@
 QString ChatConfig::validate() const {
   static const QRegularExpression key("^[a-z]\\z");
   static const QRegularExpression phrase("^[a-z0-9 .,]{1,64}\\z");
-  if (!key.match(openKey).hasMatch())
-    return "Use one letter for the in-game chat key.";
+  if (!key.match(allKey).hasMatch() || !key.match(teamKey).hasMatch() ||
+      allKey == teamKey)
+    return "All and Team chat need different single-letter bindings.";
+  if (channels.size() != messages.size() ||
+      channels.count("all") + channels.count("team") != channels.size())
+    return "Choose All or Team for each message.";
   if (messages.size() != 3)
     return "Expected three messages.";
   for (const auto &text : messages)
@@ -22,15 +26,31 @@ ChatConfig ChatConfig::load(const QString &path) {
   if (!file.open(QIODevice::ReadOnly))
     return {};
   const auto data = QJsonDocument::fromJson(file.readAll()).object();
-  ChatConfig config{data["enabled"].toBool(), data["openKey"].toString(),
-                    data["messages"].toVariant().toStringList()};
+  ChatConfig config;
+  config.enabled = data["enabled"].toBool();
+  config.messages = data["messages"].toVariant().toStringList();
+  config.fast = data["fast"].toBool();
+  if (data.contains("channels")) {
+    config.channels = data["channels"].toVariant().toStringList();
+    config.allKey = data["allKey"].toString("t");
+    config.teamKey = data["teamKey"].toString("y");
+  } else {
+    // Preserve the destination of every existing shortcut on upgrade.
+    const auto oldKey = data["openKey"].toString();
+    if (oldKey != config.teamKey)
+      config.allKey = oldKey;
+    config.channels.fill(oldKey == config.teamKey ? "team" : "all");
+  }
   return config.validate().isEmpty() ? config : ChatConfig{};
 }
 
 bool ChatConfig::save(const QString &path) const {
   return validate().isEmpty() &&
          saveJson(path, {{"enabled", enabled},
-                         {"openKey", openKey},
+                         {"channels", QJsonArray::fromStringList(channels)},
+                         {"allKey", allKey},
+                         {"teamKey", teamKey},
+                         {"fast", fast},
                          {"messages", QJsonArray::fromStringList(messages)}});
 }
 
@@ -54,10 +74,12 @@ void ChatMacros::trigger(int slotIndex) {
       slotIndex >= config.messages.size() || !config.validate().isEmpty())
     return;
   // Resolve every key before opening chat. Only this code adds Enter.
-  const QString sequence =
-      config.openKey + config.messages.at(slotIndex) + '\r';
+  const auto &openKey =
+      config.channels.at(slotIndex) == "team" ? config.teamKey : config.allKey;
+  const QString sequence = openKey + config.messages.at(slotIndex) + '\r';
   index = 0;
-  auto next = std::make_unique<ChatKeyboard>(sequence, 20, true);
+  auto next =
+      std::make_unique<ChatKeyboard>(sequence, config.fast ? 10 : 20, true);
   if (!next->prepare() || !next->start()) {
     warning("Chat Macros could not prepare the keyboard. Check the keyboard "
             "layout and desktop support.");
@@ -90,5 +112,5 @@ void ChatMacros::advance() {
   else if (index == 1)
     timer.start(250);
   else
-    timer.start(submit ? 100 : ChatKeyboard::gapMs);
+    timer.start(submit ? 100 : keyboard->holdMs);
 }
