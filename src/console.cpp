@@ -61,6 +61,7 @@ QFont uiFont() { return QFontDatabase::systemFont(QFontDatabase::GeneralFont); }
 class CompletionRows final : public QStyledItemDelegate {
 public:
   using QStyledItemDelegate::QStyledItemDelegate;
+  const Theme *theme = &themes[0];
   int column = 0;
   QFont detailFont;
 
@@ -70,14 +71,14 @@ public:
     const bool selected = opt.state & QStyle::State_Selected;
     if (selected) {
       p->setPen(Qt::NoPen);
-      p->setBrush(QColor("#1c3943"));
+      p->setBrush(QColor(theme->selected));
       p->drawRoundedRect(opt.rect, 4, 4);
     }
     auto area = opt.rect.adjusted(10, 0, -10, 0);
     const auto value = index.data(Qt::UserRole).toString().section(' ', -1);
     if (!value.isEmpty()) {
       p->setFont(opt.font);
-      p->setPen(QColor(selected ? "#90f5dc" : "#edf4ff"));
+      p->setPen(QColor(selected ? theme->accent : theme->text));
       p->drawText(
           area, Qt::AlignVCenter | Qt::AlignLeft,
           opt.fontMetrics.elidedText(value, Qt::ElideRight, area.width()));
@@ -85,7 +86,7 @@ public:
     }
     if (area.width() > 0) {
       p->setFont(detailFont);
-      p->setPen(QColor(selected ? "#c2e2df" : "#a5b9d2"));
+      p->setPen(QColor(selected ? theme->text : theme->muted));
       p->drawText(area, Qt::AlignVCenter | Qt::AlignLeft,
                   p->fontMetrics().elidedText(index.data().toString(),
                                               Qt::ElideRight, area.width()));
@@ -96,6 +97,7 @@ public:
 
 class Prompt final : public QLineEdit {
 public:
+  QColor hint;
   QString suffix;
   QRect suffixRect() const {
     return {cursorRect().center().x() + 1, 0,
@@ -117,7 +119,7 @@ public:
         cursorPosition() != text().size())
       return;
     QPainter p(this);
-    p.setPen(QColor("#8495af"));
+    p.setPen(hint);
     p.drawText(suffixRect(), Qt::AlignVCenter | Qt::AlignLeft, suffix);
   }
 };
@@ -130,7 +132,14 @@ Console::Console(const QString &file, QWidget *surface)
   widthPct = qBound(30, prefs.value("width", 65).toInt(), 100);
   heightPct = qBound(20, prefs.value("height", 45).toInt(), 95);
   pixels = qBound(11, prefs.value("font_size", 16).toInt(), 28);
-  opacity = qBound(.4, prefs.value("opacity", .95).toDouble(), 1.);
+  for (const auto &theme : themes)
+    if (theme.id == prefs.value("theme").toString())
+      look.theme = &theme;
+  look.consoleOpacity = qBound(.4, prefs.value("opacity", .95).toDouble(), 1.);
+  look.settingsOpacity =
+      qBound(40, prefs.value("settingsOpacity", 100).toInt(), 100);
+  look.widgetOpacity =
+      qBound(10, prefs.value("widgetOpacity", 100).toInt(), 100);
   slideEnabled = prefs.value("motion", true).toBool();
   full = prefs.value("fullwidth", false).toBool();
   panel = new QWidget(this);
@@ -329,36 +338,82 @@ Console::Console(const QString &file, QWidget *surface)
   suggest();
 }
 
+void Console::setAppearance(const Appearance &next) {
+  if (look.theme != next.theme) {
+    // Log fragments keep explicit colors. Recolor the bounded history once
+    // when changing theme, without rebuilding it or losing the selection.
+    const auto &old = *look.theme;
+    const auto &now = *next.theme;
+    const QMap<QString, QString> colors{{old.muted, now.muted},
+                                        {old.text, now.text},
+                                        {old.accent, now.accent},
+                                        {old.warning, now.warning},
+                                        {old.error, now.error}};
+    QTextCursor cursor(log->document());
+    cursor.beginEditBlock();
+    for (auto block = log->document()->begin(); block.isValid();
+         block = block.next()) {
+      for (auto it = block.begin(); !it.atEnd(); ++it) {
+        const auto fragment = it.fragment();
+        auto color =
+            colors.value(fragment.charFormat().foreground().color().name());
+        if (color.isEmpty())
+          continue;
+        QTextCharFormat format;
+        format.setForeground(QColor(color));
+        cursor.setPosition(fragment.position());
+        cursor.setPosition(fragment.position() + fragment.length(),
+                           QTextCursor::KeepAnchor);
+        cursor.mergeCharFormat(format);
+      }
+    }
+    cursor.endEditBlock();
+  }
+  const bool restyle =
+      look.theme != next.theme || look.consoleOpacity != next.consoleOpacity;
+  look = next;
+  if (restyle)
+    style();
+  save();
+}
+
 void Console::style() {
-  panel->setStyleSheet(QString(R"(
-    #surface { background:rgba(12,19,32,%1);border:1px solid #394961;border-top:none;border-bottom-left-radius:14px;border-bottom-right-radius:14px; }
-    QLabel,QPushButton {font-size:14px;font-weight:600;color:#a5b5cc;background:transparent;}
-    #brand {font-size:16px;color:#edf4ff;}
-    #mark {color:#7ceacf;font-size:20px;}
-    #state {color:#7ceacf;}
+  const auto &theme = *look.theme;
+  QColor background(look.theme == &themes[0] ? QString("#0c1320") : theme.base);
+  background.setAlphaF(look.consoleOpacity);
+  panel->setStyleSheet(theme
+                           .style(R"(
+    #surface { background:%1;border:1px solid @border;border-top:none;border-bottom-left-radius:14px;border-bottom-right-radius:14px; }
+    QLabel,QPushButton {font-size:14px;font-weight:600;color:@muted;background:transparent;}
+    #brand {font-size:16px;color:@text;}
+    #mark {color:@accent;font-size:20px;}
+    #state {color:@accent;}
     #plugins {padding-right:10px;}
     QPushButton {padding:6px 9px;border-radius:5px;}
-    QPushButton:hover {background:#283b52;color:white;}
-    #profile {background:#1c343c;color:#8df4da;border:1px solid #355659;padding:5px 10px;}
-    #profile:hover {background:#28494f;}
-    #profile:disabled {background:#202c3e;color:#a5b5cc;border-color:#394961;}
-    #profiles {background:#121e30;color:#e0eaf9;border:1px solid #394961;padding:4px;font-size:14px;font-weight:600;outline:none;}
+    QPushButton:hover {background:@hover;color:white;}
+    #profile {background:@selected;color:@accent;border:1px solid @border;padding:5px 10px;}
+    #profile:hover {background:@hover;}
+    #profile:disabled {background:@surface;color:@muted;border-color:@border;}
+    #profiles {background:@surface;color:@text;border:1px solid @border;padding:4px;font-size:14px;font-weight:600;outline:none;}
     #profiles::item {height:34px;padding-left:12px;}
-    #profiles::item:selected {color:#8df4da;background:#1c343c;}
-    #profiles::item:hover {background:#304259;}
+    #profiles::item:selected {color:@accent;background:@selected;}
+    #profiles::item:hover {background:@hover;}
     #close {font-size:19px;padding:2px 7px;}
-    QPlainTextEdit,QLineEdit {background:transparent;color:#edf4ff;border:none;selection-background-color:#28557a;selection-color:white;}
-    #log {border-top:1px solid #304057;border-bottom:1px solid #304057;padding:10px 16px;}
-    #suggestions {background:#131f31;color:#c7d5e9;border:1px solid #3c5069;border-radius:7px;outline:none;padding:4px;}
-    #search {background:#1c2a3e;border-radius:5px;padding:5px 9px;}
+    QPlainTextEdit,QLineEdit {background:transparent;color:@text;border:none;selection-background-color:@hover;selection-color:white;}
+    #log {border-top:1px solid @border;border-bottom:1px solid @border;padding:10px 16px;}
+    #suggestions {background:@surface;color:@muted;border:1px solid @border;border-radius:7px;outline:none;padding:4px;}
+    #search {background:@surface;border-radius:5px;padding:5px 9px;}
     #command {padding:5px 0;}
-    #hint {font-size:13px;font-weight:400;color:#adc0d9;padding:0 20px 0 46px;}
-    #stripe {background:#60758f;border-radius:2px;}
+    #hint {font-size:13px;font-weight:400;color:@muted;padding:0 20px 0 46px;}
+    #stripe {background:@muted;border-radius:2px;}
     QScrollBar:vertical {background:transparent;width:9px;}
-    QScrollBar::handle:vertical {background:#435574;min-height:25px;border-radius:4px;}
+    QScrollBar::handle:vertical {background:@border;min-height:25px;border-radius:4px;}
     QScrollBar::add-line:vertical,QScrollBar::sub-line:vertical {height:0;}
   )")
-                           .arg(qRound(opacity * 255)));
+                           .arg(background.name(QColor::HexArgb)));
+  state->setStyleSheet("color:" +
+                       (connectionWarning ? theme.warning : theme.accent));
+  static_cast<Prompt *>(input)->hint = QColor(theme.muted);
   QFont font;
   font.setFamilies({"JetBrains Mono", "Cascadia Mono", "Consolas",
                     "DejaVu Sans Mono", "monospace"});
@@ -373,6 +428,7 @@ void Console::style() {
   font.setPixelSize(qBound(12, pixels - 2, 20));
   suggestions->setFont(font);
   auto *rows = static_cast<CompletionRows *>(suggestions->itemDelegate());
+  rows->theme = look.theme;
   rows->detailFont = uiFont();
   rows->detailFont.setPixelSize(font.pixelSize());
 }
@@ -403,7 +459,9 @@ void Console::fit(QSize screen) {
 }
 void Console::setConnection(QString text, bool warning) {
   state->setText("●  " + text);
-  state->setStyleSheet(warning ? "color:#ffc47c;" : "color:#7ceacf;");
+  connectionWarning = warning;
+  state->setStyleSheet("color:" +
+                       (warning ? look.theme->warning : look.theme->accent));
 }
 void Console::setPluginCommands(const QMap<QString, QString> &entries,
                                 bool dev) {
@@ -530,16 +588,16 @@ void Console::append(QTextCursor &cursor, const Entry &entry) {
   lastLevel = entry.level;
   lastMessage = fold ? entry.text : QString();
   QTextCharFormat time, body, code;
-  time.setForeground(QColor("#8fa5c1"));
+  time.setForeground(QColor(look.theme->muted));
   time.setProperty(QTextFormat::FontPixelSize, qMax(11, pixels - 3));
   body.setFontFamilies(uiFont().families());
-  body.setForeground(QColor("#e1e9f7"));
-  code.setForeground(QColor("#80ead2"));
+  body.setForeground(QColor(look.theme->text));
+  code.setForeground(QColor(look.theme->accent));
   cursor.insertText(entry.time.toString("HH:mm:ss") + "   ", time);
   if (entry.level == Command)
     cursor.insertText("❯ " + entry.text, code);
   else if (entry.level == Event) {
-    code.setForeground(QColor("#a3bbd9"));
+    code.setForeground(QColor(look.theme->muted));
     cursor.insertText(entry.text, code);
   } else if (entry.level == Guide) {
     // Only app-authored instructions mark inline commands with backticks.
@@ -552,7 +610,8 @@ void Console::append(QTextCursor &cursor, const Entry &entry) {
     if (entry.level == Warning || entry.level == Error) {
       auto label = body;
       label.setFontWeight(QFont::DemiBold);
-      label.setForeground(QColor(entry.level == Error ? "#ff929f" : "#ffcc81"));
+      label.setForeground(QColor(entry.level == Error ? look.theme->error
+                                                      : look.theme->warning));
       cursor.insertText(entry.level == Error ? "Error  " : "Warning  ", label);
     }
     bool first = true;
@@ -645,7 +704,7 @@ void Console::showHelp(const QString &name) {
   }
   QTextCursor cursor(log->document());
   cursor.movePosition(QTextCursor::End);
-  auto insert = [&](const QString &text, const char *color,
+  auto insert = [&](const QString &text, const QString &color,
                     bool prose = false) {
     QTextCharFormat fmt;
     if (prose)
@@ -661,18 +720,18 @@ void Console::showHelp(const QString &name) {
   cursor.beginEditBlock();
   for (auto it = groups.cbegin(); it != groups.cend(); ++it) {
     if (name.isEmpty())
-      insert("\n\n" + it.key().toUpper(), "#a5b9d6");
+      insert("\n\n" + it.key().toUpper(), look.theme->muted);
     for (const auto &cmd : it.value()) {
-      insert("\n  " + cmd.name, "#85ead6");
+      insert("\n  " + cmd.name, look.theme->accent);
       if (!cmd.args.isEmpty())
-        insert(" " + cmd.args, "#a5b9d6");
+        insert(" " + cmd.args, look.theme->muted);
       if (stacked) {
-        insert("\u2028    ", "#a5b9d6");
+        insert("\u2028    ", look.theme->muted);
       } else {
         const int padding = 3 + qRound((column - usageWidth(cmd)) / space);
-        insert(QString(padding, ' '), "#a5b9d6");
+        insert(QString(padding, ' '), look.theme->muted);
       }
-      insert(cmd.description, "#dce5f3", true);
+      insert(cmd.description, look.theme->text, true);
     }
   }
   cursor.endEditBlock();
@@ -888,7 +947,10 @@ void Console::save() {
   prefs.setValue("width", widthPct);
   prefs.setValue("height", heightPct);
   prefs.setValue("font_size", pixels);
-  prefs.setValue("opacity", opacity);
+  prefs.setValue("opacity", look.consoleOpacity);
+  prefs.setValue("theme", look.theme->id);
+  prefs.setValue("settingsOpacity", look.settingsOpacity);
+  prefs.setValue("widgetOpacity", look.widgetOpacity);
   prefs.setValue("fullwidth", full);
   prefs.setValue("motion", slideEnabled);
   prefs.sync();
@@ -902,7 +964,7 @@ void Console::configure(QString key, QString arg) {
   if (name == "opacity") {
     auto value = arg.toDouble(&ok);
     if (ok && std::isfinite(value) && value >= .4 && value <= 1)
-      opacity = value;
+      look.consoleOpacity = value;
     else
       ok = false;
   } else if (name == "motion") {
@@ -942,7 +1004,7 @@ void Console::configure(QString key, QString arg) {
             .arg(width())
             .arg(height())
             .arg(pixels)
-            .arg(qRound(opacity * 100)));
+            .arg(qRound(look.consoleOpacity * 100)));
 }
 
 void Console::submit() {

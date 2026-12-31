@@ -33,6 +33,8 @@ Overlay::Overlay(const QCommandLineParser &options, Profile &player,
     console.write(text, Console::Warning);
   };
   manager.changed = [this] {
+    for (auto &plugin : manager.active)
+      plugin->setHudOpacity(console.appearance().widgetOpacity);
     if (mode == "demo" && !demoTracker) {
       for (const auto &plugin : manager.active) {
         if (plugin->id == "demos") {

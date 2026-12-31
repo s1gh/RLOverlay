@@ -1,17 +1,19 @@
 #pragma once
+#include "appearance.h"
 #include "plugins.h"
 
 // This child widget never joins the HUD or receives live match events.
 class WidgetPreview final : public QWidget {
 public:
   WidgetPreview(Plugins &plugins, QString id, const QJsonObject &display,
-                QString profile);
+                QString profile, Appearance appearance);
   void replay();
   const Plugin &sample() const { return *widget; }
 
 private:
   Plugins &manager;
   const QString pluginId, rendering;
+  Appearance look;
   Api game;
   Motion motion;
   std::unique_ptr<Plugin> widget;

@@ -8,6 +8,7 @@
 #include "plugin.h"
 #include "settings.h"
 #include <QApplication>
+#include <QGraphicsOpacityEffect>
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QSignalSpy>
@@ -148,6 +149,49 @@ static void testSettings(Focus::Gate &gate, Console *console) {
         return p;
     return nullptr;
   };
+  click("page-5");
+  click("theme-rose-pine");
+  CHECK(console->appearance().theme->id == "rose-pine");
+  auto opacity = [panel](QString id, int value) {
+    auto *slider = panel->findChild<QSlider *>(id);
+    CHECK(slider && slider->isVisible());
+    slider->setValue(value);
+  };
+  opacity("settingsOpacity", 82);
+  opacity("consoleOpacity", 74);
+  opacity("widgetOpacity", 55);
+  CHECK(console->appearance().settingsOpacity == 82);
+  CHECK(console->appearance().consoleOpacity == .74);
+  // A newly created HUD must use the current opacity too.
+  click("done");
+  shortcut(1);
+  console->execute("plugin.reload shots");
+  console->findChild<QPushButton *>("openSettings")->click();
+  CHECK(QTest::qWaitForWindowActive(panel));
+  auto *shotsPanel = plugin("shots")->findChild<QWidget *>("panel");
+  auto *effect =
+      qobject_cast<QGraphicsOpacityEffect *>(shotsPanel->graphicsEffect());
+  CHECK(effect && effect->opacity() == .55);
+  auto background = panel->grab().toImage().pixelColor(340, 36);
+  CHECK(qAbs(background.alphaF() - .82) < .01);
+  click("page-1");
+  click("motion-balanced");
+  click("page-0");
+  click("plugin-demos");
+  click("replayPreview");
+  CHECK(!panel->grab().isNull());
+  click("page-1");
+  click("motion-competitive");
+  click("page-5");
+  click("theme-mocha");
+  CHECK(console->appearance().theme->id == "mocha");
+
+  click("resetAppearance");
+  CHECK(shotsPanel->graphicsEffect() == nullptr);
+  CHECK(console->appearance().theme->id == "default");
+  CHECK(console->appearance().consoleOpacity == .95);
+
+  click("page-0");
   click("plugin-demos");
   CHECK(!plugin("demos"));
   click("choosePlayer");

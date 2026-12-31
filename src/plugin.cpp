@@ -5,6 +5,7 @@
 #include <QDir>
 #include <QEvent>
 #include <QFontDatabase>
+#include <QGraphicsOpacityEffect>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QRegularExpression>
@@ -618,6 +619,22 @@ void Plugin::place(QRect r) {
   else
     positionWindow(*this, r.topLeft(), false);
 }
+void Plugin::setHudOpacity(int percent) {
+  // Wayland does not support window opacity. Composite the widget only
+  // when transparency is requested, leaving the default paint path alone.
+  if (percent == 100) {
+    panel->setGraphicsEffect(nullptr);
+    return;
+  }
+  auto *effect =
+      qobject_cast<QGraphicsOpacityEffect *>(panel->graphicsEffect());
+  if (!effect) {
+    effect = new QGraphicsOpacityEffect(panel);
+    panel->setGraphicsEffect(effect);
+  }
+  effect->setOpacity(percent / 100.);
+}
+
 void Plugin::setHudState(HudState state, QWidget *openPanel) {
   // Some compositors animate every map/unmap. Once shown, leave the
   // click-through surface empty on these desktops while the game is away.

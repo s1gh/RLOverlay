@@ -1,4 +1,5 @@
 #pragma once
+#include "appearance.h"
 #include "platform.h"
 #include <QElapsedTimer>
 #include <QLabel>
@@ -18,6 +19,8 @@ public:
   std::function<void(QString)> execute;
   std::function<QString(const QString &)> confirmation;
   bool resetPreferences();
+  const Appearance &appearance() const { return look; }
+  void setAppearance(const Appearance &next);
   // Complete the next token after these words. An empty key is a usage hint.
   std::function<QMap<QString, QString>(const QStringList &)> arguments;
   void fit(QSize screen);
@@ -55,7 +58,8 @@ private:
   QSettings prefs;
   QSize output;
   int widthPct, heightPct, pixels;
-  double opacity;
+  Appearance look;
+  bool connectionWarning = false;
   bool full, slideEnabled, motionAllowed = true, closing = false,
                            resizing = false;
   int dragY = 0, dragHeight = 0;

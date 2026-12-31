@@ -35,6 +35,7 @@ public:
   void place(QRect r);
   QPixmap editorImage(QSize previewSize = {});
   QRect contentBounds() const { return panel->childrenRect(); }
+  void setHudOpacity(int percent);
   void setHudState(HudState state, QWidget *openPanel = nullptr);
   qint64 updates = 0, paints = 0, callbacks = 0;
 

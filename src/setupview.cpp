@@ -72,24 +72,24 @@ static QListWidget *installations(QVBoxLayout *body, int port) {
 }
 
 QWidget *view(const QString &file, Connection &connection,
-              std::function<void()> reconnect) {
+              std::function<void()> reconnect, const Theme &theme) {
   auto *panel = new QWidget;
   panel->setObjectName("gameSetup");
-  panel->setStyleSheet(R"(
-    #gameSetup QLabel {color:#b3c4da;font-size:14px;}
-    #gameSetup #setupHeading {color:#f3f7ff;font-size:24px;font-weight:700;}
-    #gameSetup #caption {color:#eaf1fc;font-weight:600;}
-    #gameSetup QListWidget, #gameSetup QLineEdit {color:#edf4ff;font-size:14px;background:#0a1321;border:1px solid #354960;border-radius:7px;padding:5px;}
+  panel->setStyleSheet(theme.style(R"(
+    #gameSetup QLabel {color:@muted;font-size:14px;}
+    #gameSetup #setupHeading {color:@text;font-size:24px;font-weight:700;}
+    #gameSetup #caption {color:@text;font-weight:600;}
+    #gameSetup QListWidget, #gameSetup QLineEdit {color:@text;font-size:14px;background:@base;border:1px solid @border;border-radius:7px;padding:5px;}
     #gameSetup QListWidget::item {padding:6px 10px;border-radius:4px;}
-    #gameSetup QListWidget::item:selected {background:#1b4047;color:#82f1d9;}
-    #gameSetup QLineEdit:focus {border-color:#7ceacf;}
-    #gameSetup QPushButton {font-size:14px;font-weight:600;padding:9px 14px;color:#eaf1fc;border:1px solid #354960;background:#1b293e;border-radius:7px;}
-    #gameSetup #applyGame {background:#7ceacf;color:#0d2029;}
-    #gameSetup QPushButton:hover, #gameSetup QPushButton:focus {border-color:#7ceacf;}
-    #gameSetup #applyGame:hover {background:#99f5df;}
-    #gameSetup #applyGame:disabled {background:#1b293e;color:#8091ad;}
-    #gameSetup #result {color:#7ceacf;}
-  )");
+    #gameSetup QListWidget::item:selected {background:@selected;color:@accent;}
+    #gameSetup QLineEdit:focus {border-color:@accent;}
+    #gameSetup QPushButton {font-size:14px;font-weight:600;padding:9px 14px;color:@text;border:1px solid @border;background:@surface;border-radius:7px;}
+    #gameSetup #applyGame {background:@accent;color:@base;}
+    #gameSetup QPushButton:hover, #gameSetup QPushButton:focus {border-color:@accent;}
+    #gameSetup #applyGame:hover {background:@accent;}
+    #gameSetup #applyGame:disabled {background:@surface;color:@muted;}
+    #gameSetup #result {color:@accent;}
+  )"));
   auto *body = new QVBoxLayout(panel);
   body->setContentsMargins(0, 0, 0, 0);
   body->setSpacing(10);
@@ -149,8 +149,8 @@ QWidget *view(const QString &file, Connection &connection,
   body->addLayout(actions);
   auto *result = label({}, "result");
   body->addWidget(result);
-  auto report = [result](const QString &text, bool ok = false) {
-    result->setStyleSheet(ok ? "color:#7ceacf;" : "color:#ffcc83;");
+  auto report = [result, theme](const QString &text, bool ok = false) {
+    result->setStyleSheet("color:" + (ok ? theme.accent : theme.warning));
     result->setText(text);
   };
   auto selected = [path] {

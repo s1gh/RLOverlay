@@ -13,7 +13,7 @@ Use CMake 3.22+, Ninja, a C++23 compiler, Qt 6.5+ Widgets, SVG, WebSockets, SQL 
 Run from this directory so the default plugin path resolves correctly.
 
 ```sh
-cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
 cmake --build build
 ctest --test-dir build --output-on-failure
 ./build/rloverlay --mode demo --console
@@ -123,7 +123,15 @@ Select **Competitive**, **Balanced** or **Quality** in the console header to cha
 - The header shows the data source or connection state and active plugin count. The console shows commands, replies, connection and player status, warnings and errors. It keeps the last 100 lines of output and a separate history of 100 commands. While closed, it queues only the latest 20 messages and formats them together when reopened.
 - Gameplay events stay out of the log by default. Use `events.list` to find an event, `events.watch GoalScored` to inspect it while the console is open, and `events.stop` to stop watching. Plugin subscriptions and diagnostics run independently.
 
-Preferences persist in console.ini alongside layouts.json. These commands restore the defaults.
+### Appearance
+
+Open **Settings → Appearance** to choose RLOverlay, Rosé Pine or Catppuccin Mocha. The theme applies to Settings and the console. Plugins keep their own artwork and team colors.
+
+- **Console background** and **Settings background** each accept 40–100% opacity. Text stays opaque. The console slider and `console.opacity` share one setting.
+- **HUD widgets** sets opacity for all widgets, including text and icons, from 10–100%. At 100% there is no additional opacity effect.
+- **Restore defaults** resets just the theme and these three controls to RLOverlay, 95%, 100% and 100% respectively.
+
+Appearance and console preferences persist in `console.ini` alongside `layouts.json`. These commands restore the console defaults.
 
 ```text
 console.width 65

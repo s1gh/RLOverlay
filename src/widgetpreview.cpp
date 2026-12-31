@@ -4,8 +4,9 @@
 #include <QPainter>
 
 WidgetPreview::WidgetPreview(Plugins &plugins, QString id,
-                             const QJsonObject &display, QString profile)
-    : manager(plugins), pluginId(id), rendering(profile) {
+                             const QJsonObject &display, QString profile,
+                             Appearance appearance)
+    : manager(plugins), pluginId(id), rendering(profile), look(appearance) {
   setObjectName("widgetPreview");
   game.display = display;
   game.state = Feed::sample(87);
@@ -22,6 +23,7 @@ void WidgetPreview::replay() {
   // Start fresh so even a repeated value can trigger a real label impact.
   motion.setProfile(rendering);
   widget = manager.makePreview(pluginId, game, motion, this);
+  widget->setHudOpacity(look.widgetOpacity);
   if (!widget->error.isEmpty())
     widget->hide();
   else
@@ -48,20 +50,20 @@ void WidgetPreview::center() {
 void WidgetPreview::paintEvent(QPaintEvent *) {
   QPainter p(this);
   p.setRenderHint(QPainter::Antialiasing);
-  p.setPen(QColor("#304157"));
-  p.setBrush(QColor("#0a1220"));
+  p.setPen(QColor(look.theme->border));
+  p.setBrush(QColor(look.theme->base).darker(125));
   p.drawRoundedRect(rect().adjusted(0, 0, -1, -1), 9, 9);
   if (!widget->error.isEmpty()) {
-    p.setPen(QColor("#ffb1b6"));
+    p.setPen(QColor(look.theme->error));
     p.drawText(rect().adjusted(16, 10, -16, -10),
                Qt::AlignCenter | Qt::TextWordWrap, widget->error);
     return;
   }
-  p.setPen(QColor("#28384c"));
+  p.setPen(QColor(look.theme->surface));
   for (int x = 12; x < width() - 8; x += 16)
     for (int y = 12; y < height() - 8; y += 16)
       p.drawPoint(x, y);
-  p.setPen(QPen(QColor("#49647c"), 1.5));
+  p.setPen(QPen(QColor(look.theme->border), 1.5));
   for (int x : {-1, 1})
     for (int y : {-1, 1}) {
       QPoint corner(x < 0 ? 13 : width() - 13, y < 0 ? 13 : height() - 13);

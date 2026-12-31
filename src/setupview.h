@@ -1,4 +1,5 @@
 #pragma once
+#include "appearance.h"
 #include <QString>
 #include <functional>
 
@@ -12,6 +13,7 @@ struct Connection {
 
 Connection load(const QString &file);
 QWidget *view(const QString &file, Connection &connection,
-              std::function<void()> reconnect = {});
+              std::function<void()> reconnect = {},
+              const Theme &theme = themes[0]);
 bool welcome(const QString &file, Connection &connection);
 } // namespace GameSetup

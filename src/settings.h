@@ -26,12 +26,22 @@ protected:
   void hideEvent(QHideEvent *event) override;
 
 private:
-  enum Page { PluginsPage, LayoutPage, KeysPage, PlayerPage, DataPage, GamePage };
+  enum Page {
+    PluginsPage,
+    LayoutPage,
+    KeysPage,
+    PlayerPage,
+    DataPage,
+    AppearancePage,
+    GamePage
+  };
   Overlay &app;
   PanelInput panelInput{*this};
   Page page = PluginsPage;
   QString selected;
-  QWidget *tabs;
+  QWidget *tabs, *surface;
+  void applyStyle();
+  void appearancePage(QVBoxLayout *body);
   QScrollArea *scroll;
   QLabel *message, *setupStatus;
   QPushButton *done, *backToGame, *confirm, *cancel;

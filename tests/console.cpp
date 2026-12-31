@@ -409,7 +409,24 @@ int main(int argc, char **argv) {
     game.activateWindow();
     CHECK(QTest::qWaitForWindowActive(&game));
   }
+  auto look = c.appearance();
+  CHECK(look.consoleOpacity == .8);
+  look.theme = &themes[2];
+  look.widgetOpacity = 60;
+  look.settingsOpacity = 75;
+  c.write("appearance probe", Console::Command);
+  c.toggle(false);
+  auto history = log->toPlainText();
+  c.setAppearance(look);
+  CHECK(log->toPlainText() == history);
+  auto probe = log->document()->find("appearance probe");
+  CHECK(probe.charFormat().foreground().color() == QColor(look.theme->accent));
+  c.dismiss();
   Console restored(path);
+  CHECK(restored.appearance().theme == look.theme);
+  CHECK(restored.appearance().widgetOpacity == 60);
+  CHECK(restored.appearance().settingsOpacity == 75);
+  CHECK(restored.appearance().consoleOpacity == .8);
   restored.fit({2560, 1440});
   CHECK(restored.size() == QSize(1280, 720));
   restored.fit({3840, 2160});
