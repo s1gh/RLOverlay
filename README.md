@@ -554,6 +554,21 @@ To follow a packet from the game to a widget, start with `feed.receive` and `Ove
 
 [Metrics](src/metrics.cpp) records optional timings. When a plugin reloads, its counters and delivery timings start over. Packet and dispatch timings cover the whole measurement period.
 
+### Formatting
+
+Run `python tools/format.py` to check tracked C/C++, Lua, Python and JSON files. Use `python tools/format.py --write` to apply the same rules, including Python import order. Stage new files first so Git lists them. The check skips local build output.
+
+CI pins the tools in [the formatting job](.github/workflows/ci.yml). To install the same versions locally in an isolated environment on Linux, run these commands from the project root.
+
+```sh
+python3 -m venv build/format-ci
+. build/format-ci/bin/activate
+python -m pip install clang-format==23.1.8 ruff==0.17.7
+npm install --prefix build/format-ci @johnnymorganz/stylua-bin@2.7.0 @biomejs/biome@2.6.10
+export PATH="$PWD/build/format-ci/node_modules/.bin:$PATH"
+python tools/format.py
+```
+
 ### Repeatable tests
 
 [GitHub Actions](.github/workflows/ci.yml) builds and runs CTest on Linux and Windows. Use `ctest --test-dir build -R "sdk|api|preview" --output-on-failure` for a focused plugin check after building. The SDK test compares Lua function names, event names and raw subscriptions with the host, then exercises both example widgets in wide and portrait layouts. The API tests check command declarations. Run the `events` test for event payloads and `plugin` for layout validation.

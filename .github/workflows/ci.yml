@@ -6,6 +6,19 @@ permissions:
   contents: read
 
 jobs:
+  formatting:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install formatters
+        run: |
+          python3 -m venv "$RUNNER_TEMP/format"
+          echo "$RUNNER_TEMP/format/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/format/bin/python" -m pip install clang-format==23.1.8 ruff==0.17.7
+          npm install --prefix "$RUNNER_TEMP/format" @johnnymorganz/stylua-bin@2.7.0 @biomejs/biome@2.6.10
+          echo "$RUNNER_TEMP/format/node_modules/.bin" >> "$GITHUB_PATH"
+      - run: python3 tools/format.py
+
   linux:
     runs-on: ubuntu-latest
     container: archlinux:base-devel
