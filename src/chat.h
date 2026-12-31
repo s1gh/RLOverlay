@@ -7,10 +7,9 @@ struct ChatKeyboard;
 
 struct ChatConfig {
   bool enabled = false;
-  QString autoChannel = "off", autoMessage = "gg";
+  QString autoChannel = "off";
   QString allKey = "t", teamKey = "y";
   QStringList channels{"all", "all", "team"};
-  int keyMs = 10; // Equal press and gap durations for message text.
   QStringList messages{"gg", "good luck have fun", "nice shot"};
 
   bool operator==(const ChatConfig &) const = default;
@@ -20,10 +19,10 @@ struct ChatConfig {
 };
 
 // Native only. Lua callbacks cannot generate keyboard input.
-class ChatMacros {
+class Chat {
 public:
-  explicit ChatMacros(const QString &file);
-  ~ChatMacros();
+  explicit Chat(const QString &file);
+  ~Chat();
   ChatConfig config;
   std::function<bool()> allowed;
   std::function<void(QString)> warning;

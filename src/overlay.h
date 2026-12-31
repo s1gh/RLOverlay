@@ -37,7 +37,7 @@ private:
   Console console;
   static constexpr int openSettings = -1;
   ShortcutSettings shortcuts;
-  ChatMacros chat;
+  Chat chat;
   bool chatAvailable() const { return live && !cli.isSet("preview"); }
   bool chatEnabled() const { return chatAvailable() && chat.config.enabled; }
   Motion animator;

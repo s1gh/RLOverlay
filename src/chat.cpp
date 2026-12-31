@@ -7,8 +7,6 @@
 QString ChatConfig::validate() const {
   static const QRegularExpression key("^[a-z]\\z");
   static const QRegularExpression phrase("^[a-z0-9 .,]{1,64}\\z");
-  if (keyMs != 20 && keyMs != 10 && keyMs != 5)
-    return "Choose Normal, Fast or Turbo.";
   if (!key.match(allKey).hasMatch() || !key.match(teamKey).hasMatch() ||
       allKey == teamKey)
     return "All and Team chat need different single-letter bindings.";
@@ -19,7 +17,7 @@ QString ChatConfig::validate() const {
     return "Expected three messages.";
   if (autoChannel != "off" && autoChannel != "all" && autoChannel != "team")
     return "Choose Off, All or Team for Auto GG.";
-  for (const auto &text : messages + QStringList{autoMessage})
+  for (const auto &text : messages)
     if (text.trimmed().isEmpty() || !phrase.match(text).hasMatch())
       return "Use 1–64 lowercase letters, digits, spaces, commas or periods.";
   return {};
@@ -33,9 +31,7 @@ ChatConfig ChatConfig::load(const QString &path) {
   ChatConfig config;
   config.enabled = data["enabled"].toBool();
   config.autoChannel = data["autoChannel"].toString("off");
-  config.autoMessage = data["autoMessage"].toString("gg");
   config.messages = data["messages"].toVariant().toStringList();
-  config.keyMs = data["keyMs"].toInt(data["fast"].toBool() ? 10 : 20);
   if (data.contains("channels")) {
     config.channels = data["channels"].toVariant().toStringList();
     config.allKey = data["allKey"].toString("t");
@@ -54,41 +50,39 @@ bool ChatConfig::save(const QString &path) const {
   return validate().isEmpty() &&
          saveJson(path, {{"enabled", enabled},
                          {"autoChannel", autoChannel},
-                         {"autoMessage", autoMessage},
                          {"channels", QJsonArray::fromStringList(channels)},
                          {"allKey", allKey},
                          {"teamKey", teamKey},
-                         {"keyMs", keyMs},
                          {"messages", QJsonArray::fromStringList(messages)}});
 }
 
-ChatMacros::ChatMacros(const QString &file) : config(ChatConfig::load(file)) {
+Chat::Chat(const QString &file) : config(ChatConfig::load(file)) {
   timer.setSingleShot(true);
   timer.setTimerType(Qt::PreciseTimer);
   QObject::connect(&timer, &QTimer::timeout, [this] { advance(); });
 }
 
-ChatMacros::~ChatMacros() { cancel(); }
+Chat::~Chat() { cancel(); }
 
-void ChatMacros::cancel() {
+void Chat::cancel() {
   timer.stop();
   if (keyboard)
     keyboard->cancel(index);
   keyboard.reset();
 }
 
-void ChatMacros::trigger(int slotIndex) {
+void Chat::trigger(int slotIndex) {
   if (slotIndex < 0 || slotIndex >= config.messages.size())
     return;
   start(config.channels.value(slotIndex), config.messages.at(slotIndex));
 }
 
-void ChatMacros::matchEnded() {
+void Chat::matchEnded() {
   if (config.autoChannel != "off")
-    start(config.autoChannel, config.autoMessage);
+    start(config.autoChannel, "gg");
 }
 
-void ChatMacros::start(const QString &channel, const QString &message) {
+void Chat::start(const QString &channel, const QString &message) {
   if (!config.enabled || keyboard || !allowed || !allowed() ||
       !config.validate().isEmpty())
     return;
@@ -96,9 +90,10 @@ void ChatMacros::start(const QString &channel, const QString &message) {
   const auto &openKey = channel == "team" ? config.teamKey : config.allKey;
   const QString sequence = openKey + message + '\r';
   index = 0;
-  auto next = std::make_unique<ChatKeyboard>(sequence, config.keyMs, true);
+  constexpr int keyMs = 5; // Equal press and gap durations for message text.
+  auto next = std::make_unique<ChatKeyboard>(sequence, keyMs, true);
   if (!next->prepare() || !next->start()) {
-    warning("Chat Macros could not prepare the keyboard. Check the keyboard "
+    warning("Chat could not prepare the keyboard. Check the keyboard "
             "layout and desktop support.");
     return;
   }
@@ -107,14 +102,14 @@ void ChatMacros::start(const QString &channel, const QString &message) {
   timer.start(100);
 }
 
-void ChatMacros::advance() {
+void Chat::advance() {
   if (!allowed()) {
     cancel();
     return;
   }
   if (!keyboard->advance(index)) {
     cancel();
-    warning("Chat Macros stopped because keyboard input failed.");
+    warning("Chat stopped because keyboard input failed.");
     return;
   }
   if (index == keyboard->message.size()) {

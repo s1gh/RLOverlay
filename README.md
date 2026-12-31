@@ -582,26 +582,26 @@ QT_QPA_PLATFORM=offscreen ./build/rloverlay --preview --mode static --duration 5
 
 Replay accepts one complete Stats API envelope per line and advances every 16 ms, independent of original timing. The smoke test generates synthetic packets and verifies duplicate suppression, reset, parse errors, script errors and runaway loop handling. Offscreen runs cannot measure desktop composition or gameplay latency.
 
-## Chat Macros
+## Chat
 
-Chat Macros is a built-in plugin available in live mode. It starts disabled and has no HUD widget. Lua plugins have no access to keyboard input.
+Chat is a built-in plugin available in live mode. It starts disabled and has no HUD widget. Lua plugins have no access to keyboard input.
 
-1. Open **Settings → Plugins → Chat Macros**. Choose **All** or **Team** beside each message. Existing shortcuts keep their previous destination when upgrading from the default all-chat or team-chat key.
+1. Open **Settings → Plugins → Chat**. Choose **All** or **Team** beside each message. Existing shortcuts keep their previous destination when upgrading from the default all-chat or team-chat key.
 2. Edit the three messages and click **Enable**. Each accepts up to 64 lowercase ASCII letters, digits, spaces, commas and periods.
 3. Open **Shortcuts** and assign an unused function key to a message, or use `bind chat1 F8` in the console. All three start unbound. Use `bind chat1 off` to release a shortcut.
-4. Test in a private bot match with chat closed. The macro waits 100 ms after the shortcut, opens chat, waits 100 ms after releasing the chat key, then types the phrase and **sends it with Enter**. The opening key and Enter are held for 80 ms each. **Normal** uses 20 ms presses and 20 ms gaps for the message. **Fast** (default for new configurations) uses 10 ms for both. **Turbo** is experimental and uses 5 ms for both. If characters go missing, select a slower speed. Opening and sending keep the same timing.
+4. Test in a private bot match with chat closed. The macro waits 100 ms after the shortcut, opens chat, waits 100 ms after releasing the chat key, then types the phrase and **sends it with Enter**. The opening key and Enter are held for 80 ms each. Message text uses 5 ms key presses and 5 ms gaps.
 
-**Auto GG** starts **Off**. Choose **All** or **Team**, edit the default `gg` message and press **Done**. Switching tabs or plugins also saves your edits. No shortcut is needed. With your account selected, the plugin tries once at match end if you were on a team and the match has an ID. It skips spectators, saved replays and matches already over when you connect. Keep chat closed at match end. The game cannot tell the overlay whether you are already typing.
+**Auto GG** starts **Off**. Choose **All** or **Team** and press **Done** to send `gg` automatically. The three shortcut messages are independent of Auto GG. Switching tabs or plugins also saves your edits. No shortcut is needed. With your account selected, the plugin tries once at match end if you were on a team and the match has an ID. It skips spectators, saved replays and matches already over when you connect. Keep chat closed at match end. The game cannot tell the overlay whether you are already typing.
 
 The plugin needs a connected Stats API and a focused match. It ignores overlapping requests and stops on focus loss or when an overlay panel opens. A key already in flight can reach another window. The API cannot confirm that chat opened. If the binding is wrong, chat is disabled or another field is open, input may trigger game controls or submit unintended text. Check the game's rules before using macros online.
 
-Messages, channels and typing speed are stored in `chat.json` beside the layout file. If you remapped chat in Rocket League, close the overlay and update `allKey` and `teamKey` in that file to match your single-letter bindings. Function keys are stored in `shortcuts.json`. Disabling the plugin releases its bindings and keeps the saved settings.
+Messages and channels are stored in `chat.json` beside the layout file. If you remapped chat in Rocket League, close the overlay and update `allKey` and `teamKey` in that file to match your single-letter bindings. Function keys are stored in `shortcuts.json`. Disabling the plugin releases its bindings and keeps the saved settings.
 
 Windows uses `SendInput`. Wayland needs a compositor exposing `zwp_virtual_keyboard_manager_v1`. Native X11 needs XTEST and the optional `xcb-xtest` development package at build time. The entire phrase must be available without modifiers on the Linux input layout.
 
 ## Optional typing test
 
-This test runs independently of the overlay and Rocket League. Windows uses Unicode keyboard input via `SendInput`. Linux uses the same keyboard backends as Chat Macros.
+This test runs independently of the overlay and Rocket League. Windows uses Unicode keyboard input via `SendInput`. Linux uses the same keyboard backends as Chat.
 
 Build on either platform with the project's dependencies installed.
 

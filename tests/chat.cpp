@@ -56,8 +56,7 @@ int main(int argc, char **argv) {
   CHECK(tmp.isValid());
   const auto file = tmp.filePath("chat.json");
   ChatConfig saved;
-  CHECK(!saved.enabled && saved.autoChannel == "off" &&
-        saved.autoMessage == "gg");
+  CHECK(!saved.enabled && saved.autoChannel == "off");
   saved.enabled = true;
   QFile old(file);
   CHECK(old.open(QIODevice::WriteOnly));
@@ -66,32 +65,25 @@ int main(int argc, char **argv) {
   old.close();
   const auto migrated = ChatConfig::load(file);
   CHECK(migrated.autoChannel == "off");
-  CHECK(migrated.enabled && migrated.channels.count("team") == 3 &&
-        migrated.keyMs == 20);
-  CHECK(saved.keyMs == 10);
+  CHECK(migrated.enabled && migrated.channels.count("team") == 3);
   CHECK(old.open(QIODevice::WriteOnly));
   old.write(
-      R"({"fast":true,"openKey":"t","messages":["gg","nice shot","good luck"]})");
+      R"({"keyMs":20,"autoMessage":"gg wp","autoChannel":"team","channels":["team","all","team"],"messages":["gg","nice shot","good luck"]})");
   old.close();
-  CHECK(ChatConfig::load(file).keyMs == 10);
-  saved.keyMs = 0;
-  CHECK(!saved.save(file));
-  saved.keyMs = 5;
+  const auto previous = ChatConfig::load(file);
+  CHECK(previous.autoChannel == "team");
+  CHECK(previous.messages.at(1) == "nice shot" &&
+        previous.channels.at(0) == "team");
   saved.autoChannel = "invalid";
   CHECK(!saved.save(file));
   saved.autoChannel = "team";
-  saved.autoMessage = "gg\r";
-  CHECK(!saved.save(file));
-  saved.autoMessage = "gg well played";
   saved.channels = {"all", "team", "all"};
   saved.messages[0] = "good luck have fun";
   CHECK(saved.save(file));
-  ChatMacros chat(file);
-  CHECK(chat.config.enabled && chat.config.keyMs == 5 &&
-        chat.config.channels == saved.channels);
+  Chat chat(file);
+  CHECK(chat.config.enabled && chat.config.channels == saved.channels);
   CHECK(chat.config.messages == saved.messages);
-  CHECK(chat.config.autoChannel == "team" &&
-        chat.config.autoMessage == "gg well played");
+  CHECK(chat.config.autoChannel == "team");
   for (const auto &invalid :
        QStringList{"", " ", "hello\n", "gg\r", "a\tb", QString(65, 'a')}) {
     saved.messages[0] = invalid;
@@ -132,9 +124,7 @@ int main(int argc, char **argv) {
     submitMs = total.elapsed();
     ++field.submits;
   });
-  const QList<int> timings{20, 10, 5};
-  for (int i = 0; i < timings.size(); ++i) {
-    chat.config.keyMs = timings[i];
+  for (int i = 0; i < chat.config.messages.size(); ++i) {
     total.start();
     chat.trigger(i);
     chat.trigger((i + 1) % 3);
@@ -149,8 +139,7 @@ int main(int argc, char **argv) {
     CHECK(field.channel == (i == 1 ? Qt::Key_Y : Qt::Key_T));
     CHECK(field.text() == "good luck have fun");
     CHECK(field.openingMs >= 50 && field.enterMs >= 50);
-    qInfo() << timings[i] << "ms hold and gap," << field.typingMs
-            << "ms from first to last character," << submitMs
+    qInfo() << field.typingMs << "ms from first to last character," << submitMs
             << "ms from trigger to Enter";
     field.clear();
   }
@@ -162,7 +151,7 @@ int main(int argc, char **argv) {
   chat.matchEnded();
   CHECK(
       QTest::qWaitFor([&] { return field.submits == 4 && !field.open; }, 2000));
-  CHECK(field.channel == Qt::Key_Y && field.text() == "gg well played");
+  CHECK(field.channel == Qt::Key_Y && field.text() == "gg");
   field.clear();
   chat.trigger(1);
   CHECK(QTest::qWaitFor([&] { return field.open; }, 1000));

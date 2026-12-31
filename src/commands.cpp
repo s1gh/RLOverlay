@@ -307,7 +307,7 @@ void Overlay::execute(const QString &cmd) {
   else {
     auto reply = manager.execute(cmd);
     if (cmd == "plugin.list" && chatAvailable())
-      reply += QString("\nChat Macros\t%1 · Manage in Settings")
+      reply += QString("\nChat\t%1 · Manage in Settings")
                    .arg(chatEnabled() ? "Enabled" : "Disabled");
     if (!reply.isEmpty())
       console.write(reply);

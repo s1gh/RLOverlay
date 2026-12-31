@@ -692,8 +692,8 @@ void Settings::pluginPage(QVBoxLayout *body) {
   const QString chatId = "@chat";
   const auto firstWidget = plugins.isEmpty() ? chatId : plugins.firstKey();
   if (app.chatAvailable())
-    plugins[chatId] = {"Chat Macros",
-                       "Send a saved message with one shortcut."};
+    plugins[chatId] = {
+        "Chat", "Send messages with shortcuts or automatically at match end."};
   if (plugins.isEmpty()) {
     body->addWidget(label("No plugins found in " + app.cli.value("plugins")));
     return;
@@ -1074,7 +1074,7 @@ bool Settings::commitChat() {
 void Settings::chatPage(QVBoxLayout *body) {
   const auto &config = app.chat.config;
   auto *heading = row(body);
-  heading->addWidget(label("Chat Macros", "title"), 1);
+  heading->addWidget(label("Chat", "title"), 1);
   if (config.enabled)
     heading->addWidget(button("Shortcuts", "chatShortcuts", [this] {
       tabs->findChild<QPushButton *>("page-2")->click();
@@ -1088,8 +1088,8 @@ void Settings::chatPage(QVBoxLayout *body) {
       },
       config.enabled ? "" : "primary"));
   body->addWidget(
-      label("Each shortcut opens chat, types a message and presses Enter. Use "
-            "it with chat closed. The game does not confirm that chat opened.",
+      label("Keep chat closed. The overlay opens it and presses Enter for you. "
+            "It can’t tell if you’re already typing.",
             "hint"));
   separator(body);
   auto choices = [](QHBoxLayout *line, const QString &id,
@@ -1127,37 +1127,18 @@ void Settings::chatPage(QVBoxLayout *body) {
             "hint"));
   separator(body);
   auto *automatic = row(body, "Auto GG");
-  auto *autoMessage = new QLineEdit(config.autoMessage);
-  autoMessage->setObjectName("chatAutoMessage");
-  autoMessage->setAccessibleName("Auto GG message");
-  autoMessage->setMaxLength(64);
-  automatic->addWidget(autoMessage, 1);
   const QStringList destinations{"Off", "All", "Team"};
   auto *autoChannel =
       choices(automatic, "chatAuto", destinations,
               QStringList{"off", "all", "team"}.indexOf(config.autoChannel));
-  body->addWidget(label("Send once when a match ends while your selected "
-                        "account is on a team. Keep chat closed.",
-                        "hint"));
-  separator(body);
-  const QList<int> timings{20, 10, 5};
-  auto *speed =
-      choices(row(body, "Typing speed"), "chatSpeed",
-              {"Normal", "Fast", "Turbo"}, timings.indexOf(config.keyMs));
-  body->addWidget(label(
-      "Turbo is experimental. Choose a slower speed if letters go missing.",
-      "hint"));
+  body->addWidget(
+      label("Send “gg” once at the end of each match you play.", "hint"));
 
   // Read the fields together when leaving the page, never on each keystroke.
-  saveChat = [this, fields, channels, speed, timings, autoMessage, autoChannel,
-              destinations](bool enabled) {
+  saveChat = [this, fields, channels, autoChannel, destinations](bool enabled) {
     auto next = app.chat.config;
     next.enabled = enabled;
     next.autoChannel = destinations.at(autoChannel->checkedId()).toLower();
-    next.autoMessage = autoMessage->text().trimmed();
-    if (next.autoChannel == "off" && next.autoMessage.isEmpty())
-      next.autoMessage = "gg";
-    next.keyMs = timings.at(speed->checkedId());
     for (int i = 0; i < fields.size(); ++i) {
       next.messages[i] = fields[i]->text().trimmed();
       next.channels[i] = channels[i]->checkedId() == 1 ? "team" : "all";

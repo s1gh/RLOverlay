@@ -603,32 +603,28 @@ void Focus::watch(QObject &owner, Gate &gate) {
     click("chatChannel2All");
     click("chatAutoOff");
     click("chatAutoAll");
-    panel->findChild<QLineEdit *>("chatAutoMessage")->setText("gg wp");
-    click("chatSpeedTurbo");
+    CHECK(!panel->findChild<QLineEdit *>("chatAutoMessage"));
+    CHECK(!panel->findChild<QPushButton *>("chatSpeedTurbo"));
     click("enableChat");
     CHECK(!panel->findChild<QPushButton *>("saveChat"));
-    panel->findChild<QLineEdit *>("chatAutoMessage")->clear();
+    panel->findChild<QLineEdit *>("chatMessage1")->clear();
     click("done");
     CHECK(panel->isVisible());
-    panel->findChild<QLineEdit *>("chatAutoMessage")->setText("well played");
+    panel->findChild<QLineEdit *>("chatMessage1")->setText("good luck");
     click("chatAutoTeam");
     click("done");
     CHECK(!panel->isVisible());
     panel->open();
     CHECK(panel->findChild<QPushButton *>("chatAutoTeam")->isChecked());
-    CHECK(panel->findChild<QLineEdit *>("chatAutoMessage")->text() ==
-          "well played");
+    CHECK(panel->findChild<QLineEdit *>("chatMessage1")->text() == "good luck");
     click("chatAutoAll");
-    panel->findChild<QLineEdit *>("chatAutoMessage")->setText("gg wp");
     click("chatShortcuts");
     panel->findChild<QLineEdit *>("key-chat1")->setText("F8");
     click("apply-key-chat1");
     CHECK(assigned[3].text() == "F8");
     click("page-0");
     CHECK(panel->findChild<QLineEdit *>("chatMessage1")->text() == "good luck");
-    CHECK(panel->findChild<QLineEdit *>("chatAutoMessage")->text() == "gg wp");
-    for (auto name : {"chatAutoAll", "chatChannel1Team", "chatChannel2All",
-                      "chatSpeedTurbo"})
+    for (auto name : {"chatAutoAll", "chatChannel1Team", "chatChannel2All"})
       CHECK(panel->findChild<QPushButton *>(name)->isChecked());
     click("disableChat");
     CHECK(assigned[3].key.isEmpty());
