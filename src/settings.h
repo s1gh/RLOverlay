@@ -56,6 +56,8 @@ private:
   void activatePreset(LayoutStore next, const QString &notice);
   void deletePreset(const QString &name);
   void copyPreset(const QString &source, const QString &name);
+  std::function<bool(bool enabled)> saveChat;
+  bool commitChat();
   void chatPage(QVBoxLayout *body);
   void shortcutPage(QVBoxLayout *body);
   struct Roster {

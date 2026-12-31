@@ -13,6 +13,7 @@ struct ChatConfig {
   int keyMs = 10; // Equal press and gap durations for message text.
   QStringList messages{"gg", "good luck have fun", "nice shot"};
 
+  bool operator==(const ChatConfig &) const = default;
   QString validate() const;
   static ChatConfig load(const QString &path);
   bool save(const QString &path) const;

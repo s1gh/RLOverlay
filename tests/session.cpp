@@ -601,11 +601,25 @@ void Focus::watch(QObject &owner, Gate &gate) {
     panel->findChild<QLineEdit *>("chatMessage1")->setText("good luck");
     click("chatChannel1Team");
     click("chatChannel2All");
-    CHECK(panel->findChild<QPushButton *>("chatAutoOff")->isChecked());
+    click("chatAutoOff");
     click("chatAutoAll");
     panel->findChild<QLineEdit *>("chatAutoMessage")->setText("gg wp");
     click("chatSpeedTurbo");
-    click("saveChat");
+    click("enableChat");
+    CHECK(!panel->findChild<QPushButton *>("saveChat"));
+    panel->findChild<QLineEdit *>("chatAutoMessage")->clear();
+    click("done");
+    CHECK(panel->isVisible());
+    panel->findChild<QLineEdit *>("chatAutoMessage")->setText("well played");
+    click("chatAutoTeam");
+    click("done");
+    CHECK(!panel->isVisible());
+    panel->open();
+    CHECK(panel->findChild<QPushButton *>("chatAutoTeam")->isChecked());
+    CHECK(panel->findChild<QLineEdit *>("chatAutoMessage")->text() ==
+          "well played");
+    click("chatAutoAll");
+    panel->findChild<QLineEdit *>("chatAutoMessage")->setText("gg wp");
     click("chatShortcuts");
     panel->findChild<QLineEdit *>("key-chat1")->setText("F8");
     click("apply-key-chat1");

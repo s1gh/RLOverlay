@@ -371,7 +371,7 @@ Settings::Settings(Overlay &session)
   head->addWidget(label("  /  Settings", "subtitle"));
   head->addStretch();
   head->addWidget(label(app.live ? "LIVE" : "TEST MODE", "section"));
-  auto *closeButton = button("×", "closeSettings", [this] { hide(); });
+  auto *closeButton = button("×", "closeSettings", [this] { done->click(); });
   closeButton->setAccessibleName("Close settings");
   closeButton->setStyleSheet("font-size:22px;padding:3px 9px;");
   head->addWidget(closeButton);
@@ -389,7 +389,11 @@ Settings::Settings(Overlay &session)
   for (int i = 0; i < names.size(); ++i) {
     auto *tab = button(
         names[i], "page-" + QString::number(i),
-        [this, i] {
+        [this, i, group] {
+          if (!commitChat()) {
+            group->button(page)->setChecked(true);
+            return;
+          }
           allAccounts = false;
           page = Page(i);
           refresh();
@@ -439,7 +443,13 @@ Settings::Settings(Overlay &session)
           action();
       },
       "danger");
-  done = button("Done", "done", [this] { hide(); }, "primary");
+  done = button(
+      "Done", "done",
+      [this] {
+        if (commitChat())
+          hide();
+      },
+      "primary");
   done->setMinimumWidth(94);
   backToGame = button(
       "Back to game", "backToGame",
@@ -480,6 +490,7 @@ void Settings::hideEvent(QHideEvent *) {
 }
 
 void Settings::clearPage() {
+  saveChat = {};
   // A button on this page may still be handling its click.
   if (auto *old = scroll->takeWidget()) {
     old->hide();
@@ -499,7 +510,7 @@ void Settings::keyPressEvent(QKeyEvent *event) {
       return;
     }
   }
-  hide();
+  done->click();
 }
 
 void Settings::ask(const QString &question, std::function<void()> action) {
@@ -708,6 +719,11 @@ void Settings::pluginPage(QVBoxLayout *body) {
     auto *item = button(
         "", "plugin-" + id,
         [this, id] {
+          if (!commitChat()) {
+            findChild<QPushButton *>("plugin-" + id)
+                ->setChecked(selected == id);
+            return;
+          }
           selected = id;
           refresh();
         },
@@ -1051,35 +1067,26 @@ bool Settings::captureShortcut(int id) {
   return true;
 }
 
+bool Settings::commitChat() {
+  return !saveChat || saveChat(app.chat.config.enabled);
+}
+
 void Settings::chatPage(QVBoxLayout *body) {
   const auto &config = app.chat.config;
   auto *heading = row(body);
   heading->addWidget(label("Chat Macros", "title"), 1);
-  auto save = [this](const ChatConfig &next) {
-    const auto problem = next.validate();
-    if (!problem.isEmpty()) {
-      message->setText(problem);
-      return;
-    }
-    if (!next.save(app.configDir + "/chat.json")) {
-      message->setText("Could not save chat settings.");
-      return;
-    }
-    app.chat.cancel();
-    const bool changed = next.enabled != app.chat.config.enabled;
-    app.chat.config = next;
-    if (changed) {
-      app.installShortcuts();
-      app.updatePluginCommands();
-    }
-    refresh(next.enabled ? "Chat settings saved." : "Chat Macros disabled.");
-  };
   if (config.enabled)
-    heading->addWidget(button("Disable", "disableChat", [save, config] {
-      auto next = config;
-      next.enabled = false;
-      save(next);
+    heading->addWidget(button("Shortcuts", "chatShortcuts", [this] {
+      tabs->findChild<QPushButton *>("page-2")->click();
     }));
+  heading->addWidget(button(
+      config.enabled ? "Disable" : "Enable",
+      config.enabled ? "disableChat" : "enableChat",
+      [this] {
+        if (saveChat(!app.chat.config.enabled))
+          refresh();
+      },
+      config.enabled ? "" : "primary"));
   body->addWidget(
       label("Each shortcut opens chat, types a message and presses Enter. Use "
             "it with chat closed. The game does not confirm that chat opened.",
@@ -1140,31 +1147,46 @@ void Settings::chatPage(QVBoxLayout *body) {
   body->addWidget(label(
       "Turbo is experimental. Choose a slower speed if letters go missing.",
       "hint"));
-  body->addSpacing(4);
-  auto *buttons = row(body);
-  buttons->addStretch();
-  if (config.enabled)
-    buttons->addWidget(button("Shortcuts", "chatShortcuts", [this] {
-      tabs->findChild<QPushButton *>("page-2")->click();
-    }));
-  buttons->addWidget(button(
-      config.enabled ? "Save changes" : "Enable", "saveChat",
-      [save, config, fields, channels, speed, timings, autoMessage, autoChannel,
-       destinations] {
-        auto next = config;
-        next.enabled = true;
-        next.autoChannel = destinations.at(autoChannel->checkedId()).toLower();
-        next.autoMessage = autoMessage->text().trimmed();
-        if (next.autoChannel == "off" && next.autoMessage.isEmpty())
-          next.autoMessage = "gg";
-        next.keyMs = timings.at(speed->checkedId());
-        for (int i = 0; i < fields.size(); ++i) {
-          next.messages[i] = fields[i]->text().trimmed();
-          next.channels[i] = channels[i]->checkedId() == 1 ? "team" : "all";
-        }
-        save(next);
-      },
-      "primary"));
+
+  // Read the fields together when leaving the page, never on each keystroke.
+  saveChat = [this, fields, channels, speed, timings, autoMessage, autoChannel,
+              destinations](bool enabled) {
+    auto next = app.chat.config;
+    next.enabled = enabled;
+    next.autoChannel = destinations.at(autoChannel->checkedId()).toLower();
+    next.autoMessage = autoMessage->text().trimmed();
+    if (next.autoChannel == "off" && next.autoMessage.isEmpty())
+      next.autoMessage = "gg";
+    next.keyMs = timings.at(speed->checkedId());
+    for (int i = 0; i < fields.size(); ++i) {
+      next.messages[i] = fields[i]->text().trimmed();
+      next.channels[i] = channels[i]->checkedId() == 1 ? "team" : "all";
+    }
+    if (next == app.chat.config)
+      return true;
+    const auto problem = next.validate();
+    if (!problem.isEmpty()) {
+      // Invalid drafts must never prevent disabling chat.
+      if (enabled || !app.chat.config.enabled) {
+        message->setText(problem);
+        return false;
+      }
+      next = app.chat.config;
+      next.enabled = false;
+    }
+    if (!next.save(app.configDir + "/chat.json")) {
+      message->setText("Could not save chat settings.");
+      return false;
+    }
+    app.chat.cancel();
+    const bool changed = next.enabled != app.chat.config.enabled;
+    app.chat.config = next;
+    if (changed) {
+      app.installShortcuts();
+      app.updatePluginCommands();
+    }
+    return true;
+  };
   body->addStretch();
 }
 
