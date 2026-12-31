@@ -12,6 +12,7 @@
 #include <QLayout>
 #include "launcher.h"
 #include <QStandardPaths>
+#include <QTimeLine>
 #ifdef Q_OS_WIN
 #include <QPainter>
 #include <QStyleOptionFocusRect>
@@ -770,7 +771,23 @@ void Focus::watch(QObject &owner, Gate &gate) {
     };
     CHECK(hasText("status", "Connecting"));
     CHECK(hasText("port", "49124"));
-    CHECK(hasText("summary", "Attempt"));
+    auto *card = launcher->findChild<QWidget *>("connection");
+    CHECK(card && card->toolTip().contains("Attempt"));
+    for (auto *label : card->findChildren<QLabel *>()) {
+      CHECK(!label->text().contains("Attempt"));
+      CHECK(!label->text().contains("elapsed"));
+    }
+    auto *dot = card->findChild<QWidget *>("connectionDot");
+    CHECK(dot);
+    auto *pulse = dot->findChild<QTimeLine *>();
+    const bool motion = !qApp->arguments().contains("--no-motion");
+    CHECK(pulse && (pulse->state() == QTimeLine::Running) == motion);
+    if (motion) {
+      pulse->setCurrentTime(0);
+      const auto first = dot->grab().toImage();
+      pulse->setCurrentTime(pulse->duration() / 2);
+      CHECK(first != dot->grab().toImage());
+    }
     auto *key = launcher->findChild<QLabel *>("consoleKey");
     CHECK(key && key->width() >= key->fontMetrics().horizontalAdvance(key->text()) + 16);
     if (auto path = qEnvironmentVariable("TEST_LAUNCHER_PNG"); !path.isEmpty())
@@ -780,6 +797,7 @@ void Focus::watch(QObject &owner, Gate &gate) {
     auto *manage = launcher->findChild<QPushButton *>("settingsButton");
     CHECK(manage);
     manage->click();
+    CHECK(pulse->state() == QTimeLine::NotRunning);
     auto *options = launcher->options;
     CHECK(options && options->isVisible() && options->window() == launcher);
     CHECK(options->size() == initialSize);
@@ -810,6 +828,7 @@ void Focus::watch(QObject &owner, Gate &gate) {
     }
     options->findChild<QPushButton *>("done")->click();
     CHECK(home->isVisible() && launcher->isVisible());
+    CHECK((pulse->state() == QTimeLine::Running) == motion);
     auto *shortcuts = home->findChild<QPushButton *>("editShortcuts");
     CHECK(shortcuts && shortcuts->isVisible());
     shortcuts->click();

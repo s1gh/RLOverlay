@@ -36,7 +36,6 @@ void Settings::applyStyle() {
     #status {color:@text;font-size:25px;font-weight:700;}
     #dashboard #section {color:@accent;}
     #dashboard #consoleKey {background:@base;padding:3px 10px;}
-    #summary {color:@muted;font-size:13px;}
     QWidget {background:transparent;color:@text;font-size:14px;}
     QLabel {color:@muted;}
     #playerCard {background:qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 @surface,stop:1 @base);border:1px solid @border;border-radius:14px;}

@@ -65,7 +65,7 @@ static void addOptions(QCommandLineParser &cli) {
   cli.addOption(menuClickThrough);
   cli.addOption({"settings", "Open settings on launch"});
   cli.addOption({"console", "Show developer console on launch"});
-  cli.addOption({"no-motion", "Disable widget and console animations"});
+  cli.addOption({"no-motion", "Disable widget, console and launcher animations"});
   cli.addOption(
       {"snapshot", "Save a preview of visible widgets to PNG at exit", "path"});
   cli.addOption(

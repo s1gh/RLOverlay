@@ -34,7 +34,10 @@ private:
   QMenu menu;
   QSystemTrayIcon tray;
   QTimer refresh;
-  QLabel *status, *detail, *summary, *pulse, *port;
+  class ConnectionDot;
+  ConnectionDot *pulse;
+  QWidget *card;
+  QLabel *status, *detail, *port;
   QLabel *plugins, *preset, *profile;
   QLabel *keys[3];
   QPushButton *updates, *minimize;

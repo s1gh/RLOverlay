@@ -20,17 +20,17 @@ The [official configuration reference](https://www.rocketleague.com/developer/st
 
 ## Launcher connection status
 
-The launcher shows the configured WebPort, the current attempt and the elapsed
-time since attempts began. Linux waits two seconds between attempts. Windows
-retries quickly at first if the server closes the WebSocket handshake, then
-waits two seconds. Time spent waiting for the server adds to that delay. An increasing
-attempt count means RLOverlay is still retrying. A single attempt that stays
-on the handshake message means the server has yet to complete that request.
+While RLOverlay connects, the dot beside **Stats API** pulses gently. It
+stays steady once connected or when you launch with `--no-motion`. Hover
+over the connection card to see the attempt count, elapsed time and any
+connection errors.
 
-After connecting, the launcher shows how many attempts it took and how long
-they took in total. Enter Free Play to check the incoming update rate. If
-the connection keeps failing, open **Settings → Player** to check the port
-and setup instructions.
+Linux waits two seconds between attempts. Windows retries quickly at first
+if the server closes the WebSocket handshake, then waits two seconds. Time
+spent waiting for the server adds to that delay.
+
+Enter Free Play to check the incoming update rate. If the connection keeps
+failing, open **Settings → Player** to check the port and setup instructions.
 
 ## First launch on Linux
 

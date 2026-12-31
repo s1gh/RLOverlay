@@ -9,6 +9,7 @@
 #include <QProcess>
 #include <QScreen>
 #include <QStandardPaths>
+#include <QTimeLine>
 #ifdef Q_OS_WIN
 #include <windows.h>
 
@@ -77,6 +78,53 @@ class Pitch final : public QWidget {
 };
 } // namespace
 
+class Launcher::ConnectionDot final : public QWidget {
+  QTimeLine animation{2000, this};
+  QColor color;
+  bool pulsing = false;
+
+  void sync() {
+    if (!pulsing || !isVisible() || window()->isMinimized())
+      animation.stop();
+    else if (animation.state() != QTimeLine::Running)
+      animation.start();
+  }
+
+  void showEvent(QShowEvent *) override { sync(); }
+  void hideEvent(QHideEvent *) override { animation.stop(); }
+
+  void paintEvent(QPaintEvent *) override {
+    QPainter painter(this);
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.setPen(Qt::NoPen);
+    const auto phase = animation.currentValue();
+    const auto radius = pulsing ? 5.5 + 2.5 * phase : 8.0;
+    QColor halo = color;
+    halo.setAlphaF(pulsing ? 0.08 + 0.20 * phase : 0.17);
+    painter.setBrush(halo);
+    painter.drawEllipse(QPointF(8, 8), radius, radius);
+    painter.setBrush(color);
+    painter.drawEllipse(QPointF(8, 8), 4.5, 4.5);
+  }
+
+public:
+  ConnectionDot() {
+    setObjectName("connectionDot");
+    setFixedSize(16, 16);
+    animation.setLoopCount(0);
+    animation.setUpdateInterval(50);
+    animation.setEasingCurve(QEasingCurve::SineCurve);
+    connect(&animation, &QTimeLine::valueChanged, this, [this] { update(); });
+  }
+
+  void setState(const QColor &tint, bool active) {
+    color = tint;
+    pulsing = active;
+    sync();
+    update();
+  }
+};
+
 QWidget *Launcher::dashboard() {
   auto *home = new QWidget;
   home->setObjectName("dashboard");
@@ -84,7 +132,7 @@ QWidget *Launcher::dashboard() {
   box->setContentsMargins(0, 20, 0, 0);
   box->setSpacing(18);
 
-  auto *card = new QFrame;
+  card = new QFrame;
   card->setObjectName("connection");
   auto *hero = new QHBoxLayout(card);
   hero->setContentsMargins(26, 10, 18, 10);
@@ -93,8 +141,7 @@ QWidget *Launcher::dashboard() {
   content->setSpacing(9);
   content->addStretch();
   auto *line = row(content);
-  pulse = label({});
-  pulse->setFixedSize(16, 16);
+  pulse = new ConnectionDot;
   line->addWidget(pulse);
   line->addWidget(label("STATS API", "section"));
   port = label({}, "port");
@@ -105,8 +152,6 @@ QWidget *Launcher::dashboard() {
   content->addWidget(status);
   detail = label({});
   content->addWidget(detail);
-  summary = label({}, "summary");
-  content->addWidget(summary);
   content->addStretch();
   hero->addWidget(new Pitch, 1);
   box->addWidget(card, 1);
@@ -251,10 +296,10 @@ void Launcher::refreshStatus() {
   port->setText(QString("Port %1").arg(app.connection.port));
   status->setText(online ? "Connected to Rocket League"
                          : "Connecting to the Stats API");
-  const auto message =
-      online ? app.rate.description(app.metrics.elapsed()) : progress.detail;
-  detail->setToolTip(message);
-  detail->setText(message);
+  detail->setText(online ? app.rate.description(app.metrics.elapsed())
+                         : "Make sure the Stats API is enabled in Rocket League.");
+  pulse->setState(QColor(online ? theme->accent : theme->warning),
+                  !online && !app.noMotion);
   const auto count = app.manager.active.size();
   plugins->setText(QString("%1 enabled").arg(count));
   const auto layout = app.store.name();
@@ -274,27 +319,13 @@ void Launcher::refreshStatus() {
     stats += QString("  ·  %1 early close%2")
                  .arg(progress.earlyCloses)
                  .arg(progress.earlyCloses == 1 ? "" : "s");
-  summary->setText(stats);
+  card->setToolTip(online ? stats : progress.detail + "\n" + stats);
   for (int i = 0; i < 3; ++i) {
     const auto text = app.shortcuts.bindings()[i].text();
     keys[i]->setToolTip(text);
     keys[i]->setText(
         keys[i]->fontMetrics().elidedText(text, Qt::ElideRight, 150));
   }
-  QPixmap dot(32, 32);
-  dot.setDevicePixelRatio(2);
-  dot.fill(Qt::transparent);
-  QPainter painter(&dot);
-  painter.setRenderHint(QPainter::Antialiasing);
-  painter.setPen(Qt::NoPen);
-  QColor color(online ? theme->accent : theme->warning);
-  painter.setBrush(color);
-  painter.drawEllipse(3, 3, 10, 10);
-  color.setAlpha(45);
-  painter.setBrush(color);
-  painter.drawEllipse(0, 0, 16, 16);
-  painter.end();
-  pulse->setPixmap(dot);
 }
 
 void Launcher::updatesChanged() {
