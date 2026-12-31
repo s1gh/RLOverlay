@@ -45,7 +45,7 @@ ChatMacros::~ChatMacros() { cancel(); }
 void ChatMacros::cancel() {
   timer.stop();
   if (keyboard)
-    keyboard->cancel(index, elapsed);
+    keyboard->cancel(index);
   keyboard.reset();
 }
 
@@ -64,8 +64,8 @@ void ChatMacros::trigger(int slotIndex) {
     return;
   }
   keyboard = std::move(next);
-  elapsed.start();
-  timer.start(20);
+  // Leave time for the shortcut to be released, as in the typing probe.
+  timer.start(250);
 }
 
 void ChatMacros::advance() {
@@ -73,7 +73,7 @@ void ChatMacros::advance() {
     cancel();
     return;
   }
-  if (!keyboard->advance(index, elapsed.elapsed())) {
+  if (!keyboard->advance(index)) {
     cancel();
     warning("Chat Macros stopped because keyboard input failed.");
     return;
@@ -82,7 +82,13 @@ void ChatMacros::advance() {
     cancel();
     return;
   }
-  // Give the game time to open its chat field after releasing the chat key.
-  const int gap = index == 1 ? 250 : ChatKeyboard::gapMs;
-  timer.start(keyboard->down ? keyboard->holdMs : gap);
+  // The game handles the chat key and Enter separately from text input.
+  // Hold each across several frames and let the field settle before typing.
+  const bool submit = index == keyboard->message.size() - 1;
+  if (keyboard->down)
+    timer.start(index == 0 || submit ? 80 : keyboard->holdMs);
+  else if (index == 1)
+    timer.start(250);
+  else
+    timer.start(submit ? 100 : ChatKeyboard::gapMs);
 }

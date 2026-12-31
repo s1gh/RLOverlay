@@ -587,7 +587,7 @@ Chat Macros is a built-in plugin available in live mode. It starts disabled and 
 1. Open **Settings → Plugins → Chat Macros**. Match the chat key to the game binding you want to use, such as T for all chat or Y for team chat.
 2. Edit the three messages and click **Enable**. Each accepts up to 64 lowercase ASCII letters, digits, spaces, commas and periods.
 3. Open **Shortcuts** and assign an unused function key to a message, or use `bind chat1 F8` in the console. All three start unbound. Use `bind chat1 off` to release a shortcut.
-4. Test in a private bot match with chat closed. Press once to open chat, wait 250 ms, type the phrase and **send it with Enter**. Each press and gap lasts about 20 ms.
+4. Test in a private bot match with chat closed. Press once to open chat, wait 250 ms, type the phrase and **send it with Enter**. The opening key and Enter are held for 80 ms each. Text uses 20 ms presses and 20 ms gaps.
 
 The plugin needs a connected Stats API and a focused match. It ignores overlapping requests and stops on focus loss or when an overlay panel opens. A key already in flight can reach another window. The API cannot confirm that chat opened. If the binding is wrong, chat is disabled or another field is open, input may trigger game controls or submit unintended text. Check the game's rules before using macros online.
 

@@ -42,7 +42,7 @@ int gameTest(QApplication &app, ChatKeyboard &keyboard) {
   gate.changed = [&](bool active) {
     if (!active && step.isActive()) {
       step.stop();
-      keyboard.cancel(sent, elapsed);
+      keyboard.cancel(sent);
       qWarning("Stopped · Rocket League lost focus");
       app.exit(1);
     }
@@ -58,7 +58,7 @@ int gameTest(QApplication &app, ChatKeyboard &keyboard) {
     }
     const auto ms = elapsed.elapsed();
     const auto letter = keyboard.message.at(sent);
-    if (!gate.active || !keyboard.advance(sent, ms)) {
+    if (!gate.active || !keyboard.advance(sent)) {
       qWarning("Stopped · Game focus or input unavailable");
       app.exit(1);
       return;
@@ -76,7 +76,7 @@ int gameTest(QApplication &app, ChatKeyboard &keyboard) {
         "Enter key will be sent.");
   Focus::watch(owner, gate);
   const int result = app.exec();
-  keyboard.cancel(sent, elapsed);
+  keyboard.cancel(sent);
   return result;
 }
 } // namespace
@@ -138,7 +138,7 @@ int main(int argc, char **argv) {
   int sent = 0;
   auto finish = [&](QString status) {
     timer.stop();
-    keyboard.cancel(sent, elapsed);
+    keyboard.cancel(sent);
     elapsed.invalidate();
     result.setText(status);
     qInfo().noquote() << status;
@@ -166,7 +166,7 @@ int main(int argc, char **argv) {
       return finish(QString("Passed · %1 characters in %2 ms")
                         .arg(sent)
                         .arg(elapsed.elapsed()));
-    if (!keyboard.advance(sent, elapsed.elapsed()))
+    if (!keyboard.advance(sent))
       return finish("Stopped · Keyboard input failed");
     timer.start(keyboard.down ? keyboard.holdMs : ChatKeyboard::gapMs);
   });
@@ -186,6 +186,6 @@ int main(int argc, char **argv) {
   window.show();
   field.setFocus();
   const int code = app.exec();
-  keyboard.cancel(sent, elapsed);
+  keyboard.cancel(sent);
   return code;
 }

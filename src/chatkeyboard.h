@@ -1,7 +1,7 @@
 #pragma once
 #include <QApplication>
 #include <QDebug>
-#include <QElapsedTimer>
+#include <chrono>
 #ifdef Q_OS_WIN
 #include "chatwin.h"
 #else
@@ -32,7 +32,7 @@ struct ChatKeyboard {
   }
   void stop() {}
 
-  bool send(int index, uint32_t, bool pressed) {
+  bool send(int index, bool pressed) {
     if (pressed && GetForegroundWindow() != target)
       return false;
     return sendChatKey(message.at(index).unicode(),
@@ -167,7 +167,7 @@ struct ChatKeyboard {
     return true;
   }
 
-  bool send(int index, uint32_t time, bool pressed) {
+  bool send(int index, bool pressed) {
 #ifdef HAVE_XTEST
     if (x11) {
       xcb_test_fake_input(x11, pressed ? XCB_KEY_PRESS : XCB_KEY_RELEASE,
@@ -175,7 +175,10 @@ struct ChatKeyboard {
       return xcb_flush(x11) > 0;
     }
 #endif
-    zwp_virtual_keyboard_v1_key(device, time, keys.at(index),
+    // Keep timestamps monotonic across separate shortcut activations.
+    const auto now = std::chrono::steady_clock::now().time_since_epoch();
+    const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(now);
+    zwp_virtual_keyboard_v1_key(device, uint32_t(ms.count()), keys.at(index),
                                 pressed ? WL_KEYBOARD_KEY_STATE_PRESSED
                                         : WL_KEYBOARD_KEY_STATE_RELEASED);
     return true;
@@ -183,8 +186,8 @@ struct ChatKeyboard {
 #endif
 
   // Keep the index on the current letter until its release succeeds.
-  bool advance(int &index, qint64 ms) {
-    if (!send(index, ms, !down))
+  bool advance(int &index) {
+    if (!send(index, !down))
       return false;
     down = !down;
     if (!down)
@@ -192,8 +195,8 @@ struct ChatKeyboard {
     return true;
   }
 
-  void cancel(int &index, const QElapsedTimer &elapsed) {
-    if (down && !advance(index, elapsed.elapsed()))
+  void cancel(int &index) {
+    if (down && !advance(index))
       qWarning("Could not release the held key");
     stop();
   }

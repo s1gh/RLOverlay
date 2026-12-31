@@ -1,5 +1,4 @@
 #pragma once
-#include <QElapsedTimer>
 #include <QTimer>
 #include <functional>
 #include <memory>
@@ -30,7 +29,6 @@ public:
 private:
   std::unique_ptr<ChatKeyboard> keyboard;
   QTimer timer;
-  QElapsedTimer elapsed;
   int index = 0;
   void advance();
 };

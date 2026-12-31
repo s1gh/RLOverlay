@@ -1,9 +1,42 @@
 #include "chat.h"
 #include "check.h"
 #include <QApplication>
+#include <QElapsedTimer>
 #include <QLineEdit>
 #include <QTemporaryDir>
 #include <QtTest/QTest>
+
+// A closed chat ignores text. Only the configured key opens it, and
+// submission requires a separate Return press after the message.
+class ChatField : public QLineEdit {
+public:
+  bool open = false;
+  int submits = 0;
+  QElapsedTimer held;
+  qint64 openingMs = 0, enterMs = 0;
+
+  void keyPressEvent(QKeyEvent *event) override {
+    if (!open) {
+      if (event->key() == Qt::Key_T)
+        held.start();
+      return;
+    }
+    if (event->key() == Qt::Key_Return)
+      held.start();
+    QLineEdit::keyPressEvent(event);
+  }
+
+  void keyReleaseEvent(QKeyEvent *event) override {
+    if (!open && event->key() == Qt::Key_T && held.isValid()) {
+      openingMs = held.elapsed();
+      open = true;
+    } else if (open && event->key() == Qt::Key_Return && held.isValid()) {
+      enterMs = held.elapsed();
+      open = false;
+    }
+    QLineEdit::keyReleaseEvent(event);
+  }
+};
 
 int main(int argc, char **argv) {
   QApplication app(argc, argv);
@@ -41,23 +74,25 @@ int main(int argc, char **argv) {
   // Desktop input is opt-in. Run only on a disposable, isolated display.
   if (!app.arguments().contains("--input"))
     return 0;
-  QLineEdit field;
+  chat.config.openKey = "t";
+  ChatField field;
   field.show();
   field.activateWindow();
   field.setFocus();
   CHECK(QTest::qWaitForWindowActive(&field));
   chat.allowed = [&] { return field.isActiveWindow() && field.hasFocus(); };
-  int submits = 0;
-  QObject::connect(&field, &QLineEdit::returnPressed, [&] { ++submits; });
+  QObject::connect(&field, &QLineEdit::returnPressed, [&] { ++field.submits; });
   chat.trigger(0);
   chat.trigger(1);
-  CHECK(QTest::qWaitFor([&] { return submits == 1; }, 3000));
-  CHECK(field.text() == "ygood luck have fun");
+  CHECK(
+      QTest::qWaitFor([&] { return field.submits == 1 && !field.open; }, 3000));
+  CHECK(field.text() == "good luck have fun");
+  CHECK(field.openingMs >= 50 && field.enterMs >= 50);
   QTest::qWait(100);
   field.clear();
   chat.trigger(1);
-  CHECK(QTest::qWaitFor([&] { return field.text() == "y"; }, 200));
+  CHECK(QTest::qWaitFor([&] { return field.open; }, 1000));
   chat.cancel();
   QTest::qWait(500);
-  CHECK(field.text() == "y" && submits == 1);
+  CHECK(field.text().isEmpty() && field.submits == 1);
 }
