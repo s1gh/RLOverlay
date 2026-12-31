@@ -474,10 +474,10 @@ return {
 |---|---:|---|
 | `fade`, `slideIn` | 240 ms | Fade or slide into place |
 | `pop`, `pulse`, `slam` | 240 ms | Overshoot, gentle expansion or a hard landing |
-| `shake`, `flash` | 240 ms | Tilt and shake or a red highlight |
-| `bounce`, `glow` | 400 ms | Vertical bounce or a golden highlight |
-| `burst` | 460 ms | Radial sparks |
-| `shockwave` | 540 ms | Expanding ring, sparks and scale |
+| `shake`, `flash` | 240 ms | Tilt and shake or a diagonal sweep of light across the artwork |
+| `bounce`, `glow` | 400 ms | Vertical bounce or a golden halo around the artwork |
+| `burst` | 460 ms | Tapered sparks flying out from behind the artwork |
+| `shockwave` | 540 ms | Expanding ripple with a brief pulse |
 
 Use `delayMs` (up to 1000) to stagger different labels and `durationMs` (up to 2000) to adjust the length. A new effect on the same label replaces the previous one. Competitive and `--no-motion` skip delays and effects. Balanced draws eight sparks and Quality draws eighteen. These names replace numeric `impact` levels. When migrating a plugin, try `pop`, `bounce`, `slam` and `shockwave` for levels 1 through 4.
 
@@ -682,6 +682,8 @@ The offscreen check uses the default widgets and keeps its settings in the bench
 ```sh
 python tools/benchmark.py --offscreen --rounds 1 --seconds 5 --warmup 1
 ```
+
+Run `python tools/motion_benchmark.py` to compare all three animation profiles offscreen. Each trial replays two short synthetic matches through all six HUD widgets, including 20 demolitions per match. The report shows median paint counts, p99 dispatch time (excluding deferred painting) and, on POSIX, process CPU time including startup. This cannot measure game frame pacing or GPU contention.
 
 For a single instrumented run, add `--warmup 2000 --duration 62000 --diagnostics build/stress.json` to the overlay command. `--simulate-hz 120` works with live and listener modes. Times in these three flags are milliseconds. Per-plugin `callbacks` counts Lua event handler calls, including handlers that return nothing. Visibility rules are separate. Compare with `updates` (widget changes) and `paints` (rendering). Screen-aware layout and the customize mode are tracked in [ROADMAP.md](ROADMAP.md).
 

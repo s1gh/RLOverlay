@@ -28,27 +28,39 @@ static int duration(Preset preset) {
   }
 }
 
-// Fixed paths keep sparks deterministic and require no per-particle timers.
-static void sparks(QPainter *p, double t, double radius, bool quality) {
-  const int count = quality ? 18 : 8;
+// Shoot tapered shards out to the sides, leaving the centre legible.
+static void sparks(QPainter *p, double t, QSizeF size, bool quality) {
   p->save();
   p->setRenderHint(QPainter::Antialiasing);
-  p->setOpacity(1 - t);
-  QLineF lines[9];
-  for (int group = 0; group < 2; ++group) {
-    for (int i = 0; i < count / 2; ++i) {
-      const int n = 2 * i + group;
-      const double angle = 2 * std::numbers::pi * n / count;
-      const QPointF dir(std::cos(angle), std::sin(angle));
-      const double distance = radius * (.18 + t * (.55 + .12 * (n % 3)));
-      lines[i] =
-          QLineF(dir * distance, dir * (distance + radius * .2 * (1 - t)));
-    }
-    p->setPen(QPen(group ? QColor(255, 170, 67) : QColor(255, 242, 172),
-                   1 + (1 - t) * radius * .055, Qt::SolidLine, Qt::FlatCap));
-    p->drawLines(lines, count / 2);
+  p->setPen(Qt::NoPen);
+  p->setOpacity(1 - t * t);
+  for (int i = 0; i < (quality ? 18 : 8); ++i) {
+    // A fixed scatter pattern keeps each shard on the same path across frames.
+    double y = ((i * 7 + 3) % 19 - 9) / 10.;
+    double x = (i % 2 ? 1 : -1) * (1 - .46 * y * y);
+    QPointF ray(x * size.width() * .49, y * size.height() * .49);
+    double travel = 1 - std::pow(1 - t, 3);
+    QPointF tip = ray * (.32 + travel * (.44 + .06 * (i % 5)));
+    QPointF tail = tip - ray * ((.18 + .06 * (i % 4)) * (1 - t));
+    QPointF edge = QPointF(-y, x) * (size.height() * .04 * (1 - t));
+    p->setBrush(i % 3 ? QColor(255, 193, 74) : QColor(255, 249, 207));
+    p->drawPolygon(QPolygonF{tip, tail + edge, tail - edge});
   }
   p->restore();
+}
+
+// SourceIn limits the highlight to the opaque pixels of the text or SVG.
+static QPixmap glowMask(const QPixmap &image) {
+  const auto small = (image.size() / 6).expandedTo(QSize(1, 1));
+  auto result =
+      image.scaled(small, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+  QPainter painter(&result);
+  painter.setCompositionMode(QPainter::CompositionMode_SourceIn);
+  painter.fillRect(QRectF({}, result.deviceIndependentSize()),
+                   QColor(255, 182, 49));
+  painter.end();
+  return result.scaled((small * .6).expandedTo(QSize(1, 1)),
+                       Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
 }
 
 void LabelEffect::draw(QPainter *p) {
@@ -90,32 +102,57 @@ void LabelEffect::draw(QPainter *p) {
     p->translate(0,
                  -.25 * box.height() * remaining * std::abs(std::sin(t * 8)));
     break;
-  case Preset::Shockwave:
+  case Preset::Shockwave: {
     p->save();
     p->setRenderHint(QPainter::Antialiasing);
-    p->setOpacity(decay);
-    p->setPen(QPen(QColor("#fff4af"), 1 + 3 * decay));
-    p->drawEllipse(QPointF(), radius * (1 - .8 * decay),
-                   radius * (1 - .8 * decay));
+    p->setPen(Qt::NoPen);
+    const double expansion = 1 - decay;
+    p->scale(box.width() * .49, box.height() * .49);
+    QRadialGradient ring(QPointF(), .38 + .62 * expansion);
+    ring.setColorAt(0, Qt::transparent);
+    ring.setColorAt(.65, QColor(255, 157, 36, 30));
+    ring.setColorAt(.93, QColor(255, 189, 60, 130));
+    ring.setColorAt(.96, QColor(255, 249, 205));
+    ring.setColorAt(1, Qt::transparent);
+    p->setOpacity(remaining);
+    p->fillRect(QRectF(-1, -1, 2, 2), ring);
     p->restore();
-    scale += .22 * decay - .55 * qMax(0., 1 - t * 6);
+    scale += .18 * decay * std::sin(t * 9);
     break;
-  case Preset::Glow:
-  case Preset::Flash: {
-    QColor color =
-        preset == Preset::Flash ? QColor(255, 100, 75) : QColor(255, 201, 85);
-    color.setAlphaF(preset == Preset::Flash ? .85 * decay : .65 * wave);
-    QRadialGradient light(QPointF(), 1);
-    light.setColorAt(0, color);
-    color.setAlpha(0);
-    light.setColorAt(1, color);
+  }
+  case Preset::Glow: {
+    // Downsample the silhouette for a soft halo without a full-size blur.
+    const auto halo = glowMask(image);
     p->save();
-    p->scale(box.width() * .5, box.height() * .5);
-    p->fillRect(QRectF(-1, -1, 2, 2), light);
+    p->setOpacity(wave * .74);
+    for (double factor : {1.12, 1.30}) {
+      QSizeF size = box.size() * factor;
+      p->drawPixmap(QRectF(-size.width() / 2, -size.height() / 2, size.width(),
+                           size.height()),
+                    halo, halo.rect());
+    }
     p->restore();
     break;
   }
+  case Preset::Flash: {
+    const double w = box.width();
+    const double x = w * (1.6 * t - .3);
+    QLinearGradient streak(x - .3 * w, 0, x + .3 * w, .18 * w);
+    streak.setColorAt(0, Qt::transparent);
+    streak.setColorAt(.5, QColor(255, 255, 255, 185));
+    streak.setColorAt(1, Qt::transparent);
+    auto lit = image;
+    QPainter sweep(&lit);
+    sweep.setCompositionMode(QPainter::CompositionMode_SourceAtop);
+    sweep.fillRect(QRectF({}, lit.deviceIndependentSize()), streak);
+    sweep.end();
+    p->drawPixmap(offset - center, lit);
+    p->restore();
+    return;
+  }
   case Preset::Burst:
+    sparks(p, t, box.size(), quality);
+    break;
   case Preset::None:
     break;
   }
@@ -124,8 +161,6 @@ void LabelEffect::draw(QPainter *p) {
   p->translate(-center);
   p->drawPixmap(offset, image);
   p->restore();
-  if (preset == Preset::Shockwave || preset == Preset::Burst)
-    sparks(p, t, radius, quality);
   p->restore();
 }
 
