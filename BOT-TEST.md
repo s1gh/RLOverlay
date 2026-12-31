@@ -23,6 +23,7 @@
 
 ### HUD, input and plugins
 
+- [x] On Hyprland, main menu clicks worked outside both the console and Settings. Free Play retained cursor control outside the console.
 - [x] Console keyboard focus and cursor handoff to Settings worked on Hyprland. Moving the pointer to the second monitor kept the HUD on the game screen. The pipe key typed normally outside the game and toggled the console on return.
 - [x] All three shortcut changes survived restart. Conflicts restored the saved binding. Restoring defaults returned F2, F3 and F4.
 - [x] All six widgets were visually checked at tall and wide sizes. Hidden widgets kept tracking. Interrupted edits resumed at the draft position. Entering and leaving edit mode stopped flickering.

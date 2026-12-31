@@ -26,8 +26,13 @@ static void addOptions(QCommandLineParser &cli) {
   cli.addOption(
       {"setup", "Configure the game connection before starting the overlay"});
 #endif
-  cli.addOption({"menu-click-through", "Experiment with Wayland click-through "
-                                       "outside panels in the game menu"});
+  cli.addOption(
+      {"no-menu-click-through",
+       "Keep Wayland pointer capture outside panels in the game menu"});
+  // Existing test launchers already request the new default.
+  QCommandLineOption menuClickThrough("menu-click-through");
+  menuClickThrough.setFlags(QCommandLineOption::HiddenFromHelp);
+  cli.addOption(menuClickThrough);
   cli.addOption({"settings", "Open settings on launch"});
   cli.addOption({"console", "Show developer console on launch"});
   cli.addOption({"no-motion", "Disable widget and console animations"});

@@ -173,7 +173,7 @@ void Overlay::send(const QString &event, const QJsonObject &data) {
       (event == "Connected" || event == "Disconnected" ||
        event == "MatchDestroyed" || oldPhase != api.phase ||
        oldMode != api.mode || hadSnapshot != !api.state.isEmpty()) &&
-      cli.isSet("menu-click-through")) {
+      !cli.isSet("no-menu-click-through")) {
     const bool menu = feed.connected() && api.state.isEmpty() &&
                       api.phase == "none" && !api.historyReplay;
     PanelInput::setMenuClickThrough(*panelSurface, menu);

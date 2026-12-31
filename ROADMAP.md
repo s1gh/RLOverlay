@@ -44,7 +44,7 @@ Keep the native event API tied to game packets and observable state changes. Put
   - [ ] Another supported Wayland compositor, such as Sway
   - [x] Hyprland with two monitors and a Steam account. Retest if shared input handling changes.
 
-  On each desktop, open the console while driving and during replay. Type immediately with the pointer outside the panel. Move out and back, switch to Settings and back, then try another monitor and workspace. Verify that other apps receive input, Escape and Done restore game control, and ordinary HUD widgets never intercept clicks. Record the desktop, launcher, display mode and any failures. GNOME Wayland remains unsupported.
+  On each desktop, click Play outside the console and Settings in the main menu, then return to each panel. Open the console while driving and during replay. Type immediately with the pointer outside the panel. Move out and back, switch to Settings and back, then try another monitor and workspace. Verify that other apps receive input, Escape and Done restore game control, and ordinary HUD widgets never intercept clicks. Record the desktop, launcher, display mode and any failures. GNOME Wayland remains unsupported.
 - Verify editor focus restoration and input passthrough on the remaining desktops. Test monitor hotplug on all platforms. Check whether empty HUD surfaces affect direct scanout outside the game. Check mixed DPI, ultrawide, rotated displays and negative desktop origins.
 - Later, compare repeated game benchmarks at both animation rates and verify VRR and direct scanout on hardware.
 - Explore additional plugin animations. Evaluate RmlUi with a comparable workload.
