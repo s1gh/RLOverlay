@@ -4,32 +4,24 @@ A customizable Rocket League overlay for **Windows and Linux**. Track live match
 
 [Build guide](docs/build.md) · [Game setup](docs/setup.md) · [Controls](docs/overlay.md) · [Plugin tutorial](docs/plugins/getting-started.md)
 
-<img align="right" width="200" src="preview.png" alt="All six RLOverlay widgets showing a simulated match">
+![Six widgets in a simulated Rocket League match showing the score, shots, ball speed, demolitions, session results, and player history](preview.png)
 
 ## What's on the HUD
 
 **Scoreboard** and **Shot Tracker** show the score, match clock, and team shots by default. Shot totals stay visible during goal replays.
 
-Enable four more [widgets](docs/widgets.md) in **Settings → Plugins**.
+In **Settings → Plugins**, choose when each [widget](docs/widgets.md) appears and enable any of the four optional widgets.
 
 - **Velocity** shows live and peak ball speed and the fastest goal.
 - **Demolition Derby** tracks demolitions, combos, and personal bests.
 - **Session Tracker** shows wins, losses, win rate, and streaks.
 - **Déjà Vu** shows who you've played before and your notes about them.
 
-Set visibility per widget. Show Velocity in Free Play or keep just Session Tracker on the final scoreboard.
-
 ## Default controls
 
-| Key | Action |
-| --- | --- |
-| <kbd>F2</kbd> | Open or close the console |
-| <kbd>F3</kbd> | Show or hide the HUD |
-| <kbd>F4</kbd> | Edit the layout or save your changes |
+<kbd>F2</kbd> Toggle console &nbsp; · &nbsp; <kbd>F3</kbd> Toggle HUD &nbsp; · &nbsp; <kbd>F4</kbd> Edit or save layout
 
 Open **Settings** from the console to change shortcuts, adjust visibility, or configure [text chat](docs/chat.md).
-
-<br clear="right">
 
 ## Try it without Rocket League
 
