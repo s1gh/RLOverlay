@@ -1232,6 +1232,9 @@ void Settings::connectionStatus(QHBoxLayout *head) {
     // A silent connection must also update its age. Stop with the page.
     auto *status = label({}, "hint");
     status->setWordWrap(false);
+    // Reserve three digits and a decimal, but let longer connection messages grow.
+    status->setMinimumWidth(status->fontMetrics().horizontalAdvance("888.8 Hz"));
+    status->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
     head->addWidget(status);
     auto *timer = new QTimer(status);
     auto updateRate = [this, status] {
