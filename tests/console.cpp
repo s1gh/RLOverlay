@@ -85,12 +85,53 @@ static void testBacklog(const QString &file) {
   CHECK(scroll->maximum() > 0 && scroll->value() == scroll->maximum());
 }
 
+static void testHelpLayout(const QString &file) {
+  Console c(file);
+  c.fit({2560, 1440});
+  c.toggle(false);
+  auto *input = c.findChild<QLineEdit *>("command");
+  auto *log = c.findChild<QPlainTextEdit *>("log");
+  auto enter = [&](const QString &command) {
+    input->setText(command);
+    QTest::keyClick(input, Qt::Key_Return);
+    QCoreApplication::processEvents();
+  };
+  auto checkLayout = [&](bool stacked) {
+    enter("clear");
+    enter("help");
+    int column = -1;
+    for (const auto &description : {"Set height in percent",
+                                    "Toggle edge-to-edge width",
+                                    "Show or change widget animations",
+                                    "Clear the console log"}) {
+      const auto block = log->document()->find(description).block();
+      CHECK(block.isValid() && block.text().startsWith("  "));
+      const auto row = block.text();
+      CHECK(row.contains(QChar::LineSeparator) == stacked);
+      if (!stacked) {
+        if (column < 0)
+          column = row.indexOf(description);
+        CHECK(column > 0 && row.indexOf(description) == column);
+      }
+    }
+  };
+  checkLayout(false);
+  c.fit({800, 600});
+  checkLayout(true);
+  c.fit({1920, 1080});
+  enter("console.font_size 28");
+  checkLayout(true);
+  enter("console.font_size 11");
+  checkLayout(false);
+}
+
 int main(int argc, char **argv) {
   QApplication app(argc, argv);
   QTemporaryDir tmp;
   CHECK(tmp.isValid());
   testSharedSurface(tmp.filePath("shared.ini"));
   testBacklog(tmp.filePath("backlog.ini"));
+  testHelpLayout(tmp.filePath("help.ini"));
   auto path = tmp.filePath("console.ini");
   Console c(path);
   c.fit({2560, 1440});

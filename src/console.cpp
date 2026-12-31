@@ -605,12 +605,26 @@ void Console::unknownCommand(const QString &name) {
 
 void Console::showHelp(const QString &name) {
   QMap<QString, QList<CommandSpec>> groups;
+  const QFontMetricsF code(log->font());
+  const auto space = code.horizontalAdvance(' ');
+  auto body = uiFont();
+  body.setPixelSize(pixels);
+  const QFontMetricsF prose(body);
+  auto usageWidth = [&](const CommandSpec &cmd) {
+    return code.horizontalAdvance(
+        cmd.args.isEmpty() ? cmd.name : cmd.name + " " + cmd.args);
+  };
+  qreal column = 0, detail = 0;
   for (const auto &cmd : commands) {
     if (!name.isEmpty() && cmd.name != name)
       continue;
     auto group =
         cmd.name.contains('.') ? cmd.name.section('.', 0, 0) : "general";
-    groups[group].append(cmd);
+    auto &row = groups[group].emplaceBack(cmd);
+    if (name.isEmpty() && cmd.name == "bind")
+      row.description = "List, change or reset keyboard shortcuts";
+    column = qMax(column, usageWidth(cmd));
+    detail = qMax(detail, prose.horizontalAdvance(row.description));
   }
   if (groups.isEmpty()) {
     unknownCommand(name);
@@ -626,6 +640,11 @@ void Console::showHelp(const QString &name) {
     fmt.setForeground(QColor(color));
     cursor.insertText(text, fmt);
   };
+  // Pick one layout for the entire listing. Keep a wrapped description
+  // in the same log block as its command so history evicts them together.
+  const auto available =
+      log->viewport()->width() - 2 * log->document()->documentMargin();
+  const bool stacked = column + 6 * space + detail > available;
   cursor.beginEditBlock();
   for (auto it = groups.cbegin(); it != groups.cend(); ++it) {
     if (name.isEmpty())
@@ -634,10 +653,13 @@ void Console::showHelp(const QString &name) {
       insert("\n  " + cmd.name, "#85ead6");
       if (!cmd.args.isEmpty())
         insert(" " + cmd.args, "#a5b9d6");
-      bool narrow = log->viewport()->width() < log->tabStopDistance() * 2;
-      bool longUsage = cmd.name.size() + cmd.args.size() >= 27;
-      insert((narrow || longUsage ? "\n    " : "\t") + cmd.description,
-             "#dce5f3", true);
+      if (stacked) {
+        insert("\u2028    ", "#a5b9d6");
+      } else {
+        const int padding = 3 + qRound((column - usageWidth(cmd)) / space);
+        insert(QString(padding, ' '), "#a5b9d6");
+      }
+      insert(cmd.description, "#dce5f3", true);
     }
   }
   cursor.endEditBlock();
