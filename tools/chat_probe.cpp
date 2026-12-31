@@ -2,6 +2,7 @@
 #include "focus.h"
 #include "platform.h"
 #include <QApplication>
+#include <QCommandLineParser>
 #include <QElapsedTimer>
 #include <QLabel>
 #include <QLineEdit>
@@ -21,27 +22,25 @@
 namespace {
 const QString sample = "amazing save";
 
-#ifdef Q_OS_WIN
 struct Keyboard {
   const QString message;
+  const int holdMs;
+  static constexpr int gapMs = 20;
+  bool down = false;
+
+#ifdef Q_OS_WIN
   bool start() { return true; }
   void stop() {}
 
-  bool tap(int index, uint32_t) {
+  bool send(int index, uint32_t, bool pressed) {
     // Unicode input avoids guessing physical keys on different layouts.
-    INPUT events[2]{};
-    for (auto &event : events) {
-      event.type = INPUT_KEYBOARD;
-      event.ki.wScan = message.at(index).unicode();
-      event.ki.dwFlags = KEYEVENTF_UNICODE;
-    }
-    events[1].ki.dwFlags |= KEYEVENTF_KEYUP;
-    return SendInput(2, events, sizeof(INPUT)) == 2;
+    INPUT event{};
+    event.type = INPUT_KEYBOARD;
+    event.ki.wScan = message.at(index).unicode();
+    event.ki.dwFlags = KEYEVENTF_UNICODE | (pressed ? 0 : KEYEVENTF_KEYUP);
+    return SendInput(1, &event, sizeof(INPUT)) == 1;
   }
-};
 #else
-struct Keyboard {
-  const QString message;
   zwp_virtual_keyboard_manager_v1 *manager = nullptr;
   zwp_virtual_keyboard_v1 *device = nullptr;
   QList<uint32_t> keys;
@@ -54,9 +53,14 @@ struct Keyboard {
   }
 
   void stop() {
-    if (device)
-      zwp_virtual_keyboard_v1_destroy(device);
+    if (!device)
+      return;
+    zwp_virtual_keyboard_v1_destroy(device);
     device = nullptr;
+    // Cancellation can exit the event loop before Qt flushes the release.
+    wl_display_flush(
+        qApp->nativeInterface<QNativeInterface::QWaylandApplication>()
+            ->display());
   }
 
   bool prepare(wl_display *display) {
@@ -124,21 +128,37 @@ struct Keyboard {
     return true;
   }
 
-  bool tap(int index, uint32_t time) {
+  bool send(int index, uint32_t time, bool pressed) {
     zwp_virtual_keyboard_v1_key(device, time, keys.at(index),
-                                WL_KEYBOARD_KEY_STATE_PRESSED);
-    zwp_virtual_keyboard_v1_key(device, time, keys.at(index),
-                                WL_KEYBOARD_KEY_STATE_RELEASED);
+                                pressed ? WL_KEYBOARD_KEY_STATE_PRESSED
+                                        : WL_KEYBOARD_KEY_STATE_RELEASED);
     return true;
   }
-};
 #endif
+
+  // Keep the index on the current letter until its release succeeds.
+  bool advance(int &index, qint64 ms) {
+    if (!send(index, ms, !down))
+      return false;
+    down = !down;
+    if (!down)
+      ++index;
+    return true;
+  }
+
+  void cancel(int &index, const QElapsedTimer &elapsed) {
+    if (down && !advance(index, elapsed.elapsed()))
+      qWarning("Could not release the held key");
+    stop();
+  }
+};
+
 // The Stats API cannot tell us whether chat is open. Require a manual
 // shortcut, never send Enter, and exit after a single attempt.
 int gameTest(QApplication &app, Keyboard &keyboard) {
   Focus::Gate gate;
   QTimer step;
-  step.setInterval(250);
+  step.setTimerType(Qt::PreciseTimer);
   QElapsedTimer elapsed;
   int sent = 0;
   QObject owner;
@@ -154,15 +174,15 @@ int gameTest(QApplication &app, Keyboard &keyboard) {
     }
     qInfo().noquote() << "F8 received. Testing" << keyboard.message;
     elapsed.start();
-    step.start();
+    step.start(250); // Let the user release F8 before typing.
   });
   if (!enable)
     return 1;
   gate.changed = [&](bool active) {
     if (!active && step.isActive()) {
       step.stop();
-      qWarning("Stopped · Rocket League lost focus after %d key request(s)",
-               sent);
+      keyboard.cancel(sent, elapsed);
+      qWarning("Stopped · Rocket League lost focus");
       app.exit(1);
     }
     enable(active);
@@ -175,14 +195,15 @@ int gameTest(QApplication &app, Keyboard &keyboard) {
       return;
     }
     const auto ms = elapsed.elapsed();
-    if (!gate.active || !keyboard.tap(sent, ms)) {
+    const auto letter = keyboard.message.at(sent);
+    if (!gate.active || !keyboard.advance(sent, ms)) {
       qWarning("Stopped · Game focus or input unavailable");
       app.exit(1);
       return;
     }
-    qInfo().noquote() << "Requested" << keyboard.message.at(sent) << "at" << ms
+    step.start(keyboard.down ? keyboard.holdMs : Keyboard::gapMs);
+    qInfo().noquote() << letter << (keyboard.down ? "down" : "up") << ms
                       << "ms";
-    ++sent;
   });
   QTimer::singleShot(60000, &owner, [&] {
     qWarning("Test timed out");
@@ -191,14 +212,29 @@ int gameTest(QApplication &app, Keyboard &keyboard) {
   qInfo("Open Rocket League chat manually and press F8 within 60 seconds. No "
         "Enter key will be sent.");
   Focus::watch(owner, gate);
-  return app.exec();
+  const int result = app.exec();
+  keyboard.cancel(sent, elapsed);
+  return result;
 }
 } // namespace
 
 int main(int argc, char **argv) {
   QApplication app(argc, argv);
-  const bool game = app.arguments().contains("--game");
-  Keyboard keyboard{game ? QStringLiteral("gg") : sample};
+  QCommandLineParser parser;
+  parser.addHelpOption();
+  parser.addOption(
+      {"game", "Test gg once in manually opened Rocket League chat."});
+  parser.addOption(
+      {"hold", "Key hold in milliseconds (20, 30 or 40). The gap is 20 ms.",
+       "ms", "20"});
+  parser.process(app);
+  const bool game = parser.isSet("game");
+  const int hold = parser.value("hold").toInt();
+  if (hold != 20 && hold != 30 && hold != 40) {
+    qCritical("Use --hold 20, 30 or 40.");
+    return 1;
+  }
+  Keyboard keyboard{game ? QStringLiteral("gg") : sample, hold};
 #ifndef Q_OS_WIN
   auto *wayland = app.nativeInterface<QNativeInterface::QWaylandApplication>();
   if (!wayland) {
@@ -239,12 +275,13 @@ int main(int argc, char **argv) {
 
   QTimer timer;
   timer.setSingleShot(true);
+  timer.setTimerType(Qt::PreciseTimer);
   QElapsedTimer elapsed;
   int sent = 0;
   auto finish = [&](QString status) {
-    elapsed.invalidate();
     timer.stop();
-    keyboard.stop();
+    keyboard.cancel(sent, elapsed);
+    elapsed.invalidate();
     result.setText(status);
     qInfo().noquote() << status;
   };
@@ -265,16 +302,15 @@ int main(int argc, char **argv) {
     // the entire previous prefix, and never queue the rest of the message.
     if (!focused())
       return finish("Stopped · Focus or modifiers changed");
-    if (field.text() != message.left(sent))
+    if (!keyboard.down && field.text() != message.left(sent))
       return finish("Stopped · Unexpected input or missing character");
     if (sent == message.size())
       return finish(QString("Passed · %1 characters in %2 ms")
                         .arg(sent)
                         .arg(elapsed.elapsed()));
-    if (!keyboard.tap(sent, elapsed.elapsed()))
+    if (!keyboard.advance(sent, elapsed.elapsed()))
       return finish("Stopped · Keyboard input failed");
-    ++sent;
-    timer.start(80);
+    timer.start(keyboard.down ? keyboard.holdMs : Keyboard::gapMs);
   });
   QShortcut shortcut(Qt::Key_F8, &field);
   shortcut.setAutoRepeat(false);
@@ -291,5 +327,7 @@ int main(int argc, char **argv) {
   });
   window.show();
   field.setFocus();
-  return app.exec();
+  const int code = app.exec();
+  keyboard.cancel(sent, elapsed);
+  return code;
 }
