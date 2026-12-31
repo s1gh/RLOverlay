@@ -532,12 +532,17 @@ int Overlay::run() {
         metrics.lostFocus();
         if (settings && settings->isVisible())
           settings->releaseInput();
-        console.dismiss();
         animator.setProfile(rendering);
       }
     };
     // The game can stay visible while another monitor has keyboard focus.
     focus.redraw = [this, pendingAction]() mutable {
+      if (!focus.active && console.isVisible()) {
+        // An explicit close may still be animating when focus changes.
+        if (console.isOpen())
+          pendingAction = 1;
+        console.dismiss();
+      }
       if (!focus.hudVisible && closingEditor)
         closingEditor->dismiss();
       if (!focus.hudVisible && editor) {

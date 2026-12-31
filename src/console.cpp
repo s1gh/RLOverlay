@@ -422,7 +422,7 @@ void Console::setPluginCommands(const QMap<QString, QString> &entries,
                      "Simulate a Stats API packet in the preview"});
   }
   for (auto it = entries.cbegin(); it != entries.cend(); ++it)
-    commands.append({it.key(), "[args]", it.value()});
+    commands.append({it.key(), "[args]", it.value(), true});
   suggest();
 }
 void Console::setProfile(QString name, bool locked) {
@@ -620,6 +620,8 @@ void Console::showHelp(const QString &name) {
       continue;
     auto group =
         cmd.name.contains('.') ? cmd.name.section('.', 0, 0) : "general";
+    if (cmd.fromPlugin)
+      group = cmd.name.section('.', 1, 1);
     auto &row = groups[group].emplaceBack(cmd);
     if (name.isEmpty() && cmd.name == "bind")
       row.description = "List, change or reset keyboard shortcuts";

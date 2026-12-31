@@ -167,7 +167,7 @@ int main(int argc, char **argv) {
     CHECK(saveJson(legacy, {{QDir("plugins").absolutePath(), old}}));
     Plugins m(QDir("plugins"), legacy, api, motion, {});
     CHECK(m.load().isEmpty());
-    CHECK(m.execute("rivals.list").contains("Fast kickoffs"));
+    CHECK(m.execute("plugin.rivals.list").contains("Fast kickoffs"));
     CHECK(m.arguments({"plugin.disable"})["rivals"] == "Déjà Vu");
     CHECK(m.arguments({"plugin.disable"}).contains("scoreboard"));
     CHECK(m.arguments({"plugin.enable"}).contains("shots"));
@@ -181,12 +181,12 @@ int main(int argc, char **argv) {
     api.phase = "paused";
     api.onTeam = true;
     CHECK(m.execute("plugin.enable rivals") == "Enabled rivals");
-    CHECK(m.commands().contains("rivals.list"));
-    CHECK(m.arguments({"rivals.note"}).contains(""));
-    CHECK(m.execute("rivals.list").contains("River (0 previous matches)"));
-    CHECK(m.arguments({"rivals.note"})["1"] == "River");
-    CHECK(m.arguments({"rivals.note", "1"}).contains("-"));
-    CHECK(m.execute("rivals.note 1 Fast kickoffs") == "Note updated");
+    CHECK(m.commands().contains("plugin.rivals.list"));
+    CHECK(m.arguments({"plugin.rivals.note"}).contains(""));
+    CHECK(m.execute("plugin.rivals.list").contains("River (0 previous matches)"));
+    CHECK(m.arguments({"plugin.rivals.note"})["1"] == "River");
+    CHECK(m.arguments({"plugin.rivals.note", "1"}).contains("-"));
+    CHECK(m.execute("plugin.rivals.note 1 Fast kickoffs") == "Note updated");
     CHECK(m.arguments({"plugin.data"})["rivals"] == "1 saved key");
     auto *rivals = m.find("rivals");
     int visibilityChanges = 0;
@@ -225,9 +225,9 @@ int main(int argc, char **argv) {
           "Expected true or false");
     CHECK(m.execute("plugin.reload rivals") == "Reloaded rivals");
     CHECK(m.active.front().get() == original);
-    CHECK(m.execute("rivals.list").contains("Fast kickoffs"));
+    CHECK(m.execute("plugin.rivals.list").contains("Fast kickoffs"));
     CHECK(m.execute("plugin.disable rivals") == "Disabled rivals");
-    CHECK(m.active.size() == 2 && !m.commands().contains("rivals.list"));
+    CHECK(m.active.size() == 2 && !m.commands().contains("plugin.rivals.list"));
     CHECK(m.execute("plugin.enable ../scoreboard").startsWith("Unknown"));
   }
   {
@@ -237,7 +237,7 @@ int main(int argc, char **argv) {
     CHECK(m.load().isEmpty() && m.active.size() == 2);
     CHECK(m.execute("plugin.enable rivals") == "Enabled rivals");
     CHECK(m.execute("plugin.settings rivals").contains("returningOnly = true"));
-    CHECK(m.execute("rivals.list")
+    CHECK(m.execute("plugin.rivals.list")
               .contains("River (1 previous match) — Fast kickoffs"));
     auto *widget = m.active.back().get();
     CHECK(widget->findChild<QLabel *>("note1")->text() == "Fast kickoffs");
@@ -247,28 +247,28 @@ int main(int argc, char **argv) {
     m.execute("plugin.reset rivals");
     CHECK(widget->findChild<QLabel *>("count1")->text() == "YOU");
     CHECK(widget->findChild<QLabel *>("note2")->text() == "Fast kickoffs");
-    CHECK(m.execute("rivals.note 1 -") == "Note cleared");
+    CHECK(m.execute("plugin.rivals.note 1 -") == "Note cleared");
     CHECK(widget->findChild<QLabel *>("note2")->text().isEmpty());
-    CHECK(m.execute("rivals.note").startsWith("Run rivals.list"));
+    CHECK(m.execute("plugin.rivals.note").startsWith("Run plugin.rivals.list"));
   }
   {
     Plugins m(QDir("plugins"), file, api, motion, {});
     CHECK(m.load().isEmpty() && m.active.size() == 3);
-    CHECK(!m.execute("rivals.list").contains("Fast kickoffs"));
-    CHECK(m.execute("rivals.note 1 Defends").contains("updated"));
+    CHECK(!m.execute("plugin.rivals.list").contains("Fast kickoffs"));
+    CHECK(m.execute("plugin.rivals.note 1 Defends").contains("updated"));
     CHECK(m.execute("plugin.data rivals").contains("1 saved"));
-    CHECK(m.execute("rivals.reset notes").contains("Cleared 1"));
-    CHECK(!m.execute("rivals.list").contains("Defends"));
-    CHECK(m.execute("rivals.note 1 Another").contains("updated"));
+    CHECK(m.execute("plugin.rivals.reset notes").contains("Cleared 1"));
+    CHECK(!m.execute("plugin.rivals.list").contains("Defends"));
+    CHECK(m.execute("plugin.rivals.note 1 Another").contains("updated"));
     CHECK(m.execute("plugin.set rivals showNotes false").contains("saved"));
     CHECK(m.execute("plugin.data.reset rivals").startsWith("Cleared"));
     CHECK(m.execute("plugin.settings rivals").contains("showNotes = false"));
-    CHECK(!m.execute("rivals.list").contains("Another"));
-    CHECK(m.execute("rivals.note 1 Again").contains("updated"));
+    CHECK(!m.execute("plugin.rivals.list").contains("Another"));
+    CHECK(m.execute("plugin.rivals.note 1 Again").contains("updated"));
     m.execute("plugin.disable rivals");
     CHECK(m.execute("plugin.data rivals").contains("1 saved"));
     CHECK(m.execute("plugin.data.reset rivals").startsWith("Cleared"));
-    CHECK(!m.commands().contains("rivals.list"));
+    CHECK(!m.commands().contains("plugin.rivals.list"));
     CHECK(m.execute("plugin.data rivals").contains("0 saved"));
     CHECK(m.execute("plugin.data.reset rivals extra").startsWith("Usage"));
   }
@@ -276,9 +276,9 @@ int main(int argc, char **argv) {
     Plugins m(QDir("plugins"), file, api, motion, {});
     CHECK(m.load().isEmpty() && m.active.size() == 2);
     CHECK(m.execute("plugin.enable rivals") == "Enabled rivals");
-    CHECK(!m.execute("rivals.list").contains("Again"));
+    CHECK(!m.execute("plugin.rivals.list").contains("Again"));
     CHECK(m.execute("plugin.settings rivals").contains("showNotes = false"));
-    CHECK(m.execute("rivals.note 1 Test").contains("updated"));
+    CHECK(m.execute("plugin.rivals.note 1 Test").contains("updated"));
     CHECK(m.resetAll());
     CHECK(m.active.empty());
   }
@@ -675,11 +675,14 @@ int main(int argc, char **argv) {
   CHECK(m.execute("plugin.set alpha count nan") == "Expected a number");
   m.execute("plugin.set alpha count 3");
   m.execute("plugin.set alpha name new name");
-  m.execute("alpha.write hello");
+  CHECK(!m.commands().contains("alpha.write"));
+  m.execute("alpha.write ignored");
+  CHECK(m.execute("plugin.alpha.read") == "empty");
+  m.execute("plugin.alpha.write hello");
   CHECK(m.active.front()->findChild<QLabel *>("title")->text() == "hello");
-  CHECK(m.execute("beta.read") == "empty");
+  CHECK(m.execute("plugin.beta.read") == "empty");
   CHECK(m.execute("plugin.reset alpha extra") == "Usage: plugin.reset <id>");
-  CHECK(m.execute("alpha.check") == "new name");
+  CHECK(m.execute("plugin.alpha.check") == "new name");
 
   Metrics metrics(false);
   metrics.beginDispatch("UpdateState");
@@ -697,14 +700,14 @@ int main(int argc, char **argv) {
   metrics.beginDispatch("Disconnected");
   const auto report = metrics.report(m);
   CHECK(report["ticks"].toInt() == 1 && report["disconnects"].toInt() == 1);
-  CHECK(m.execute("alpha.check") == "new name");
-  CHECK(m.execute("alpha.read") == "hello");
+  CHECK(m.execute("plugin.alpha.check") == "new name");
+  CHECK(m.execute("plugin.alpha.read") == "hello");
   write("alpha/main.lua", "rl.store.set('value','bad')\nerror('broken')");
   CHECK(m.execute("plugin.reload alpha").contains("broken"));
   CHECK(m.execute("plugin.reload").contains("broken"));
-  CHECK(m.execute("alpha.read") == "hello");
+  CHECK(m.execute("plugin.alpha.read") == "hello");
   CHECK(m.execute("plugin.disable alpha") == "Disabled alpha");
   CHECK(m.load().isEmpty());
   CHECK(m.execute("plugin.enable alpha").contains("broken"));
-  CHECK(!m.commands().contains("alpha.read"));
+  CHECK(!m.commands().contains("plugin.alpha.read"));
 }

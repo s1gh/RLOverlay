@@ -206,7 +206,7 @@ local resets = {
     all="Clear your best combo, lifetime, per-opponent and match counts"
 }
 rl.registerCommand("reset", "Reset best, total or all demolition records", function(args)
-    if not resets[args] then return "Use demos.reset best, total or all" end
+    if not resets[args] then return "Use plugin.demos.reset best, total or all" end
     local id = rl.player_id()
     if not id then return "Select your account first" end
     if args == "all" then

@@ -23,6 +23,7 @@ public:
   void fit(QSize screen);
   void toggle(bool motion);
   void dismiss();
+  bool isOpen() const { return isVisible() && !closing; }
   void write(QString message, Level level = Info);
   void setConnection(QString text, bool warning = false);
   void setProfile(QString name, bool locked = false);
@@ -36,6 +37,7 @@ protected:
 private:
   struct CommandSpec {
     QString name, args, description;
+    bool fromPlugin = false;
   };
   static const QList<CommandSpec> builtins;
   QList<CommandSpec> commands = builtins;

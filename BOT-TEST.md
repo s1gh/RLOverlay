@@ -55,7 +55,7 @@ XDG_DATA_HOME="$testdir/data" ./build/rloverlay --settings \
 
 These checks use the default F2, F3 and F4 shortcuts. If you have saved other bindings, use those instead. This uses live game data. The test account selection, records, plugin preferences, layouts, shortcuts and diagnostics stay in `build/bot-check`. Normal launch settings are separate. Leave out `--preview` so focus behavior is real. If you configured a different WebPort, add `--port NUMBER`.
 
-Use `status` to check the monitor, shortcut registration and connection. Run `game.info` for mode, phase, update rate and recent HUD transitions. Use `player.status`, `player.opponents` and `demos.stats` to compare account data before and after changes.
+Use `status` to check the monitor, shortcut registration and connection. Run `game.info` for mode, phase, update rate and recent HUD transitions. Use `player.status`, `player.opponents` and `plugin.demos.stats` to compare account data before and after changes.
 
 For an overtime check, let a private match without bots reach 0–0, then score the winner. For roster changes, start with a full bot lobby, switch teams, spectate and rejoin. For reset tests, use only the isolated profile above.
 

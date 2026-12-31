@@ -124,9 +124,9 @@ local function preview(args)
     if not session then load() end
     local sample = newSession()
     args = args:upper()
-    if #args > 64 or not args:match("^[WL]+$") then return "Use session.preview WLWWW or session.preview off" end
+    if #args > 64 or not args:match("^[WL]+$") then return "Use plugin.session.preview WLWWW or plugin.session.preview off" end
     for result in args:gmatch(".") do count(sample, result) end
-    return "Preview only. Run session.preview off to return.", display(sample, true)
+    return "Preview only. Run plugin.session.preview off to return.", display(sample, true)
 end
 
 rl.on("Preview", function()
@@ -134,13 +134,13 @@ rl.on("Preview", function()
     return view
 end)
 
-rl.registerCommand("preview", "Show sample results, e.g. session.preview WLWWW. Use off to return.", preview, function(args)
+rl.registerCommand("preview", "Preview a sequence of wins and losses (WLWWW). Use off to return.", preview, function(args)
     if args ~= "" then return end
     return {off="Return to your session", WLWWW="Example results",
             WWWWWWWWWW="Preview the crown", [""]="Enter up to 64 wins (W) and losses (L)"}
 end)
 rl.registerCommand("reset", "Clear wins, losses, streaks and recent results", function(args)
-    if args ~= "" then return "Use session.reset" end
+    if args ~= "" then return "Use plugin.session.reset" end
     local id = rl.player_id()
     if not id then return "Select your account first" end
     rl.store.set(id, nil)

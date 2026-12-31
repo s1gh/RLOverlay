@@ -339,7 +339,7 @@ Plugin::Plugin(const QString &path, Api &game, bool allowCommands,
   lua_pop(vm, 1);
   if (!consoleCommands.isEmpty() &&
       (QStringList{"plugin", "player", "console", "overlay", "bind", "events",
-                   "factory", "game"}
+                   "factory", "game", "data"}
            .contains(id) ||
        id.contains(' ') || id.contains('.'))) {
     error =
@@ -722,8 +722,8 @@ QString Plugin::runCommand(const QString &name, const QString &args) {
   if (!consoleCommands.contains(name))
     return "Unknown plugin command";
   QString reply;
-  if (invoke(handlers.value("cmd." + name).first(), id + "." + name, args, true,
-             &reply))
+  if (invoke(handlers.value("cmd." + name).first(), commandName(name), args,
+             true, &reply))
     ++updates;
   return error.isEmpty() ? reply : error;
 }

@@ -260,16 +260,22 @@ QMap<QString, QString> Plugins::commands() const {
       continue;
     for (auto it = p->consoleCommands.cbegin(); it != p->consoleCommands.cend();
          ++it)
-      result.insert(p->id + "." + it.key(), it.value());
+      result.insert(p->commandName(it.key()), it.value());
   }
   return result;
+}
+
+// Management commands use plugin.<action>, except for plugin.data.reset.
+static bool isPluginCommand(const QString &key) {
+  return key.startsWith("plugin.") && key.count('.') == 2 &&
+         key != "plugin.data.reset";
 }
 
 QMap<QString, QString> Plugins::arguments(const QStringList &words) {
   const auto &cmd = words.first();
   QMap<QString, QString> result;
-  if (!cmd.startsWith("plugin.")) {
-    auto *plugin = find(cmd.section('.', 0, -2));
+  if (isPluginCommand(cmd)) {
+    auto *plugin = find(cmd.section('.', 1, 1));
     if (plugin)
       return plugin->complete(cmd.section('.', -1), words.mid(1).join(' '));
     return {};
@@ -392,8 +398,8 @@ QString Plugins::execute(const QString &line) {
     return (enable ? *enable ? "Enabled " : "Disabled " : "Reloaded ") +
            (id.isEmpty() ? QString("plugins") : id);
   }
-  if (!command.startsWith("plugin.")) {
-    auto *p = find(command.section('.', 0, -2));
+  if (isPluginCommand(command)) {
+    auto *p = find(command.section('.', 1, 1));
     if (!p)
       return "Unknown command";
     auto reply = p->runCommand(command.section('.', -1), line.section(' ', 1));

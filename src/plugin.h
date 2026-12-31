@@ -20,6 +20,9 @@ public:
   QJsonObject defaults, settings, storage;
   QMap<QString, PluginOption> options;
   QMap<QString, QString> consoleCommands;
+  QString commandName(const QString &name) const {
+    return "plugin." + id + "." + name;
+  }
   QString resetButton(const QString &argument) const;
   std::function<void()> storageChanged;
   QMap<QString, QString> complete(const QString &name, const QString &args);

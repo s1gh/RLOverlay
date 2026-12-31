@@ -159,7 +159,7 @@ rl.registerCommand("list", "List current opponents, previous meetings and notes"
     return output ~= "" and output or "No identified opponents"
 end)
 
-rl.registerCommand("note", "Use rivals.note N text or rivals.note N - to clear", function(args)
+rl.registerCommand("note", "Set a note with N text or clear it with N -", function(args)
     local number, text = args:match("^(%d+) (.+)$")
     local key = listed[tonumber(number)]
     for _, p in ipairs(rl.opponents()) do
@@ -169,7 +169,7 @@ rl.registerCommand("note", "Use rivals.note N text or rivals.note N - to clear",
             return text and "Note updated" or "Note cleared", refresh()
         end
     end
-    return "Run rivals.list, then rivals.note N text"
+    return "Run plugin.rivals.list, then plugin.rivals.note N text"
 end, function(args)
     if args:match("^%d+$") then return {["-"]="Clear note", [""]="Enter a note"} end
     if args ~= "" then return end
@@ -179,12 +179,12 @@ end, function(args)
             if key == noteKey(p) then choices[tostring(i)] = p.name or "Unknown" end
         end
     end
-    if not next(choices) then choices[""] = "Run rivals.list first" end
+    if not next(choices) then choices[""] = "Run plugin.rivals.list first" end
     return choices
 end)
 
 rl.registerCommand("reset", "Clear all notes for the selected account", function(args)
-    if args ~= "notes" then return "Use rivals.reset notes" end
+    if args ~= "notes" then return "Use plugin.rivals.reset notes" end
     local id = rl.player_id()
     if not id then return "Select your account first" end
     local count = rl.store.clearPrefix(id .. "/")

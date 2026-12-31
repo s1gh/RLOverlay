@@ -331,12 +331,12 @@ static void testSettings(Focus::Gate &gate, Console *console) {
   click("clearHistory");
   click("confirm");
   CHECK(rivals->storage.size() == 1);
-  CHECK(panel->findChild<QPushButton *>("reset-rivals.reset notes")->text() == "Delete notes");
-  click("reset-rivals.reset notes");
+  CHECK(panel->findChild<QPushButton *>("reset-plugin.rivals.reset notes")->text() == "Delete notes");
+  click("reset-plugin.rivals.reset notes");
   CHECK(panel->findChild<QLabel *>("notice")->text().contains("Déjà Vu"));
   click("cancel");
   CHECK(rivals->storage.size() == 1);
-  click("reset-rivals.reset notes");
+  click("reset-plugin.rivals.reset notes");
   click("confirm");
   CHECK(rivals->storage.isEmpty());
   rivals->runCommand("list", {});
@@ -729,13 +729,13 @@ void Focus::watch(QObject &owner, Gate &gate) {
     CHECK(menu->count() >= 2);
     tab("player.select");
     CHECK(menu->item(0)->text().contains("player.list"));
-    tab("help rivals.l");
-    CHECK(input->text() == "help rivals.list");
-    enter("help rivals.list");
+    tab("help plugin.rivals.l");
+    CHECK(input->text() == "help plugin.rivals.list");
+    enter("help plugin.rivals.list");
     CHECK(log->toPlainText().contains("List current opponents"));
-    QTest::keyClicks(input, "rivals.l");
+    QTest::keyClicks(input, "plugin.rivals.l");
     QTest::keyClick(input, Qt::Key_Tab);
-    CHECK(input->text() == "rivals.list");
+    CHECK(input->text() == "plugin.rivals.list");
     QTest::keyClick(input, Qt::Key_Return);
     CHECK(log->toPlainText().contains("No identified opponents"));
     enter("plugin.set rivals showNotes false");
@@ -758,7 +758,7 @@ void Focus::watch(QObject &owner, Gate &gate) {
     CHECK(log->toPlainText().contains("Erase all test plugin data"));
     enter("cancel");
     enter("plugin.disable rivals");
-    enter("rivals.list");
+    enter("plugin.rivals.list");
     CHECK(log->toPlainText().contains("Unknown command"));
     enter("bind reset");
     enter("confirm");
@@ -782,19 +782,25 @@ void Focus::watch(QObject &owner, Gate &gate) {
     CHECK(registered && console->isVisible());
     enter("bind console F6");
     enter("bind reset");
-    // Leave during the console's opening animation.
+    input->setText("plugin.rivals.");
+    gate.update(Window::Passive);
+    CHECK(!registered && hud->isVisible() && !console->isVisible());
+    // Changing workspace while away must keep the draft suspended.
     gate.update(Window::Other);
     CHECK(!registered && !hud->isVisible() && !console->isVisible());
     QTest::qWait(220);
     CHECK(!console->isVisible());
     gate.update(Window::Game);
-    CHECK(hud->isVisible() && !console->isVisible());
-    shortcut(1);
+    CHECK(hud->isVisible() && console->isOpen() && registered);
+    CHECK(input->text() == "plugin.rivals." && console->focusWidget() == input);
     enter("confirm");
     CHECK(assigned[0].text() == "F6");
     enter("bind reset");
     enter("confirm");
-    console->dismiss();
+    shortcut(1);
+    gate.update(Window::Other);
+    gate.update(Window::Game);
+    CHECK(!console->isVisible());
     shortcut(2);
     CHECK(!hud->isVisible());
     for (int i = 0; i < 25; ++i) {

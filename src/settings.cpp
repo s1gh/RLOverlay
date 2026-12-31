@@ -1472,7 +1472,7 @@ void Settings::dataPage(QVBoxLayout *body) {
   for (const auto &plugin : app.manager.active) {
     if (!plugin->error.isEmpty() || !plugin->consoleCommands.contains("reset"))
       continue;
-    const auto command = plugin->id + ".reset";
+    const auto command = plugin->commandName("reset");
     const auto title = plugin->title;
     const auto description = plugin->consoleCommands.value("reset");
     auto choices = plugin->complete("reset", {});

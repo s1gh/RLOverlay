@@ -48,14 +48,14 @@ QString Overlay::confirmation(const QString &cmd) {
   if (cmd == "player.history.reset")
     return "Erase encounter history and keep notes" + scope;
   const auto key = cmd.section(' ', 0, 0);
-  if (!key.startsWith("plugin.") && key.endsWith(".reset")) {
+  if (key.endsWith(".reset") && manager.commands().contains(key)) {
     const auto description =
         manager.arguments({key}).value(cmd.section(' ', 1));
     if (!description.isEmpty())
       return description + scope;
     return manager.commands().value(key, "Run " + cmd) + scope;
   }
-  if (cmd.startsWith("rivals.note ") && cmd.endsWith(" -") &&
+  if (cmd.startsWith("plugin.rivals.note ") && cmd.endsWith(" -") &&
       cmd.count(' ') == 2)
     return "Clear the note for opponent " + cmd.section(' ', 1, 1) + scope;
   return {};

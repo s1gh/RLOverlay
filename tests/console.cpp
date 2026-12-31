@@ -192,7 +192,7 @@ int main(int argc, char **argv) {
   CHECK(footer->text() == shortcuts && log->geometry() == outputRect);
   QTest::keyClick(input, Qt::Key_Tab);
   CHECK(input->text() == "status");
-  c.setPluginCommands({{"session.preview", "Show sample results"}});
+  c.setPluginCommands({{"plugin.session.preview", "Show sample results"}});
   input->setText("s");
   CHECK(suggestions->isVisible());
   QTest::mouseClick(suggestions->viewport(), Qt::LeftButton, {},
@@ -231,7 +231,7 @@ int main(int argc, char **argv) {
   CHECK(input->text() == "plugin.list");
   CHECK(suggestions->isVisible() && suggestions->currentRow() == 0);
   QTest::keyClick(input, Qt::Key_Backtab);
-  CHECK(input->text() == "plugin.reset");
+  CHECK(input->text() == "plugin.session.preview");
   CHECK(suggestions->isVisible() &&
         suggestions->currentRow() == suggestions->count() - 1);
   CHECK(suggestions->viewport()->rect().intersects(
@@ -265,6 +265,7 @@ int main(int argc, char **argv) {
   QCoreApplication::processEvents();
   enter("help");
   CHECK(log->toPlainText().contains("PLUGIN\n  plugin.list"));
+  CHECK(log->toPlainText().contains("SESSION\n  plugin.session.preview"));
   CHECK(log->toPlainText().contains("PLAYER\n  player.list"));
   CHECK(!log->toPlainText().contains("true|falseToggle"));
   QTest::keyClicks(input, "plugin.");
@@ -308,9 +309,9 @@ int main(int argc, char **argv) {
         "Unknown command. Did you mean “player.status”?"));
     CHECK(command.isEmpty());
   }
-  enter("session.preveiw");
+  enter("plugin.session.preveiw");
   CHECK(log->toPlainText().endsWith(
-      "Unknown command. Did you mean “session.preview”?"));
+      "Unknown command. Did you mean “plugin.session.preview”?"));
   c.setPluginCommands({{"demo.cat", "First"}, {"demo.cut", "Second"}});
   enter("demo.cot");
   CHECK(log->toPlainText().endsWith(

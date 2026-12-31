@@ -283,7 +283,7 @@ function rl.store.clearPrefix(prefix) end
 
 ---@alias RL.CommandHandler fun(args: string): string|RL.View|nil, RL.View?
 
----Register a console command. The host adds the plugin ID prefix.
+---Register a console command. The host exposes it as plugin.<id>.<name>.
 ---@param name string
 ---@param help string
 ---@param callback RL.CommandHandler

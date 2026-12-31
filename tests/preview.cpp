@@ -384,9 +384,15 @@ static void testPreview() {
     roster(lobby);
     CHECK(text("count1") == "YOU" && text("count2") == "NEW");
     CHECK(text("name3").isEmpty() && text("platform3").isEmpty());
-    enter("rivals.list");
-    enter("rivals.note 1 Fast kickoffs");
+    enter("plugin.rivals.list");
+    enter("plugin.rivals.note 1 Fast kickoffs");
     CHECK(text("note2") == "Fast kickoffs");
+    enter("plugin.rivals.note 1 -");
+    CHECK(text("note2") == "Fast kickoffs");
+    enter("cancel");
+    enter("plugin.rivals.reset notes");
+    CHECK(text("note2") == "Fast kickoffs");
+    enter("cancel");
     auto before = widget()->callbacks;
     roster({rival, me});
     CHECK(widget()->callbacks == before);
@@ -394,7 +400,7 @@ static void testPreview() {
     auto replacement = player("River", "PS5|42|0", 1);
     roster({me, replacement});
     CHECK(text("platform2") == "PSN" && text("note2").isEmpty());
-    enter("rivals.note 1 stale");
+    enter("plugin.rivals.note 1 stale");
     CHECK(text("note2").isEmpty());
     roster({me});
     CHECK(text("name2").isEmpty() && text("count2").isEmpty());

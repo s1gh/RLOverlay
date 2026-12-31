@@ -35,9 +35,9 @@ Path and port preferences are stored in `game.json` alongside `layouts.json`. Be
 
 ### Game focus
 
-By default, the HUD stays hidden until Rocket League has focus, including in demo mode. Developer mode runs standalone. The console, settings and editor can take keyboard focus while you use them. Switching away on the game monitor hides the HUD and Settings, closes the console and suspends the editor. Returning automatically resumes an interrupted edit with your unsaved changes intact. Otherwise, it restores your HUD visibility preference. Reloading plugins, changing display geometry or exiting clears the suspended draft. Stats and plugin state keep updating in the background.
+By default, the HUD stays hidden until Rocket League has focus, including in demo mode. Developer mode runs standalone. The console, settings and editor can take keyboard focus while you use them. Switching away on the game monitor hides the HUD and Settings and suspends the editor. An open console hides on focus loss and returns with your unfinished command when you refocus Rocket League. Returning automatically resumes an interrupted edit with your unsaved changes intact. Otherwise, it restores your HUD visibility preference. Reloading plugins, changing display geometry or exiting clears the suspended draft. Stats and plugin state keep updating in the background.
 
-On Hyprland with multiple monitors, the HUD, Settings and layout editor stay visible when you move to another monitor, provided Rocket League is still the last focused window on its visible workspace. Settings releases the keyboard, the console closes and the editor keeps showing your unsaved changes. Overlay shortcuts stay inactive until you return. Other desktops continue to use foreground window focus.
+On Hyprland with multiple monitors, the HUD, Settings and layout editor stay visible when you move to another monitor, provided Rocket League is still the last focused window on its visible workspace. Settings releases the keyboard, the console hides and the editor keeps showing your unsaved changes. Overlay shortcuts stay inactive until you return. Other desktops continue to use foreground window focus.
 
 On Lua-based Hyprland, RLOverlay installs a session-only layer rule with `no_anim = true` for the exact `rloverlay` namespace. The HUD appears and disappears without compositor fades. The overlay controls widget effects and the console slide independently. The rule is reused between launches, including benchmark runs, and does not edit your configuration files.
 
@@ -51,9 +51,9 @@ The launch flags `--console`, `--settings` and `--edit` wait for the first game 
 | KDE Plasma Wayland | KWayland Plasma window management, when available | Clear the contents of the click-through surface |
 | Other layer-shell Wayland desktops | [wlr foreign toplevel management](https://wayland.app/protocols/wlr-foreign-toplevel-management-unstable-v1), when available | Clear the contents of the click-through surface |
 
-Without focus information the UI stays hidden. On desktops that clear the HUD, already visible widget windows stay mapped with transparent contents to avoid compositor animations when switching away and back. Interactive windows release input when the game loses focus. If Settings was open, it returns to the same page when the game regains focus. Pending confirmations are canceled. The console stays closed and layout edits can be resumed with F4. The desktop may still animate their removal.
+Without focus information the UI stays hidden. On desktops that clear the HUD, already visible widget windows stay mapped with transparent contents to avoid compositor animations when switching away and back. Interactive windows release input when the game loses focus. If Settings was open, it returns to the same page when the game regains focus. Pending confirmations are canceled. The desktop may still animate their removal.
 
-To verify focus behavior, open the console during training, then switch to a second monitor and an empty workspace. Check that typing goes to the other application, switching workspaces on the game monitor hides the widgets, and returning to the game leaves the console closed.
+To verify focus behavior, open the console during training, then switch to a second monitor and an empty workspace. Check that typing goes to the other application, switching workspaces on the game monitor hides the widgets, and returning to the game restores the console and your draft. Press Escape and switch away and back again. The console should stay closed.
 
 ### Monitor selection
 
@@ -144,7 +144,7 @@ Run `game.info` in the overlay console for a one-time summary of the latest `Upd
 
 ### Inspect and reset local data
 
-Run `plugin.data demos` to see how many keys Demolition Derby stores, the compact JSON size and which file is in use. This works for disabled plugins too. Use `demos.stats` for the actual records.
+Run `plugin.data demos` to see how many keys Demolition Derby stores, the compact JSON size and which file is in use. This works for disabled plugins too. Use `plugin.demos.stats` for the actual records.
 
 For a reset, read the warning and type `confirm` as the next command within 30 seconds. Enter `cancel`, run another command or close the console to cancel. Confirmation is never added to command history.
 
@@ -152,11 +152,11 @@ For a reset, read the warning and type `confirm` as the next command within 30 s
 | --- | --- |
 | `player.clear` | Unselect the account immediately. Keep its history and records. Use `player.list` and `player.select N` to select again. |
 | `player.history.reset` | Clear the selected account’s previous encounters. Keep notes. Opponents in a running match count as new. |
-| `demos.reset best` | Clear the selected account’s best combo. The active combo keeps running and can set a new record on the next hit. |
-| `demos.reset total` | Clear only the lifetime count. Keep the best combo and per-opponent counts. |
-| `demos.reset all` | Clear this account’s demolition records, current match counter and combo. |
-| `rivals.reset notes` | Remove all notes for the selected account. Keep encounter history. |
-| `session.reset` | Clear this account’s recorded session results and streaks. |
+| `plugin.demos.reset best` | Clear the selected account’s best combo. The active combo keeps running and can set a new record on the next hit. |
+| `plugin.demos.reset total` | Clear only the lifetime count. Keep the best combo and per-opponent counts. |
+| `plugin.demos.reset all` | Clear this account’s demolition records, current match counter and combo. |
+| `plugin.rivals.reset notes` | Remove all notes for the selected account. Keep encounter history. |
+| `plugin.session.reset` | Clear this account’s recorded session results and streaks. |
 | `plugin.reset rivals` | Restore one plugin’s default settings. Keep its stored data. |
 | `plugin.data.reset rivals` | Erase one plugin’s storage for **all accounts** in the current plugin directory and data file. Keep settings, enablement and layout. Enabled plugins reload. |
 | `factory.reset` | Reset local data as described below and exit RLOverlay. |
@@ -379,17 +379,17 @@ With km/h selected, the final values should be 90, 112 and 90. Switch to mph and
 
 **Demolition Derby** counts your own demolitions. Each one restores a 20-second combo window. The meter follows changes in the reported game clock during live play or when the phase is unknown, including the count up in overtime. Pauses, countdowns and goal replays freeze the meter at its displayed level. It resumes when the game clock advances. Balanced and Quality smooth the meter between clock updates. Competitive shows the reported steps. The last sliver stays visible until the clock reaches 20 seconds of play. The meter then empties and the tier returns to READY on the same tick.
 
-Every demolition from ×1 to ×20 has a distinct title. Lightning appears at ×14, hazard stripes at ×16 and a gold blast marks ×20 WAR CRIME. Higher counts keep the final design. Competitive keeps all the artwork and skips the shockwave. Long names and notes end in an ellipsis when space runs out. Use `rivals.list` or `demos.stats` for full names of identified current opponents.
+Every demolition from ×1 to ×20 has a distinct title. Lightning appears at ×14, hazard stripes at ×16 and a gold blast marks ×20 WAR CRIME. Higher counts keep the final design. Competitive keeps all the artwork and skips the shockwave. Long names and notes end in an ellipsis when space runs out. Use `plugin.rivals.list` or `plugin.demos.stats` for full names of identified current opponents.
 
 In demo mode, enabling or reloading Demolition Derby starts a fresh sequence of 20 hits, three seconds apart. With Alex selected (`Steam|123|0`), ×20 appears after 58 seconds. Run `plugin.reload demos` to try again. The sequence repeats every 100 seconds when the full streak and expiry fit in the match. If you start a sequence with fewer than 78 seconds left, the simulator starts a new match.
 
-The HUD shows the match count, last victim, best combo and current tier. When the selected account and `MatchGuid` match the saved records, Demolition Derby restores the count and victim. Only the time left on the game clock for the combo carries over. Neither plugin can recover events missed while RLOverlay was closed. Use `demos.stats` for lifetime totals and counts against identified rivals in the current lobby. Lifetime records are stored per selected account.
+The HUD shows the match count, last victim, best combo and current tier. When the selected account and `MatchGuid` match the saved records, Demolition Derby restores the count and victim. Only the time left on the game clock for the combo carries over. Neither plugin can recover events missed while RLOverlay was closed. Use `plugin.demos.stats` for lifetime totals and counts against identified rivals in the current lobby. Lifetime records are stored per selected account.
 
 **Session Tracker** shows wins, losses, win rate and the current streak. It appears in matches and keeps your session results between games. The trophy marks your longest winning streak this session. Read the last eight results from left to right, with the newest on the right. The shield gains wings at three consecutive wins, lightning at five, flames at seven and a crown at ten. Competitive mode keeps the artwork and disables motion.
 
-Run `session.preview WLWWWWW` to see a five-win streak or `session.preview WWWWWWWWWW` for the crown. The preview accepts up to 64 wins (W) and losses (L) in play order. It leaves your saved results untouched. Use `session.preview off` to return to your record. The next recorded match also ends the preview.
+Run `plugin.session.preview WLWWWWW` to see a five-win streak or `plugin.session.preview WWWWWWWWWW` for the crown. The preview accepts up to 64 wins (W) and losses (L) in play order. It leaves your saved results untouched. Use `plugin.session.preview off` to return to your record. The next recorded match also ends the preview.
 
-Only completed matches with a known result and match ID count. By default, each account starts fresh when RLOverlay launches. Results survive match changes, reconnects and plugin reloads. Enable **Keep results after restart** in Settings → Plugins → Session Tracker or run `plugin.set session keepResults true` to continue the current session across launches. Turning it off keeps the current results until you close RLOverlay. Use `session.reset` to start fresh immediately for the selected account.
+Only completed matches with a known result and match ID count. By default, each account starts fresh when RLOverlay launches. Results survive match changes, reconnects and plugin reloads. Enable **Keep results after restart** in Settings → Plugins → Session Tracker or run `plugin.set session keepResults true` to continue the current session across launches. Turning it off keeps the current results until you close RLOverlay. Use `plugin.session.reset` to start fresh immediately for the selected account.
 
 Demo and live enablement are separate. In live play select your account with `player.list` and `player.select N` if needed, then enable the widgets you want.
 
@@ -409,11 +409,11 @@ Run these commands in the overlay console, one at a time. Use the number from th
 
 ```text
 plugin.enable rivals
-rivals.list
-rivals.note 1 Fast kickoffs
+plugin.rivals.list
+plugin.rivals.note 1 Fast kickoffs
 ```
 
-Notes follow the opponent's ID and your selected account. Use `rivals.note 1 -` to clear a note. The list includes all identified opponents and their notes even if you filter the HUD.
+Notes follow the opponent's ID and your selected account. Use `plugin.rivals.note 1 -` to clear a note. The list includes all identified opponents and their notes even if you filter the HUD.
 
 | Console command | Effect |
 |---|---|
@@ -481,7 +481,7 @@ For more control, replace an individual default with an object. The value return
 
 Settings and `plugin.set` share validation. If a saved override no longer fits the manifest, the plugin uses its default.
 
-For a plugin named `memo` with a label named `title` and the setting above, this adds a `memo.write` command.
+For a plugin named `memo` with a label named `title` and the setting above, this adds a `plugin.memo.write` command.
 
 ```lua
 local function render()
@@ -497,7 +497,7 @@ rl.registerCommand("write", "Save a note", function(args)
 end)
 ```
 
-Register commands at startup. Names start with a lowercase letter and may contain lowercase letters, digits and underscores. The console adds the plugin ID prefix and includes the command in help and Tab completion. The callback receives the argument text and can return a message, label changes, both in that order, or nothing. Local commands do not grant permission to send game commands through `rl.command`.
+Register commands at startup. Names start with a lowercase letter and may contain lowercase letters, digits and underscores. The console adds the `plugin.<id>.` prefix and includes the command in help and Tab completion. The callback receives the argument text and can return a message, label changes, both in that order, or nothing. Local commands do not grant permission to send game commands through `rl.command`.
 
 An optional fourth argument to `rl.registerCommand` supplies completions. The function receives the previous arguments as a space-separated string, excluding the word being typed. Return a table mapping single-word choices to descriptions. An empty key adds a non-selectable hint. Return nil when there are no more arguments. Keep this callback quick and free of side effects. The console filters the choices while the player types. The command handler still validates the submitted text.
 
