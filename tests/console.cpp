@@ -35,6 +35,10 @@ static void testSharedSurface(const QString &file) {
   CHECK(QApplication::focusWidget() == input);
   QTest::keyClick(QGuiApplication::focusWindow(), Qt::Key_A);
   CHECK(input->text() == "a");
+  CHECK(surface.mask().isEmpty());
+  PanelInput::setMenuClickThrough(surface, true);
+  CHECK(surface.mask() == QRegion(console.geometry()));
+  CHECK(!surface.mask().contains(outside));
   QSignalSpy hidden(surface.windowHandle(), &QWindow::visibleChanged);
   console.execute = [&](QString cmd) {
     CHECK(cmd == "settings");
@@ -47,6 +51,9 @@ static void testSharedSurface(const QString &file) {
   QTest::mouseMove(open);
   QTest::mouseClick(open, Qt::LeftButton);
   CHECK(settings.isVisible() && !console.isVisible() && hidden.isEmpty());
+  CHECK(surface.mask() == QRegion(settings.geometry()));
+  settingsInput.place(screen, {130, 120});
+  CHECK(surface.mask() == QRegion(settings.geometry()));
   QTest::mouseMove(&surface, outside);
   CHECK(done.hasFocus());
   QTest::mouseMove(&done);
@@ -58,6 +65,9 @@ static void testSharedSurface(const QString &file) {
   console.toggle(false);
   settings.hide();
   CHECK(console.isVisible() && surface.isVisible());
+  CHECK(surface.mask() == QRegion(console.geometry()));
+  PanelInput::setMenuClickThrough(surface, false);
+  CHECK(surface.mask().isEmpty() && surface.isVisible());
   console.dismiss();
   CHECK(!surface.isVisible());
 }

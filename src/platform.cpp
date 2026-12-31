@@ -51,6 +51,22 @@ PanelInput::PanelInput(QWidget &widget)
           [this] { setLayerKeyboardExclusive(surface, false); });
 }
 
+// Keep the shared surface mapped during panel handoffs. On Wayland its
+// mask tells the compositor which part should receive pointer input.
+void PanelInput::setMenuClickThrough(QWidget &surface, bool enabled) {
+  surface.setProperty("menuClickThrough", enabled);
+  if (enabled) {
+    for (auto *child : surface.findChildren<QWidget *>(
+             QString(), Qt::FindDirectChildrenOnly)) {
+      if (!child->isHidden()) {
+        surface.setMask(child->geometry());
+        return;
+      }
+    }
+  }
+  surface.clearMask();
+}
+
 void PanelInput::place(QSize screen, QPoint origin) {
   if (&panel == &surface) {
     positionWindow(panel, origin, true);
@@ -61,6 +77,8 @@ void PanelInput::place(QSize screen, QPoint origin) {
   if (panel.isHidden() && surface.isVisible())
     return;
   surface.setFixedSize(screen);
+  if (!panel.isHidden() && surface.property("menuClickThrough").toBool())
+    surface.setMask(panel.geometry());
   if (!surface.isVisible() ||
       surface.screen()->name() != qApp->property("targetMonitor").toString())
     positionWindow(surface, {}, true);
@@ -72,6 +90,8 @@ void PanelInput::open(QWidget *focus) {
   if (!surface.isVisible() && setLayerKeyboardExclusive(surface, true))
     start(250);
   focus->setFocus(Qt::ShortcutFocusReason);
+  if (&panel != &surface && surface.property("menuClickThrough").toBool())
+    surface.setMask(panel.geometry());
   panel.show();
   panel.raise();
   if (&panel != &surface)

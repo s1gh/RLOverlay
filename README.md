@@ -51,6 +51,8 @@ The launch flags `--console`, `--settings` and `--edit` wait for the first game 
 | KDE Plasma Wayland | KWayland Plasma window management, when available | Clear the contents of the click-through surface |
 | Other layer-shell Wayland desktops | [wlr foreign toplevel management](https://wayland.app/protocols/wlr-foreign-toplevel-management-unstable-v1), when available | Clear the contents of the click-through surface |
 
+For an experimental Wayland menu test, start `./build/rloverlay --menu-click-through` with Rocket League in the main menu. Clicks beside the console or Settings go to the game. Rocket League may reclaim the cursor. The overlay infers the menu from a fresh Stats API connection or match teardown, then restores full pointer capture when game data arrives. Restart without the flag to return to the default.
+
 Without focus information the UI stays hidden. On desktops that clear the HUD, already visible widget windows stay mapped with transparent contents to avoid compositor animations when switching away and back. Interactive windows release input when the game loses focus. If Settings was open, it returns to the same page when the game regains focus. Pending confirmations are canceled. The desktop may still animate their removal.
 
 To verify focus behavior, open the console during training, then switch to a second monitor and an empty workspace. Check that typing goes to the other application. On Hyprland, the console should remain visible on the game monitor. Switching workspaces on the game monitor should hide the entire overlay until you return. Press Escape and switch away and back again. The console should stay closed.

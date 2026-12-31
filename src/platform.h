@@ -15,6 +15,7 @@ class PanelInput final : public QTimer {
 
 public:
   explicit PanelInput(QWidget &widget);
+  static void setMenuClickThrough(QWidget &surface, bool enabled);
   void place(QSize screen, QPoint origin);
   void open(QWidget *focus);
   void release();
