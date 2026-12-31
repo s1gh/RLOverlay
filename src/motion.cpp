@@ -1,5 +1,6 @@
 #include "motion.h"
 #include <QPainter>
+#include <QPainterPath>
 #include <cmath>
 #include <numbers>
 
@@ -45,6 +46,36 @@ static void sparks(QPainter *p, double t, QSizeF size, bool quality) {
     QPointF edge = QPointF(-y, x) * (size.height() * .04 * (1 - t));
     p->setBrush(i % 3 ? QColor(255, 193, 74) : QColor(255, 249, 207));
     p->drawPolygon(QPolygonF{tip, tail + edge, tail - edge});
+  }
+  p->restore();
+}
+
+// Mirror each tapered arc around the label. A fainter gold pair trails the
+// first.
+static void splitWave(QPainter *p, double t, QSizeF size) {
+  p->save();
+  p->setRenderHint(QPainter::Antialiasing);
+  p->setPen(Qt::NoPen);
+  for (int i = 0; i < 2; ++i) {
+    const double progress = (t - .06 - i * .12) / .82;
+    if (progress <= 0 || progress >= 1)
+      continue;
+    const double travel = 1 - std::pow(1 - progress, 3);
+    const double x = size.width() * (.16 + .33 * travel);
+    const double y = size.height() * (.15 + .30 * travel);
+    const double bend = y * .55;
+    const double thickness = size.height() * (.11 - .105 * progress);
+    QPainterPath arc;
+    arc.moveTo(x - bend, -y);
+    arc.quadTo(x + bend, 0, x - bend, y);
+    arc.quadTo(x + bend - 2 * thickness, 0, x - bend, -y);
+    const double opacity = qMin(1., progress * 10) * (1 - progress * progress);
+    p->setOpacity(i ? opacity * .62 : opacity);
+    p->setBrush(i ? QColor(255, 177, 56) : QColor(255, 245, 200));
+    p->drawPath(arc);
+    p->scale(-1, 1);
+    p->drawPath(arc);
+    p->scale(-1, 1);
   }
   p->restore();
 }
@@ -103,21 +134,14 @@ void LabelEffect::draw(QPainter *p) {
                  -.25 * box.height() * remaining * std::abs(std::sin(t * 8)));
     break;
   case Preset::Shockwave: {
-    p->save();
-    p->setRenderHint(QPainter::Antialiasing);
-    p->setPen(Qt::NoPen);
-    const double expansion = 1 - decay;
-    p->scale(box.width() * .49, box.height() * .49);
-    QRadialGradient ring(QPointF(), .38 + .62 * expansion);
-    ring.setColorAt(0, Qt::transparent);
-    ring.setColorAt(.65, QColor(255, 157, 36, 30));
-    ring.setColorAt(.93, QColor(255, 189, 60, 130));
-    ring.setColorAt(.96, QColor(255, 249, 205));
-    ring.setColorAt(1, Qt::transparent);
-    p->setOpacity(remaining);
-    p->fillRect(QRectF(-1, -1, 2, 2), ring);
-    p->restore();
-    scale += .18 * decay * std::sin(t * 9);
+    // Compress briefly, then rebound as the two wave fronts separate.
+    const double hit = qMax(0., (t - .09) / .91);
+    const double compression = qMax(0., 1 - t / .09);
+    const double punch = .16 * std::exp(-6 * hit) * std::cos(hit * 14) -
+                         .36 * compression * compression;
+    scale += punch;
+    p->translate(0, -box.height() * .25 * punch);
+    splitWave(p, t, box.size());
     break;
   }
   case Preset::Glow: {

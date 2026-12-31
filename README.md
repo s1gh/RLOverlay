@@ -477,7 +477,7 @@ return {
 | `shake`, `flash` | 240 ms | Tilt and shake or a diagonal sweep of light across the artwork |
 | `bounce`, `glow` | 400 ms | Vertical bounce or a golden halo around the artwork |
 | `burst` | 460 ms | Tapered sparks flying out from behind the artwork |
-| `shockwave` | 540 ms | Expanding ripple with a brief pulse |
+| `shockwave` | 540 ms | Brief rebound with split waves moving out to both sides |
 
 Use `delayMs` (up to 1000) to stagger different labels and `durationMs` (up to 2000) to adjust the length. A new effect on the same label replaces the previous one. Competitive and `--no-motion` skip delays and effects. Balanced draws eight sparks and Quality draws eighteen. These names replace numeric `impact` levels. When migrating a plugin, try `pop`, `bounce`, `slam` and `shockwave` for levels 1 through 4.
 
