@@ -38,11 +38,16 @@ if(BUILD_CHAT_PROBE)
 endif()
 if(WIN32)
   if(VCPKG_TARGET_TRIPLET STREQUAL "x64-windows")
-    # vcpkg deploys linked DLLs, but Qt loads plugins at runtime. The SQLite
-    # plugin also needs a DLL that the executable doesn't link directly.
+    # vcpkg handles DLLs from its own tree. A separately installed Qt kit
+    # needs windeployqt to copy its libraries as well as runtime plugins.
     find_package(unofficial-sqlite3 CONFIG REQUIRED)
+    cmake_path(IS_PREFIX VCPKG_INSTALLED_DIR "${Qt6_DIR}" NORMALIZE qt_from_vcpkg)
+    set(qt_deploy_options)
+    if(qt_from_vcpkg)
+      list(APPEND qt_deploy_options --no-libraries)
+    endif()
     add_custom_command(TARGET rloverlay POST_BUILD
-      COMMAND Qt6::windeployqt --no-libraries --no-translations --no-compiler-runtime
+      COMMAND Qt6::windeployqt ${qt_deploy_options} --no-translations --no-compiler-runtime
         --no-opengl-sw --no-system-d3d-compiler --no-system-dxc-compiler
         --include-plugins qoffscreen "$<TARGET_FILE:rloverlay>"
       COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:unofficial::sqlite3::sqlite3>"

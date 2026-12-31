@@ -8,6 +8,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
+#include <QTcpServer>
 #include <QTcpSocket>
 #include <QTemporaryDir>
 #include <QWebSocketServer>
@@ -38,19 +39,31 @@ static void testHandshakeRetries() {
 }
 
 static int retryTest() {
-  // Reserve an unused loopback port without accepting connections.
-  QTcpSocket reserved;
-  if (!reserved.bind(QHostAddress::LocalHost, 0, QAbstractSocket::DontShareAddress))
+  // Close each WebSocket upgrade like a game that isn't ready yet. Waiting
+  // for two OS-level connection refusals can exceed the entire test deadline.
+  QTcpServer server;
+  if (!server.listen(QHostAddress::LocalHost))
     return 77;
+  int requests = 0;
   int failures = 0;
+  QObject::connect(&server, &QTcpServer::newConnection, &server, [&] {
+    auto *peer = server.nextPendingConnection();
+    QObject::connect(peer, &QTcpSocket::readyRead, peer, [&, peer] {
+      if (!peer->canReadLine() || peer->state() != QAbstractSocket::ConnectedState)
+        return;
+      CHECK(peer->readLine().startsWith("GET "));
+      ++requests;
+      peer->disconnectFromHost();
+    });
+  });
   Feed feed;
   feed.connectionChanged = [&](bool connected) {
     CHECK(!connected);
     ++failures;
   };
   feed.receive = [](const QByteArray &) {};
-  feed.live(reserved.localPort());
-  CHECK(QTest::qWaitFor([&] { return failures >= 2; }, 10000));
+  feed.live(server.serverPort());
+  CHECK(QTest::qWaitFor([&] { return requests >= 2 && failures >= 2; }, 10000));
   return 0;
 }
 #endif

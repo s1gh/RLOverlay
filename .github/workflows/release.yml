@@ -25,29 +25,66 @@ jobs:
   windows:
     if: "!startsWith(github.ref, 'refs/tags/plugin-')"
     runs-on: windows-2022
-    timeout-minutes: 300
+    timeout-minutes: 35
+    env:
+      PYTHONUTF8: '1'
+      VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}\vcpkg-cache
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Configure binary cache
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Path "$env:RUNNER_TEMP/vcpkg-cache" -Force
-          "VCPKG_DEFAULT_BINARY_CACHE=$env:RUNNER_TEMP/vcpkg-cache" >> $env:GITHUB_ENV
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: Install prebuilt Qt for MSVC
+        uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4.5.0
         with:
-          path: ${{ runner.temp }}/vcpkg-cache
+          version: '6.9.1'
+          arch: win64_msvc2022_64
+          modules: qtwebsockets
+          cache: true
+          dir: ${{ runner.temp }}
+      - name: Restore Lua, SQLite and zlib
+        id: deps
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
           key: msvc-x64-${{ hashFiles('tools/windows/vcpkg.json') }}
-      - name: Build and test
-        shell: pwsh
-        run: ./build.ps1 -NoPreview -Jobs 2 -VcpkgRoot $env:VCPKG_INSTALLATION_ROOT
-      - name: Stage, smoke test and package
-        shell: pwsh
-        run: ./packaging/windows.ps1
-      - name: Test extracted ZIP, installed application and uninstall
+      - name: Configure and install native dependencies
         shell: pwsh
         run: |
+          New-Item -ItemType Directory -Path $env:VCPKG_DEFAULT_BINARY_CACHE -Force
+          cmake -S . -B build-msvc -G 'Visual Studio 17 2022' -A x64 `
+            "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" `
+            "-DCMAKE_PREFIX_PATH=$env:QT_ROOT_DIR" "-DVCPKG_MANIFEST_DIR=$PWD/tools/windows" `
+            -DVCPKG_MANIFEST_MODE=ON -DVCPKG_MANIFEST_NO_DEFAULT_FEATURES=ON `
+            -DVCPKG_TARGET_TRIPLET=x64-windows `
+            -DBUILD_TESTING=ON -DBUILD_CHAT_PROBE=ON
+      - name: Save dependencies before compiling RLOverlay
+        if: steps.deps.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
+          key: ${{ steps.deps.outputs.cache-primary-key }}
+      - name: Compile RLOverlay and tests
+        id: compile
+        run: cmake --build build-msvc --config Release --parallel 4
+      - name: Run Windows tests
+        shell: pwsh
+        run: |
+          $env:QT_PLUGIN_PATH = $null
+          $env:QT_QPA_FONTDIR = "$env:WINDIR\Fonts"
+          ctest --test-dir build-msvc -C Release --output-on-failure --no-tests=error
+      - name: Stage, smoke test and package
+        id: package
+        if: "!cancelled() && steps.compile.outcome == 'success'"
+        shell: pwsh
+        run: |
+          $env:PATH = ($env:PATH.Split(';') | Where-Object { $_ -notlike "$env:QT_ROOT_DIR*" }) -join ';'
+          ./packaging/windows.ps1
+      - name: Test extracted ZIP, installed application and uninstall
+        if: "!cancelled() && steps.package.outcome == 'success'"
+        shell: pwsh
+        run: |
+          $env:QT_PLUGIN_PATH = $null
+          $env:PATH = ($env:PATH.Split(';') | Where-Object { $_ -notlike "$env:QT_ROOT_DIR*" }) -join ';'
           $packages = 'build-msvc/packages'
           $zip = Join-Path $env:RUNNER_TEMP 'RLOverlay ZIP'
           Expand-Archive "$packages/RLOverlay-Windows-x64.zip" -DestinationPath $zip

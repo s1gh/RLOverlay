@@ -55,6 +55,8 @@ The app uses GitHub's public latest release endpoint and the reviewed [registry]
 
 [GitHub Actions](../.github/workflows/release.yml) builds and tests on Windows Server 2022 and in Arch Linux and Debian 13 containers for pull requests, pushes to main and manual runs. The workflow runs the plugin installation tests against all five packages and checks Windows uninstall. Ordinary runs upload artifacts to the run page. Pushing a release tag creates a GitHub Release. Publishing an existing tag through the Releases UI also triggers the workflow. Use a stable release for a core tag and a prerelease for a plugin tag. The workflow leaves complete releases alone and stops if only some expected assets are present. The release job has write permission and runs after the required build and registry checks succeed.
 
+Windows CI downloads the prebuilt Qt 6.9.1 MSVC kit and uses vcpkg for Lua, SQLite and zlib. The job saves the native dependency cache before compiling the application. Local `build.ps1` builds still use vcpkg for Qt. On both platforms the workflow checks packaging after a successful compile even when a test fails. Any failed check blocks publication.
+
 1. Run **Build, test and package** from the Actions tab. Download and test the artifacts on clean machines without a development environment.
 2. Set the three-part application version in [CMakeLists.txt](../CMakeLists.txt). Merge the version change to main. Keep plugin versions independent.
 3. From that commit, create and push a matching tag. For the initial `0.1.0` build, use the following commands.

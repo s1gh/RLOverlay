@@ -1,11 +1,19 @@
 {
   "builtin-baseline": "3af1d1e60af2b2abf55760538cd607829029b07a",
   "dependencies": [
-    { "name": "qtbase", "features": ["widgets", "sql-sqlite", "testlib"] },
     "sqlite3",
     "zlib",
-    "qtsvg",
-    "qtwebsockets",
     "lua"
-  ]
+  ],
+  "default-features": ["qt"],
+  "features": {
+    "qt": {
+      "description": "Build Qt when no prebuilt MSVC kit is supplied",
+      "dependencies": [
+        { "name": "qtbase", "features": ["widgets", "sql-sqlite", "testlib"] },
+        "qtsvg",
+        "qtwebsockets"
+      ]
+    }
+  }
 }
