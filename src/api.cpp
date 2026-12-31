@@ -134,10 +134,10 @@ Profile::Profile(QString path) {
 }
 
 // Only the last finish is needed to recognize looping highlights on restart.
-void Profile::rememberFinish() {
+bool Profile::rememberFinish() {
   if (guid.isEmpty() || guid == api.finishedId || api.mode != "match" ||
       api.historyReplay)
-    return;
+    return false;
   api.finishedId = guid;
   api.finishedSpectating = api.spectating;
   QSqlQuery q(db);
@@ -146,6 +146,7 @@ void Profile::rememberFinish() {
   q.addBindValue(api.spectating);
   if (!q.exec())
     qWarning() << "Cannot save last match finish" << q.lastError();
+  return true;
 }
 
 int Profile::record(const QString &other) {

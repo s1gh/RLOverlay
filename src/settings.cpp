@@ -1119,6 +1119,20 @@ void Settings::chatPage(QVBoxLayout *body) {
             "function keys in Shortcuts after enabling.",
             "hint"));
   separator(body);
+  auto *automatic = row(body, "Auto GG");
+  auto *autoMessage = new QLineEdit(config.autoMessage);
+  autoMessage->setObjectName("chatAutoMessage");
+  autoMessage->setAccessibleName("Auto GG message");
+  autoMessage->setMaxLength(64);
+  automatic->addWidget(autoMessage, 1);
+  const QStringList destinations{"Off", "All", "Team"};
+  auto *autoChannel =
+      choices(automatic, "chatAuto", destinations,
+              QStringList{"off", "all", "team"}.indexOf(config.autoChannel));
+  body->addWidget(label("Send once when a match ends while your selected "
+                        "account is on a team. Keep chat closed.",
+                        "hint"));
+  separator(body);
   const QList<int> timings{20, 10, 5};
   auto *speed =
       choices(row(body, "Typing speed"), "chatSpeed",
@@ -1134,10 +1148,15 @@ void Settings::chatPage(QVBoxLayout *body) {
       tabs->findChild<QPushButton *>("page-2")->click();
     }));
   buttons->addWidget(button(
-      config.enabled ? "Save messages" : "Enable", "saveChat",
-      [save, config, fields, channels, speed, timings] {
+      config.enabled ? "Save changes" : "Enable", "saveChat",
+      [save, config, fields, channels, speed, timings, autoMessage, autoChannel,
+       destinations] {
         auto next = config;
         next.enabled = true;
+        next.autoChannel = destinations.at(autoChannel->checkedId()).toLower();
+        next.autoMessage = autoMessage->text().trimmed();
+        if (next.autoChannel == "off" && next.autoMessage.isEmpty())
+          next.autoMessage = "gg";
         next.keyMs = timings.at(speed->checkedId());
         for (int i = 0; i < fields.size(); ++i) {
           next.messages[i] = fields[i]->text().trimmed();

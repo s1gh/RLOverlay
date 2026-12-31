@@ -26,7 +26,8 @@ public:
   explicit Profile(QString path);
   Api api;
   void observe(const QString &event, const QJsonObject &data);
-  void rememberFinish();
+  QString matchId() const { return guid; }
+  bool rememberFinish();
   bool resetHistory();
   bool resetAll();
   QString console(const QString &cmd);

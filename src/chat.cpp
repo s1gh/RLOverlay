@@ -17,7 +17,9 @@ QString ChatConfig::validate() const {
     return "Choose All or Team for each message.";
   if (messages.size() != 3)
     return "Expected three messages.";
-  for (const auto &text : messages)
+  if (autoChannel != "off" && autoChannel != "all" && autoChannel != "team")
+    return "Choose Off, All or Team for Auto GG.";
+  for (const auto &text : messages + QStringList{autoMessage})
     if (text.trimmed().isEmpty() || !phrase.match(text).hasMatch())
       return "Use 1–64 lowercase letters, digits, spaces, commas or periods.";
   return {};
@@ -30,6 +32,8 @@ ChatConfig ChatConfig::load(const QString &path) {
   const auto data = QJsonDocument::fromJson(file.readAll()).object();
   ChatConfig config;
   config.enabled = data["enabled"].toBool();
+  config.autoChannel = data["autoChannel"].toString("off");
+  config.autoMessage = data["autoMessage"].toString("gg");
   config.messages = data["messages"].toVariant().toStringList();
   config.keyMs = data["keyMs"].toInt(data["fast"].toBool() ? 10 : 20);
   if (data.contains("channels")) {
@@ -49,6 +53,8 @@ ChatConfig ChatConfig::load(const QString &path) {
 bool ChatConfig::save(const QString &path) const {
   return validate().isEmpty() &&
          saveJson(path, {{"enabled", enabled},
+                         {"autoChannel", autoChannel},
+                         {"autoMessage", autoMessage},
                          {"channels", QJsonArray::fromStringList(channels)},
                          {"allKey", allKey},
                          {"teamKey", teamKey},
@@ -72,13 +78,23 @@ void ChatMacros::cancel() {
 }
 
 void ChatMacros::trigger(int slotIndex) {
-  if (!config.enabled || keyboard || !allowed || !allowed() || slotIndex < 0 ||
-      slotIndex >= config.messages.size() || !config.validate().isEmpty())
+  if (slotIndex < 0 || slotIndex >= config.messages.size())
+    return;
+  start(config.channels.value(slotIndex), config.messages.at(slotIndex));
+}
+
+void ChatMacros::matchEnded() {
+  if (config.autoChannel != "off")
+    start(config.autoChannel, config.autoMessage);
+}
+
+void ChatMacros::start(const QString &channel, const QString &message) {
+  if (!config.enabled || keyboard || !allowed || !allowed() ||
+      !config.validate().isEmpty())
     return;
   // Resolve every key before opening chat. Only this code adds Enter.
-  const auto &openKey =
-      config.channels.at(slotIndex) == "team" ? config.teamKey : config.allKey;
-  const QString sequence = openKey + config.messages.at(slotIndex) + '\r';
+  const auto &openKey = channel == "team" ? config.teamKey : config.allKey;
+  const QString sequence = openKey + message + '\r';
   index = 0;
   auto next = std::make_unique<ChatKeyboard>(sequence, config.keyMs, true);
   if (!next->prepare() || !next->start()) {

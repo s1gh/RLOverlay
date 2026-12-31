@@ -164,10 +164,18 @@ void Overlay::send(const QString &event, const QJsonObject &data) {
   const bool wasSavedReplay = profile.api.historyReplay;
   const bool hadSnapshot = !profile.api.state.isEmpty();
   const bool wasReady = gameReady;
+  const auto previousMatch = profile.matchId();
+  const bool wasPlaying = wasReady && oldMode == "match" && profile.api.onTeam;
   auto batch = observe(event, data);
-  if (live && oldPhase != profile.api.phase &&
-      (profile.api.phase == "ended" || profile.api.phase == "podium"))
-    profile.rememberFinish();
+  const auto &api = profile.api;
+  if (previousMatch != profile.matchId() || !gameReady)
+    chat.cancel();
+  // Remember every finish, even if we skip chat. Never send on reconnect.
+  if (live && oldPhase != api.phase &&
+      (api.phase == "ended" || api.phase == "podium") &&
+      profile.rememberFinish() && previousMatch == api.finishedId &&
+      wasPlaying && api.onTeam && !api.spectating && !api.player.isEmpty())
+    chat.matchEnded();
   if (event == "UpdateState") {
     rate.observe(metrics.elapsed());
     if (live) {

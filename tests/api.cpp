@@ -80,7 +80,8 @@ int main(int argc, char **argv) {
     CHECK(p.playerStatus(true) == "Player detected\tTwin (Steam)");
     p.api.mode = "match";
     p.api.spectating = true;
-    p.rememberFinish();
+    CHECK(p.rememberFinish());
+    CHECK(!p.rememberFinish());
     p.observe("Disconnected", {});
     CHECK(p.console("player.status").contains("Waiting for game data"));
     CHECK(p.api.me.isEmpty());
@@ -88,6 +89,10 @@ int main(int argc, char **argv) {
   QSqlDatabase::removeDatabase("qt_sql_default_connection");
   Profile p(file);
   CHECK(p.api.finishedId == "one" && p.api.finishedSpectating);
+  p.observe("UpdateState", data);
+  p.api.mode = "match";
+  CHECK(!p.rememberFinish());
+  p.observe("Disconnected", {});
   CHECK(p.api.player == "Steam|123|1");
   const auto waiting = p.console("player.status");
   CHECK(waiting == "Player profile loaded\tWaiting for game data.");
