@@ -135,8 +135,10 @@ void Settings::playerSetup(QVBoxLayout *body) {
   step(3, "Confirm your account", "Select “This is me” beside your name.");
   steps->addStretch();
 
-  done->hide();
-  backToGame->show();
+  if (!desktop) {
+    done->hide();
+    backToGame->show();
+  }
   if (app.live) {
     setupStatus->show();
     message->setText("Port " + QString::number(app.connection.port));
@@ -314,11 +316,7 @@ void Settings::connectionHelp(QVBoxLayout *body) {
                           "setup. RLOverlay retries every two seconds."));
     body->addWidget(button(
                         "Open game setup", "openGameSetup",
-                        [this] {
-                          tabs->findChild<QPushButton *>(
-                                  "page-" + QString::number(GamePage))
-                              ->click();
-                        },
+                        [this] { openGameSetup(); },
                         "primary"),
                     0, Qt::AlignLeft);
     return;

@@ -64,6 +64,8 @@ static int retryTest() {
   feed.receive = [](const QByteArray &) {};
   feed.live(server.serverPort());
   CHECK(QTest::qWaitFor([&] { return requests >= 2 && failures >= 2; }, 10000));
+  CHECK(feed.progress().attempt >= 2);
+  CHECK(feed.progress().elapsedMs > 0);
   return 0;
 }
 #endif
@@ -82,6 +84,7 @@ static int reconnectTest() {
   feed.live(first.serverPort());
   CHECK(QTest::qWaitFor(
       [&] { return feed.connected() && first.hasPendingConnections(); }));
+  CHECK(feed.progress().attempt == 1);
   feed.setPort(second.serverPort());
   CHECK(QTest::qWaitFor(
       [&] { return feed.connected() && second.hasPendingConnections(); }));

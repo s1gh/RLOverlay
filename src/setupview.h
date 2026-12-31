@@ -14,6 +14,6 @@ struct Connection {
 Connection load(const QString &file);
 QWidget *view(const QString &file, Connection &connection,
               std::function<void()> reconnect = {},
-              const Theme &theme = themes[0]);
+              const Theme &theme = themes[0], bool desktop = false);
 bool welcome(const QString &file, Connection &connection);
 } // namespace GameSetup

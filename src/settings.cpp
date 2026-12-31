@@ -27,11 +27,14 @@ static constexpr int launcherInset = 10;
 void Settings::applyStyle() {
   const auto &look = app.console.appearance();
   QColor background(look.theme->base);
-  if (!app.cli.isSet("updates"))
+  if (!desktop && !app.cli.isSet("updates"))
     background.setAlphaF(look.settingsOpacity / 100.);
   surface->setStyleSheet(look.theme
                              ->panelStyle(R"(
     #settings {background:%1;border:1px solid @border;border-radius:15px;}
+    #desktopSurface {background:@base;}
+    #status {color:@text;font-size:22px;font-weight:700;}
+    #summary {color:@muted;font-size:13px;}
     QWidget {background:transparent;color:@text;font-size:14px;}
     QLabel {color:@muted;}
     #playerCard {background:qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 @surface,stop:1 @base);border:1px solid @border;border-radius:14px;}
@@ -51,7 +54,7 @@ void Settings::applyStyle() {
     #updateSummary {font-size:22px;font-weight:700;color:@text;}
     #updateGroup {background:@surface;border:1px solid @border;border-radius:13px;}
     #updateName {color:@text;font-size:16px;font-weight:600;}
-    #versionTag {color:@text;background:@hover;border-radius:5px;padding:2px 7px;font-size:12px;font-weight:600;}
+    #versionTag, #port {color:@text;background:@hover;border-radius:5px;padding:2px 7px;font-size:12px;font-weight:600;}
     #updateIssue {font-size:13px;color:@warning;}
     #updateDivider {background:@border;}
     #updateGroup QPushButton[kind="quiet"] {padding:6px 8px;}
@@ -100,6 +103,14 @@ void Settings::applyStyle() {
     QPushButton[kind="danger"]:hover {color:@text;border-color:@error;}
     QPushButton:focus, QLineEdit:focus {border-color:@accent;}
     QPushButton:disabled {color:@muted;background:@surface;}
+    #pluginLibrary {background:@surface;border:1px solid @border;border-radius:12px;}
+    #pluginLibrary QPushButton[kind="item"]:checked {background:@selected;border-color:@accent;}
+    QPushButton[kind="libraryAction"] {background:transparent;border:1px solid transparent;color:@text;text-align:left;padding:7px 10px;}
+    QPushButton[kind="libraryAction"]:hover {background:@hover;}
+    QPushButton[kind="switch"] {color:@muted;background:transparent;border-color:transparent;padding:6px 4px;}
+    QPushButton[kind="switch"]:checked {color:@accent;background:transparent;border-color:transparent;}
+    QPushButton[kind="switch"]:hover {background:@hover;}
+    QPushButton[kind="libraryAction"]:focus, QPushButton[kind="switch"]:focus {border-color:@accent;}
     QScrollBar:vertical {background:transparent;width:7px;margin:6px 0;}
     QScrollBar::handle:vertical {background:@border;border-radius:3px;min-height:22px;}
     QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {height:0;}
@@ -108,10 +119,13 @@ void Settings::applyStyle() {
                              .arg(background.name(QColor::HexArgb)));
 }
 
-Settings::Settings(Overlay &session)
-    : QWidget(session.panelSurface.get()), app(session) {
+Settings::Settings(Overlay &session, QWidget *desktopOwner, QWidget *dashboard)
+    : QWidget(desktopOwner ? desktopOwner : session.panelSurface.get()),
+      app(session), desktop(desktopOwner != nullptr), home(dashboard) {
   const bool launcher = app.cli.isSet("updates");
-  if (launcher)
+  if (desktop)
+    page = HomePage;
+  else if (launcher)
     page = UpdatesPage;
   else if (app.live && app.profile.api.player.isEmpty())
     page = PlayerPage;
@@ -119,24 +133,34 @@ Settings::Settings(Overlay &session)
   auto *outer = new QVBoxLayout(this);
   outer->setContentsMargins(0, 0, 0, 0);
   surface = new QFrame;
-  surface->setObjectName("settings");
+  surface->setObjectName(desktop ? "desktopSurface" : "settings");
   outer->addWidget(surface);
   applyStyle();
   auto *box = new QVBoxLayout(surface);
   box->setContentsMargins(24, 16, 24, 16);
   box->setSpacing(0);
   auto *head = row(box);
-  head->addWidget(label("❯❯", "mark"));
-  head->addWidget(label("RLOverlay", "brand"));
-  head->addWidget(
-      label(launcher ? "  /  Updates" : "  /  Settings", "subtitle"));
-  head->addStretch();
-  if (!app.live)
-    head->addWidget(label("TEST MODE", "section"));
-  auto *closeButton = button("×", "closeSettings", [this] { done->click(); });
-  closeButton->setAccessibleName("Close settings");
-  closeButton->setStyleSheet("font-size:22px;padding:3px 9px;");
-  head->addWidget(closeButton);
+  if (desktop) {
+    auto *logo = label({});
+    logo->setPixmap(windowIcon().pixmap({34, 34}, devicePixelRatioF()));
+    head->addWidget(logo);
+    head->addWidget(label("RLOverlay", "brand"));
+    head->addWidget(label("v" + qApp->applicationVersion(), "versionTag"),
+                    0, Qt::AlignVCenter);
+    head->addStretch();
+  } else {
+    head->addWidget(label("❯❯", "mark"));
+    head->addWidget(label("RLOverlay", "brand"));
+    head->addWidget(
+        label(launcher ? "  /  Updates" : "  /  Settings", "subtitle"));
+    head->addStretch();
+    if (!app.live)
+      head->addWidget(label("TEST MODE", "section"));
+    auto *closeButton = button("×", "closeSettings", [this] { done->click(); });
+    closeButton->setAccessibleName("Close settings");
+    closeButton->setStyleSheet("font-size:22px;padding:3px 9px;");
+    head->addWidget(closeButton);
+  }
   tabs = new QWidget;
   auto *nav = new QHBoxLayout(tabs);
   nav->setContentsMargins(0, 4, 0, 0);
@@ -148,31 +172,41 @@ Settings::Settings(Overlay &session)
   if (app.live)
     names << "Game setup";
 #endif
-  for (int i = 0; i < names.size(); ++i) {
+  auto addTab = [&](const QString &name, Page i) {
     auto *tab = button(
-        names[i], "page-" + QString::number(i),
+        name, "page-" + QString::number(i),
         [this, i, group] {
           if (!commitChat()) {
             group->button(page)->setChecked(true);
             return;
           }
           allAccounts = false;
-          page = Page(i);
+          page = i;
+          if (desktop)
+            group->button(i)->setFocus(Qt::MouseFocusReason);
           refresh();
+          if (desktop && page == UpdatesPage && !app.updates.busy())
+            app.updates.check();
         },
         "nav");
     tab->setCheckable(true);
     group->addButton(tab, i);
     tab->setChecked(i == page);
     nav->addWidget(tab);
-  }
+  };
+  if (desktop)
+    addTab("Home", HomePage);
+  for (int i = 0; i < names.size(); ++i)
+    addTab(names[i], Page(i));
   if (launcher)
     tabs->hide();
   auto cycle = [group, launcher](int step) {
     if (launcher)
       return;
-    const int count = group->buttons().size();
-    auto *next = group->button((group->checkedId() + step + count) % count);
+    const auto buttons = group->buttons();
+    const int count = buttons.size();
+    const int index = buttons.indexOf(group->checkedButton());
+    auto *next = buttons[(index + step + count) % count];
     next->setFocus();
     next->click();
   };
@@ -188,6 +222,8 @@ Settings::Settings(Overlay &session)
   separator(box);
   if (launcher)
     box->addSpacing(launcherInset);
+  if (desktop)
+    box->addWidget(home, 1);
   scroll = new QScrollArea;
   scroll->setFrameShape(QFrame::NoFrame);
   scroll->setWidgetResizable(true);
@@ -203,8 +239,14 @@ Settings::Settings(Overlay &session)
   box->addWidget(scroll, 1);
   if (launcher)
     box->addSpacing(launcherInset);
-  separator(box);
-  auto *foot = row(box);
+  auto *footer = new QWidget;
+  footer->setObjectName("pageFooter");
+  auto *bottom = new QVBoxLayout(footer);
+  bottom->setContentsMargins(0, 0, 0, 0);
+  bottom->setSpacing(0);
+  separator(bottom);
+  auto *foot = row(bottom);
+  box->addWidget(footer);
   foot->setContentsMargins(0, 14, 0, 0);
   setupStatus = label("●  Connected", "setupStatus");
   setupStatus->setWordWrap(false);
@@ -228,8 +270,10 @@ Settings::Settings(Overlay &session)
       },
       "danger");
   done = button(
-      launcher ? "Close" : "Done", "done",
+      desktop ? "Home" : launcher ? "Close" : "Done", "done",
       [this] {
+        if (desktop)
+          return openHome();
         if (commitChat())
           hide();
       },
@@ -246,13 +290,38 @@ Settings::Settings(Overlay &session)
     foot->addWidget(b);
 }
 
+void Settings::openHome() {
+  if (desktop && page != HomePage)
+    tabs->findChild<QPushButton *>("page-" + QString::number(HomePage))->click();
+}
+
+void Settings::openPlugins() {
+  tabs->findChild<QPushButton *>("page-" + QString::number(PluginsPage))->click();
+}
+
+void Settings::openUpdates() {
+  tabs->findChild<QPushButton *>("page-" + QString::number(UpdatesPage))->click();
+  if (!desktop && page == UpdatesPage && !app.updates.busy())
+    app.updates.check();
+}
+
+void Settings::openGameSetup() {
+  if (auto *tab = tabs->findChild<QPushButton *>("page-" + QString::number(GamePage)))
+    tab->click();
+}
+
 void Settings::open() {
+  // The desktop launcher and in-game panel share appearance settings.
+  if (app.launcher)
+    applyStyle();
   allAccounts = false;
   editingVisibility = false;
   waitingForPlayer = false;
   playerNotice.reset();
   fit();
   refresh();
+  if (desktop)
+    return;
   panelInput.open(
       app.cli.isSet("updates")
           ? done
@@ -260,6 +329,8 @@ void Settings::open() {
 }
 
 void Settings::fit() {
+  if (desktop)
+    return;
   auto size = app.hudSize();
   const bool launcher = app.cli.isSet("updates");
   const auto preferred = launcher ? launcherSize : QSize(936, 660);
@@ -278,6 +349,18 @@ void Settings::releaseInput() {
   if (auto *recorder = dynamic_cast<ShortcutRecorder *>(focusWidget());
       recorder && recorder->isChecked())
     recorder->finish();
+}
+
+void Settings::resizeEvent(QResizeEvent *) {
+  if (desktop)
+    tabs->setStyleSheet(width() < 900
+                            ? "QPushButton[kind=nav] {padding:12px 4px;}"
+                            : "QPushButton[kind=nav] {padding:12px 10px;}");
+}
+
+void Settings::showEvent(QShowEvent *) {
+  if (desktop && page != HomePage && !scroll->widget())
+    refresh();
 }
 
 void Settings::hideEvent(QHideEvent *) {
@@ -299,6 +382,8 @@ void Settings::clearPage() {
 
 void Settings::keyPressEvent(QKeyEvent *event) {
   if (event->key() != Qt::Key_Escape)
+    return QWidget::keyPressEvent(event);
+  if (page == HomePage)
     return QWidget::keyPressEvent(event);
   if (pending)
     return cancel->click();
@@ -329,6 +414,7 @@ void Settings::ask(const QString &question, std::function<void()> action) {
   autoCheck->setVisible(showChecks);
   const auto hint = showChecks ? ""
                     : shared   ? "Changes here also apply during live play."
+                    : desktop  ? "Ctrl+Tab   Switch page       Esc   Home"
                                : "Ctrl+Tab   Switch page       Esc   Close";
   message->setText(question.isEmpty() ? hint : question);
   if (asking)
@@ -343,6 +429,14 @@ void Settings::refresh(const QString &notice) {
   if (focusWidget() && scroll->isAncestorOf(focusWidget()))
     focusName = focusWidget()->objectName();
   clearPage();
+  if (desktop) {
+    const bool atHome = page == HomePage;
+    home->setVisible(atHome);
+    scroll->setVisible(!atHome);
+    done->parentWidget()->setVisible(!atHome);
+    if (atHome)
+      return;
+  }
   // Keep the preview width stable as plugin options change the scroll range.
   scroll->setVerticalScrollBarPolicy(
       page == PluginsPage ? Qt::ScrollBarAlwaysOn : Qt::ScrollBarAsNeeded);
@@ -358,6 +452,8 @@ void Settings::refresh(const QString &notice) {
     body->setContentsMargins(2, inset, 20, inset);
   body->setSpacing(12);
   switch (page) {
+  case HomePage:
+    return;
   case PluginsPage:
     pluginPage(body);
     break;
@@ -382,8 +478,12 @@ void Settings::refresh(const QString &notice) {
   case GamePage:
     body->addWidget(GameSetup::view(
         app.configDir + "/game.json", app.connection,
-        [this] { app.feed.setPort(app.connection.port); },
-        *app.console.appearance().theme));
+          [this] {
+            app.feed.setPort(app.connection.port);
+            if (app.launcher)
+              app.launcher->connectionChanged();
+          },
+          *app.console.appearance().theme, desktop));
     break;
   }
   body->addStretch();

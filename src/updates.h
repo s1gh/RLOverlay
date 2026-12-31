@@ -8,6 +8,7 @@
 
 class Plugins;
 class QNetworkAccessManager;
+class QProcess;
 
 struct Release {
   QString id, version, repository, filename, sha256;
@@ -19,7 +20,8 @@ struct Release {
 class Updates final : public QObject {
 public:
   explicit Updates(Plugins &plugins);
-  Updates(Plugins &plugins, std::unique_ptr<QNetworkAccessManager> client);
+  Updates(Plugins &plugins, std::unique_ptr<QNetworkAccessManager> client,
+          QString dataDirectory, QString binaryDirectory);
   ~Updates() override;
   void check();
   void start();
@@ -35,6 +37,7 @@ public:
   Release app;
   QMap<QString, Release> registry;
   std::function<void(bool)> changed;
+  std::function<bool(QProcess &)> launch;
   static QString parseCatalog(const QByteArray &json,
                               QMap<QString, Release> &result);
   static QString parseApp(const QByteArray &json, const QString &platform,
@@ -51,6 +54,7 @@ private:
   Plugins &plugins;
   int pending = 0;
   std::unique_ptr<QNetworkAccessManager> network;
+  const QString dataDir, binDir;
   using Callback = std::function<void(QByteArray, QString)>;
   void get(QUrl url, int limit, Callback callback, int redirects = 0);
   void complete();

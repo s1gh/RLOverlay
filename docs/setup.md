@@ -18,15 +18,29 @@ WebPort=49124
 
 The [official configuration reference](https://www.rocketleague.com/developer/stats-api) caps PacketSendRate at 120. Zero disables the API. Start at 60 Hz for a live ball speed display. A scoreboard can use 10 Hz. Hit and goal events arrive independently of the snapshot rate. Restart the game and run `.\build-msvc\Release\rloverlay.exe` on Windows with MSVC or `./build/rloverlay` on Linux. The app connects to loopback, retries after disconnect and accepts JSON in text or binary frames. Pass `--port N` for a different WebPort. The TCP port must be distinct. Steam and Epic installations use the same client code and must expose the port to the host. Steam gameplay has been checked on Hyprland. Heroic and Lutris still need live verification. A waiting HUD means no usable match state has arrived yet. Open **Settings → Player** or run `status` to see the observed rate of valid `UpdateState` snapshots. The rate takes about a second to appear. After 2.5 seconds without an update the readout shows the age of the last snapshot. A connected socket can be idle between matches.
 
+## Launcher connection status
+
+The launcher shows the configured WebPort, the current attempt and the elapsed
+time since attempts began. Linux waits two seconds between attempts. Windows
+retries quickly at first if the server closes the WebSocket handshake, then
+waits two seconds. Time spent waiting for the server adds to that delay. An increasing
+attempt count means RLOverlay is still retrying. A single attempt that stays
+on the handshake message means the server has yet to complete that request.
+
+After connecting, the launcher shows how many attempts it took and how long
+they took in total. Enter Free Play to check the incoming update rate. If
+the connection keeps failing, open **Settings → Player** to check the port
+and setup instructions.
+
 ## First launch on Linux
 
-Run `./build/rloverlay` without arguments. With no selected account or previous setup, the connection window opens before the game needs focus. You can reopen it with `./build/rloverlay --setup` or use **Settings → Game setup** during live play.
+Run `./build/rloverlay` without arguments. The launcher opens on **Game setup** if you have no selected account or previous setup. Use the same tab to change the port later. You can also start with `./build/rloverlay --setup` or use **Settings → Game setup** in the game.
 
 1. Choose your installation. RLOverlay checks Steam libraries, Heroic/Legendary and common Lutris configurations, including Flatpak locations. Wine and Proton prefix copies appear separately. Start with the game installation. Only the selected file is edited.
-2. To override detection, enter a game directory, a `TAGame/Config` directory, or the exact path to `TAStatsAPI.ini` or `DefaultStatsAPI.ini`. The standalone window also has **Browse**.
+2. To override detection, enter a game directory, a `TAGame/Config` directory, or the exact path to `TAStatsAPI.ini` or `DefaultStatsAPI.ini`. Use **Browse** in the desktop launcher to select a file.
 3. Enter the WebSocket port (default 49124). **Save overlay only** remembers the path and port without touching the game. You can clear the path to save just the port. In live settings a port change reconnects immediately. The next launch uses the saved port unless you specify `--port`.
 4. If needed, **Apply to game** also updates the selected INI file. It preserves a positive packet rate, enables 60 Hz when disabled and leaves TCP settings alone. The ports must differ. Restart Rocket League if it was running.
-5. Choose **Continue to overlay**. With no selected account, the Player page opens when Rocket League gains focus. Enter Free Play and follow the prompt to select your account.
+5. Enter Free Play, then open **Player** in the launcher to select your account. With the standalone setup wizard, choose **Continue to overlay** first.
 
 Path and port preferences are stored in `game.json` alongside `layouts.json`. Before editing, RLOverlay copies the original file to the same location with `.rloverlay.bak` appended. **Restore backup** requires confirmation, restores the original file and removes that backup on success. It keeps the overlay port. Restart the game after restoring. If the game file has diverged from the expected edits, compare it with the backup manually before making further changes.
 

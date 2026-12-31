@@ -124,24 +124,6 @@ QHBoxLayout *component(QVBoxLayout *box, QLabel *icon, const QString &name,
   line->addLayout(copy, 1);
   return line;
 }
-QIcon switchIcon(const Theme &theme) {
-  QIcon icon;
-  for (bool on : {false, true}) {
-    QPixmap pixmap(72, 40);
-    pixmap.setDevicePixelRatio(2);
-    pixmap.fill(Qt::transparent);
-    QPainter painter(&pixmap);
-    painter.setRenderHint(QPainter::Antialiasing);
-    painter.setPen(Qt::NoPen);
-    painter.setBrush(QColor(on ? theme.accent : theme.border));
-    painter.drawRoundedRect(QRectF(0, 0, 36, 20), 10, 10);
-    painter.setBrush(QColor(on ? theme.base : theme.text));
-    painter.drawEllipse(QRectF(on ? 19 : 3, 3, 14, 14));
-    painter.end();
-    icon.addPixmap(pixmap, QIcon::Normal, on ? QIcon::On : QIcon::Off);
-  }
-  return icon;
-}
 } // namespace
 
 QPushButton *Settings::automaticUpdatesButton() {
@@ -220,18 +202,20 @@ void Settings::updatesPage(QVBoxLayout *body) {
   const auto appDetail = commonIssue        ? ""
                          : updates.checking ? "Checking for a release…"
                          : !updates.appIssue.isEmpty() ? updates.appIssue
+                         : checked && r.version.isEmpty() ? "No stable release published yet."
                          : upgrade ? "Version " + r.version + " is available."
                          : checked ? "You're running the latest version."
                                    : "Installed version";
   auto *host = component(list, symbol(Symbol::App, theme), "RLOverlay",
                          "v" + current, appDetail, !updates.appIssue.isEmpty());
-  host->addWidget(button(
-      "Release notes ↗", "appReleases",
-      [] {
-        QDesktopServices::openUrl(
-            QUrl("https://github.com/s1gh/RLOverlay/releases/latest"));
-      },
-      "quiet"));
+  if (!r.version.isEmpty())
+    host->addWidget(button(
+        "Release notes ↗", "appReleases",
+        [] {
+          QDesktopServices::openUrl(
+              QUrl("https://github.com/s1gh/RLOverlay/releases/latest"));
+        },
+        "quiet"));
   if (upgrade) {
     if (!updates.ready.isEmpty()) {
       const auto path = updates.ready;

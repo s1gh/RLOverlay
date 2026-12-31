@@ -66,11 +66,31 @@ int HandshakeRetries::delayMs(bool upgradePending,
 }
 #endif
 
+Feed::Progress Feed::progress() const {
+  if (connected())
+    return lastConnection;
+  const auto &trace = connectionTrace;
+  const auto elapsed = trace.clock.isValid() ? trace.clock.elapsed() : 0;
+  QString detail;
+  if (trace.written >= 0 && !timer.isActive())
+    detail = "Waiting for the server to finish the WebSocket handshake.";
+  else if (!trace.lastError.isNull()) {
+    if (trace.closedDuringUpgrade)
+      detail = "The local server closed the handshake. Retrying…";
+    else if (trace.failure == QAbstractSocket::ConnectionRefusedError)
+      detail = "No server accepted the connection. Retrying…";
+    else
+      detail = trace.lastError.isEmpty() ? "Connection closed. Retrying…"
+                                        : "Retrying… " + trace.lastError;
+  } else
+    detail = "Start Rocket League with the Stats API enabled.";
+  return {trace.attempts, elapsed, detail, trace.earlyCloses};
+}
+
 void Feed::live(int port) {
   socket.setProxy(QNetworkProxy::NoProxy);
   socket.setMaxAllowedIncomingMessageSize(1024 * 1024);
   socket.setMaxAllowedIncomingFrameSize(1024 * 1024);
-#ifdef Q_OS_WIN
   // Time the WebSocket opening separately from the retry delay. The first
   // write is the upgrade request, before any Stats API commands can run.
   connect(&socket, &QWebSocket::bytesWritten, this, [this](qint64 bytes) {
@@ -83,6 +103,11 @@ void Feed::live(int port) {
             auto &trace = connectionTrace;
             if (!trace.attempts)
               return;
+            trace.failure = error;
+            trace.closedDuringUpgrade =
+                trace.written >= 0 && error == QAbstractSocket::RemoteHostClosedError;
+            if (trace.closedDuringUpgrade)
+              ++trace.earlyCloses;
             const auto reason = socket.errorString().simplified().left(160);
             if (reason == trace.lastError && !trace.lastError.isNull())
               return;
@@ -96,6 +121,7 @@ void Feed::live(int port) {
   connect(&socket, &QWebSocket::connected, this, [this] {
     auto &trace = connectionTrace;
     const auto total = trace.clock.elapsed();
+    lastConnection = {trace.attempts, total, {}, trace.earlyCloses};
     if (trace.attempts > 1 || total >= 1000) {
       auto log = qInfo();
       log << "Stats API port" << webPort << "connected on attempt"
@@ -106,7 +132,6 @@ void Feed::live(int port) {
     }
     trace = {};
   });
-#endif
   connect(&socket, &QWebSocket::textMessageReceived, this,
           [this](const QString &s) { receive(s.toUtf8()); });
   connect(&socket, &QWebSocket::binaryMessageReceived, this, receive);
@@ -129,14 +154,12 @@ void Feed::live(int port) {
   timer.setSingleShot(true);
   connect(&timer, &QTimer::timeout, this, [this] {
     prepareSocketRelease(socket);
-#ifdef Q_OS_WIN
     auto &trace = connectionTrace;
     if (trace.attempts == 0)
       trace.clock.start();
     ++trace.attempts;
     trace.started = trace.clock.elapsed();
     trace.written = -1;
-#endif
     socket.open(QUrl(QString("ws://127.0.0.1:%1").arg(webPort)));
   });
   setPort(port);
@@ -147,9 +170,7 @@ void Feed::setPort(int port) {
     return;
   webPort = port;
   socket.abort();
-#ifdef Q_OS_WIN
   connectionTrace = {};
-#endif
   timer.start(0);
 }
 

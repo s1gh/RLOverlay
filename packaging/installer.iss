@@ -10,6 +10,7 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 DisableProgramGroupPage=yes
 UninstallDisplayIcon={app}\rloverlay.exe
+SetupIconFile=rloverlay.ico
 OutputDir={#Output}
 OutputBaseFilename=RLOverlay-Setup-x64
 Compression=lzma2
