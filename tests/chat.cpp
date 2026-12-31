@@ -69,8 +69,22 @@ int main(int argc, char **argv) {
   CHECK(sample.keys[2].modifier == sample.keys[0].modifier);
   CHECK(sample.keys[4].modifier &&
         sample.keys[4].modifier != sample.keys[0].modifier);
+  ChatKeyboard faces{":) :(", 5};
+  CHECK(faces.resolve(map));
+  CHECK(faces.keys[1].code == xkb_keymap_key_by_name(map, "AE09"));
+  CHECK(faces.keys[4].code == xkb_keymap_key_by_name(map, "AE08"));
+  CHECK(faces.keys[1].modifier == sample.keys[0].modifier &&
+        faces.keys[4].modifier == sample.keys[0].modifier);
   ChatKeyboard missing{"Hi ★", 5};
   CHECK(!missing.resolve(map) && missing.unsupported == QChar(0x2605));
+  xkb_keymap_unref(map);
+  names.layout = "us";
+  map = xkb_keymap_new_from_names(context, &names, XKB_KEYMAP_COMPILE_NO_FLAGS);
+  CHECK(map);
+  ChatKeyboard smile{"Good Luck, Have Fun! :)", 5};
+  CHECK(smile.resolve(map));
+  CHECK(smile.keys.last().code == xkb_keymap_key_by_name(map, "AE10"));
+  CHECK(smile.keys.last().modifier == xkb_keymap_key_by_name(map, "LFSH"));
   xkb_keymap_unref(map);
   xkb_context_unref(context);
 #endif
@@ -100,7 +114,7 @@ int main(int argc, char **argv) {
   CHECK(!saved.save(file));
   saved.autoChannel = "team";
   saved.channels = {"all", "team", "all"};
-  saved.messages = {"Good Luck, Have Fun!", "GG :) <3", "2 Fast 4 Me?"};
+  saved.messages = {"Good Luck, Have Fun! :)", "GG :) <3", "2 Fast 4 Me?"};
   CHECK(saved.save(file));
   Chat chat(file);
   CHECK(chat.config.enabled && chat.config.channels == saved.channels);

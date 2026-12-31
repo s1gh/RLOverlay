@@ -8,6 +8,7 @@
 #include "virtual-keyboard.h"
 #include <QTemporaryFile>
 #include <QtGui/qguiapplication_platform.h>
+#include <linux/input-event-codes.h>
 #include <unistd.h>
 #include <wayland-client.h>
 #include <xkbcommon/xkbcommon.h>
@@ -72,7 +73,10 @@ struct ChatKeyboard {
       for (auto code = xkb_keymap_min_keycode(map);
            code <= xkb_keymap_max_keycode(map); ++code) {
         const auto sym = xkb_state_key_get_one_sym(state, code);
-        if (sym >= XKB_KEY_KP_Space && sym <= XKB_KEY_KP_Equal)
+        // Keypad parentheses have ordinary symbols, so the keysym range
+        // alone would prefer these uncommon keys over Shift + a digit.
+        if ((sym >= XKB_KEY_KP_Space && sym <= XKB_KEY_KP_Equal) ||
+            code == KEY_KPLEFTPAREN + 8 || code == KEY_KPRIGHTPAREN + 8)
           continue;
         const auto value = xkb_keysym_to_utf32(sym);
         if (!value || value > 0xffff ||
