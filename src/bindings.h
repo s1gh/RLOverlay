@@ -9,6 +9,9 @@ struct Binding {
   enum Modifier { Shift = 1, Ctrl = 4, Alt = 8, Super = 64 };
   QString name, description, key;
   int modifiers = 0;
+  bool validForChat() const {
+    return key.isEmpty() || (!modifiers && key.startsWith('F') && key.size() > 1);
+  }
   QStringList parts() const;
   QString text() const;
   QString trigger() const;

@@ -1,9 +1,9 @@
 cmake_minimum_required(VERSION 3.22)
-project(RLOverlay VERSION 0.1.20 LANGUAGES CXX)
+project(RLOverlay VERSION 0.1.21 LANGUAGES CXX)
 find_package(ZLIB REQUIRED)
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
-find_package(Qt6 6.5 REQUIRED COMPONENTS Widgets WebSockets Sql Svg)
+find_package(Qt6 6.5 REQUIRED COMPONENTS Widgets WebSockets Sql Svg Concurrent)
 find_package(Lua 5.4 EXACT REQUIRED)
 if(MSVC)
   add_compile_options(/utf-8)
@@ -15,7 +15,7 @@ add_library(overlay_widgets STATIC
   src/applog.cpp src/gamesetup.cpp src/setupview.cpp src/api.cpp src/events.cpp src/console.cpp src/consolecommands.cpp src/layout.cpp src/layoutstore.cpp src/platform.cpp
   src/motion.cpp src/chat.cpp src/plugins.cpp src/plugin.cpp src/manifest.cpp src/overview.cpp src/package.cpp src/installedplugins.cpp src/luabindings.cpp src/widgetrenderer.cpp src/widgetlayout.cpp src/option.cpp src/metrics.cpp)
 target_include_directories(overlay_widgets PUBLIC src PRIVATE ${LUA_INCLUDE_DIR})
-target_link_libraries(overlay_widgets PUBLIC keybindings Qt6::Sql Qt6::Widgets PRIVATE Qt6::Svg ZLIB::ZLIB ${LUA_LIBRARIES})
+target_link_libraries(overlay_widgets PUBLIC keybindings Qt6::Sql Qt6::Widgets PRIVATE Qt6::Svg Qt6::Concurrent ZLIB::ZLIB ${LUA_LIBRARIES})
 
 file(GLOB release_notes CONFIGURE_DEPENDS RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}" "docs/changelog/*.md")
 qt_add_resources(overlay_widgets hudassets PREFIX "/" FILES

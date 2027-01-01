@@ -8,7 +8,7 @@ Press **F2** for console commands. Launch flags beginning with `--` go after the
 
 Type `bind` to list keys. Try `bind console F2`, `bind overlay Ctrl+Alt+O` or `bind edit off`. Restore defaults with `bind reset`. If F2 is unavailable, start RLOverlay with `--console`.
 
-Function keys F1–F24, Grave and Pipe (`|`) work alone. Letters and numbers require Ctrl, Alt or Super. Shift is optional.
+For overlay controls, function keys F1–F24, Grave and Pipe (`|`) work alone. Letters and numbers require Ctrl, Alt or Super. Shift is optional. Chat messages require F1–F24 without modifiers.
 
 Shortcuts register while the game or overlay has focus. Hyprland uses temporary bindings and leaves conflicting keys alone. Other Wayland desktops may prompt for permission. Check `status` for conflicts. Use `--no-shortcuts` to opt out.
 

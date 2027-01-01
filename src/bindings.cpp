@@ -108,9 +108,7 @@ static QString validate(const Bindings &keys, const QString &changed = {}) {
   for (const auto &binding : keys) {
     if (binding.key.isEmpty())
       continue;
-    if (binding.name.startsWith("chat") &&
-        (binding.modifiers || !binding.key.startsWith('F') ||
-         binding.key.size() < 2))
+    if (binding.name.startsWith("chat") && !binding.validForChat())
       return "Use an unmodified function key (F1–F24) for chat.";
     const auto shortcut = binding.text();
     if (used.contains(shortcut)) {

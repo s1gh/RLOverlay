@@ -13,6 +13,17 @@ int main() {
   CHECK(settings.bindings()[1].trigger() == "F3");
   CHECK(settings.bindings()[2].trigger() == "F4");
   CHECK(!QFile::exists(path));
+  for (const auto &binding : defaultBindings()) {
+    const auto command = binding.name + " Ctrl+X";
+    if (binding.name.startsWith("chat")) {
+      CHECK(!settings.change(command).isEmpty());
+      CHECK(ShortcutSettings(path).list() == initial);
+    } else {
+      CHECK(settings.change(command).isEmpty());
+      CHECK(ShortcutSettings(path).list().contains(binding.name + "\tCtrl+X"));
+      CHECK(settings.change("reset").isEmpty());
+    }
+  }
   CHECK(settings.change("console F2").isEmpty());
   CHECK(settings.change("overlay shift+ctrl+k").isEmpty());
   CHECK(settings.bindings()[1].text() == "Ctrl+Shift+K");

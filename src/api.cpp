@@ -2,6 +2,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QRegularExpression>
+#include <QScopeGuard>
 #include <QSet>
 #include <QSqlError>
 #include <QSqlQuery>
@@ -157,6 +158,18 @@ bool Profile::rememberFinish() {
 int Profile::record(const QString &other) {
   if (counts.contains(other))
     return counts[other].toInt();
+  // Another instance can hold the writer lock. An uncached opponent will
+  // be retried on the next snapshot, so never wait for that lock in a match.
+  QSqlQuery timeout(db);
+  if (!timeout.exec("PRAGMA busy_timeout") || !timeout.next())
+    return -1;
+  const auto previous = timeout.value(0).toInt();
+  if (!timeout.exec("PRAGMA busy_timeout=0"))
+    return -1;
+  timeout.finish();
+  const auto restore = qScopeGuard([&] {
+    timeout.exec(QString("PRAGMA busy_timeout=%1").arg(previous));
+  });
   QSqlQuery q(db);
   q.prepare("INSERT OR IGNORE INTO encounters VALUES(?,?,?)");
   for (auto s : {api.player, other, guid})

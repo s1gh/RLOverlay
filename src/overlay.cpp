@@ -111,6 +111,18 @@ Overlay::Overlay(const QCommandLineParser &options, Profile &player,
            api.mode == "match" && !api.historyReplay && api.phase != "paused" &&
            !editor && !openPanel();
   };
+  panelChanges.setSingleShot(true);
+  console.installEventFilter(&panelChanges);
+  QObject::connect(&panelChanges, &QTimer::timeout, [this] {
+    if (editor || !bingo.playing())
+      return;
+    if (auto *p = manager.find("bingo")) {
+      bingoInput(*p);
+      // Changing a top-level window flag hides the widget.
+      if (focus.hudVisible && enabled(*p))
+        p->setHudState(HudState::Visible, openPanel());
+    }
+  });
   bingo.changed = [this] {
     if (auto *p = manager.find("bingo")) {
       bingo.render(*p, motion);
@@ -193,11 +205,24 @@ void Overlay::updatePluginCommands() {
                     [](const auto &p) { return p->error.isEmpty(); }));
 }
 
+bool Overlay::PanelChanges::eventFilter(QObject *, QEvent *event) {
+  if (event->type() == QEvent::Show || event->type() == QEvent::Hide)
+    start(0);
+  return false;
+}
+
+bool Overlay::inGameMenu() const {
+  // A fresh connection in the menu has no MatchDestroyed event.
+  const auto &api = profile.api;
+  return feed.connected() && api.state.isEmpty() && api.phase == "none" &&
+         !api.historyReplay && events.startEvents().isEmpty();
+}
+
 void Overlay::bingoInput(Plugin &plugin) {
   const auto &api = profile.api;
   const bool clickable =
-      bingo.interactive() && !editor && !openPanel() &&
-      (api.phase == "ended" || api.phase == "podium" || api.mode == "menu");
+      bingo.interactive() && focus.active && !editor && !openPanel() &&
+      (api.phase == "ended" || api.phase == "podium" || inGameMenu());
   plugin.setWindowFlag(Qt::WindowTransparentForInput, !clickable);
 }
 
@@ -205,7 +230,7 @@ bool Overlay::enabled(const Plugin &plugin) const {
   if (plugin.id == "bingo" && live && !cli.isSet("preview")) {
     if (!bingo.playing())
       return false;
-    if (profile.api.mode == "menu")
+    if (inGameMenu())
       return visible && !editor && !plugin.hiddenByUser && plugin.error.isEmpty() &&
              plugin.visibilityOptions().enabled("postMatch");
   }
@@ -304,6 +329,7 @@ void Overlay::edit() {
       return;
     editor =
         new Editor(size, items, store.profile(), *console.appearance().theme);
+    editor->installEventFilter(&panelChanges);
   }
   editor->firstFrame = [this, current = editor] {
     if (editor == current && !editor->firstFrame)
@@ -372,8 +398,10 @@ void Overlay::action(int id) {
     visible = !visible;
     showHud();
   } else if (id == openSettings && !dev && target) {
-    if (!settings)
+    if (!settings) {
       settings = std::make_unique<Settings>(*this);
+      settings->installEventFilter(&panelChanges);
+    }
     settings->open();
     console.dismiss();
   } else {

@@ -4,8 +4,8 @@
 #include <QLabel>
 #include <QLineEdit>
 
-ShortcutRecorder::ShortcutRecorder(QLineEdit *target, QLabel *notice)
-    : QPushButton("Record"), input(target), message(notice) {
+ShortcutRecorder::ShortcutRecorder(QLineEdit *target, QLabel *notice, bool chat)
+    : QPushButton("Record"), input(target), message(notice), chatOnly(chat) {
   setCheckable(true);
   setCursor(Qt::PointingHandCursor);
   setMinimumWidth(112);
@@ -15,12 +15,21 @@ ShortcutRecorder::ShortcutRecorder(QLineEdit *target, QLabel *notice)
     previous = message->text();
     setFocus();
     setText("Listening…");
-    message->setText(
-        "Press a shortcut. Escape cancels and Delete disables the shortcut.");
+    message->setText(chatOnly ? "Press F1–F24 alone. Escape cancels and Delete "
+                                "disables the shortcut."
+                              : "Press a shortcut. Escape cancels and Delete "
+                                "disables the shortcut.");
   });
 }
 
 void ShortcutRecorder::finish(const QString &value) {
+  // Registered shortcuts can arrive directly from the desktop as well.
+  Binding draft;
+  if (chatOnly && !value.isEmpty() &&
+      (!draft.parse(value) || !draft.validForChat())) {
+    message->setText("Chat requires F1–F24 without Ctrl, Alt, Shift or Super.");
+    return;
+  }
   setChecked(false);
   setText("Record");
   if (value.isEmpty()) {
@@ -66,8 +75,10 @@ void ShortcutRecorder::keyPressEvent(QKeyEvent *event) {
     draft.key = QChar(key);
   if (draft.key.isEmpty() || mods.testFlag(Qt::KeypadModifier) ||
       !draft.parse(draft.text())) {
-    message->setText("Use F1–F24, Grave, Pipe (|) or a letter or digit with "
-                     "Ctrl, Alt or Super.");
+    message->setText(
+        chatOnly ? "Chat requires F1–F24 without Ctrl, Alt, Shift or Super."
+                 : "Use F1–F24, Grave, Pipe (|) or a letter or digit with "
+                   "Ctrl, Alt or Super.");
     return;
   }
   finish(draft.text());

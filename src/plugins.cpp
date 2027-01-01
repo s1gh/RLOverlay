@@ -3,6 +3,7 @@
 #include "jsonfile.h"
 #include "manifest.h"
 #include "package.h"
+#include <QtConcurrentRun>
 #include <cmath>
 
 Plugins::Plugins(QDir directory, QString configPath, Api &game,
@@ -48,12 +49,40 @@ Plugins::Plugins(QDir directory, QString configPath, Api &game,
   timer.setSingleShot(true);
   timer.setInterval(750);
   QObject::connect(&timer, &QTimer::timeout, [this] {
-    if (!save() && warning)
+    if (!valid || !dirty || writing)
+      return;
+    collectStorage();
+    // The worker only receives a snapshot, never Lua or widget objects.
+    dirty = false;
+    writing = true;
+    writer.setFuture(QtConcurrent::run([path = file, data = snapshot(saved)] {
+      return saveJson(path, data);
+    }));
+  });
+  QObject::connect(&writer, &QFutureWatcher<bool>::finished, [this] {
+    if (!writing || !writer.isFinished())
+      return;
+    const bool changedWhileWriting = dirty;
+    finishWrite();
+    if (changedWhileWriting && !timer.isActive())
+      timer.start();
+    if (!writer.result() && warning)
       warning("Could not save plugin data in " + this->file);
   });
 }
 
+// Explicit edits, resets and shutdown must never be overtaken by an older save.
+void Plugins::finishWrite() {
+  if (!writing)
+    return;
+  writer.waitForFinished();
+  if (!writer.result())
+    dirty = true;
+  writing = false;
+}
+
 Plugins::~Plugins() {
+  finishWrite();
   if (dirty && !save())
     qWarning() << "Cannot save plugin data" << file;
 }
@@ -114,15 +143,18 @@ QJsonObject Plugins::persistentConfig(QJsonObject config) const {
   return config;
 }
 
-bool Plugins::writeConfig(const QJsonObject &config) const {
+QJsonObject Plugins::snapshot(const QJsonObject &config) const {
   auto updated = document;
   updated[configKey] = persistentConfig(config);
-  return saveJson(file, updated);
+  return updated;
 }
 
-bool Plugins::save() {
-  if (!valid)
-    return false;
+bool Plugins::writeConfig(const QJsonObject &config) {
+  finishWrite();
+  return saveJson(file, snapshot(config));
+}
+
+void Plugins::collectStorage() {
   for (const auto &p : active) {
     auto config = saved.value(p->id).toObject();
     if (config.value("storage").toObject() != p->storage) {
@@ -130,6 +162,12 @@ bool Plugins::save() {
       saved[p->id] = config;
     }
   }
+}
+
+bool Plugins::save() {
+  if (!valid)
+    return false;
+  collectStorage();
   if (!writeConfig(saved))
     return false;
   timer.stop();
@@ -198,6 +236,7 @@ void Plugins::resetMatch() {
 }
 
 bool Plugins::resetAll() {
+  finishWrite();
   if (!saveJson(file, {}))
     return false;
   timer.stop();
@@ -226,6 +265,7 @@ QString Plugins::loadImpl(QString id, std::optional<bool> enable,
     return "No plugins in " + root.absolutePath();
   if (!id.isEmpty() && !ids.contains(id))
     return "Unknown plugin: " + id;
+  finishWrite();
   if (dirty && !save())
     return "Could not save plugin data";
   decltype(active) next;

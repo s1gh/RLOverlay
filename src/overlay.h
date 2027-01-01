@@ -58,7 +58,12 @@ private:
   HudState unfocused;
   Plugins manager;
   Bingo bingo;
+  bool inGameMenu() const;
   void bingoInput(Plugin &plugin);
+  // Coalesce panel handoffs and wait until Qt has updated isVisible().
+  struct PanelChanges final : QTimer {
+    bool eventFilter(QObject *, QEvent *event) override;
+  } panelChanges;
   Updates updates{manager};
   Events events;
   QTimer goalTimer;

@@ -85,6 +85,52 @@ static void testScoreboardReload() {
   CHECK(label("empty")->text() == "No goals yet");
 }
 
+static void testBackgroundStorage() {
+  QTemporaryDir tmp;
+  CHECK(tmp.isValid());
+  const auto file = tmp.filePath("storage.json");
+  const QDir root("plugins");
+  Api api;
+  Motion motion;
+  auto stored = [&] {
+    QFile f(file);
+    if (!f.open(QIODevice::ReadOnly))
+      return QJsonObject{};
+    return QJsonDocument::fromJson(f.readAll()).object();
+  };
+  auto peak = [&] {
+    return stored()[root.absolutePath()]
+        .toObject()["velocity"]
+        .toObject()["storage"]
+        .toObject()["peak"]
+        .toInt();
+  };
+  {
+    Plugins host(root, file, api, motion, {});
+    CHECK(host.load("velocity", true).isEmpty());
+    auto *widget = host.find("velocity");
+    CHECK(widget && widget->storageChanged);
+    widget->storage["peak"] = 101;
+    widget->storageChanged();
+    CHECK(QTest::qWaitFor([&] { return peak() == 101; }, 3000));
+    widget->storage["peak"] = 123;
+    widget->storageChanged();
+    // Shutdown must flush the latest state even before the debounce expires.
+  }
+  CHECK(peak() == 123);
+  {
+    Plugins host(root, file, api, motion, {});
+    CHECK(host.load().isEmpty());
+    auto *widget = host.find("velocity");
+    CHECK(widget && widget->storage["peak"].toInt() == 123);
+    widget->storage["peak"] = 150;
+    widget->storageChanged();
+    QTest::qWait(850);
+    CHECK(host.resetAll());
+  }
+  CHECK(stored().isEmpty());
+}
+
 static void testStartupIsolation() {
   QTemporaryDir tmp;
   QDir root(tmp.path());
@@ -230,6 +276,7 @@ static void testVisibilityPreferences() {
 
 int main(int argc, char **argv) {
   QApplication app(argc, argv);
+  testBackgroundStorage();
   testStartupIsolation();
   testScoreboardReload();
   testVisibilityPreferences();

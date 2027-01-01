@@ -762,6 +762,12 @@ static void testSettings(Focus::Gate &gate, Console *console) {
   auto *draft = panel->findChild<QLineEdit *>("key-overlay");
   auto *record = panel->findChild<QPushButton *>("record-overlay");
   click("record-overlay");
+  QTest::keyClick(record, Qt::Key_X, Qt::ControlModifier);
+  CHECK(draft->text() == "Ctrl+X" && !record->isChecked());
+  click("apply-key-overlay");
+  CHECK(assigned[1].text() == "Ctrl+X");
+  text("key-overlay", "F3");
+  click("record-overlay");
   QTest::keyClick(record, Qt::Key_G);
   CHECK(record->isChecked());
   QTest::keyClick(record, Qt::Key_G, Qt::ControlModifier | Qt::ShiftModifier);
@@ -944,7 +950,7 @@ static void testDemoStreak() {
   }
 }
 
-static void testBingoCard(Launcher *launcher) {
+static void testBingoCard(Launcher *launcher, QWebSocket *game) {
   QWebSocketServer server("Bingo", QWebSocketServer::NonSecureMode);
   if (!server.listen(QHostAddress::LocalHost, 0))
     return;
@@ -1147,6 +1153,40 @@ static void testBingoCard(Launcher *launcher) {
       },
       1500));
   CHECK(!lobby->isVisible());
+  // A fresh connection in the menu has not sent MatchDestroyed yet.
+  Plugin *hud = nullptr;
+  Console *console = nullptr;
+  for (auto *w : QApplication::allWidgets()) {
+    if (auto *p = dynamic_cast<Plugin *>(w);
+        p && p->isWindow() && p->id == "bingo")
+      hud = p;
+    if (auto *c = dynamic_cast<Console *>(w))
+      console = c;
+  }
+  CHECK(hud && console);
+  auto clickable = [&] {
+    return hud->isVisible() &&
+           !hud->windowFlags().testFlag(Qt::WindowTransparentForInput);
+  };
+  CHECK(QTest::qWaitFor(clickable));
+  console->toggle(false);
+  CHECK(QTest::qWaitFor([&] { return !clickable(); }));
+  console->dismiss();
+  CHECK(QTest::qWaitFor(clickable));
+  game->sendTextMessage(
+      R"({"Event":"MatchCreated","Data":{"MatchGuid":"bingo"}})");
+  CHECK(QTest::qWaitFor([&] { return !clickable(); }));
+  game->sendTextMessage(
+      R"({"Event":"MatchDestroyed","Data":{"MatchGuid":"bingo"}})");
+  CHECK(QTest::qWaitFor(clickable));
+  auto *square = hud->findChild<QLabel *>("cell8");
+  CHECK(square &&
+        hud->childAt(square->mapTo(hud, square->rect().center())) == square);
+  QTest::mouseClick(square, Qt::LeftButton);
+  CHECK(QTest::qWaitFor([&] { return claim["index"] == 8; }, 1500));
+  CHECK(claim["checked"].toBool());
+  send({{"type", "ack"}, {"seq", 1}});
+  claim = {};
   auto *area = panel->findChild<QScrollArea *>();
   area->ensureWidgetVisible(tile);
   auto *hit = launcher->childAt(tile->mapTo(launcher, tile->rect().center()));
@@ -1156,7 +1196,7 @@ static void testBingoCard(Launcher *launcher) {
   CHECK(QTest::qWaitFor([&] { return !claim.isEmpty(); }, 1500));
   CHECK(claim["type"] == "manual" && claim["index"] == 4 &&
         claim["checked"].toBool());
-  send({{"type", "ack"}, {"seq", 1}});
+  send({{"type", "ack"}, {"seq", 2}});
   progress[4] = 1;
   update(true);
   CHECK(
@@ -1693,7 +1733,6 @@ void Focus::watch(QObject &owner, Gate &gate) {
       QCoreApplication::processEvents();
       CHECK(launcher->grab().save(path));
     }
-    testBingoCard(launcher);
     options->findChild<QPushButton *>("togglePlugin")->click();
     options->findChild<QPushButton *>("done")->click();
     CHECK(home->isVisible() && launcher->isVisible());
@@ -1764,7 +1803,7 @@ void Focus::watch(QObject &owner, Gate &gate) {
     CHECK(launcher->isVisible() && !launcher->isMinimized());
     // The live feed starts after Focus::watch returns. Exercise both states
     // with a loopback Stats API when the test environment allows sockets.
-    QTimer::singleShot(0, launcher, [=] {
+    QTimer::singleShot(0, launcher, [=, &gate] {
       QWebSocketServer api("Test Stats API", QWebSocketServer::NonSecureMode);
       if (api.listen(QHostAddress::LocalHost, 0)) {
         const auto waiting = dot->grab().toImage().pixelColor(8, 8);
@@ -1789,6 +1828,15 @@ void Focus::watch(QObject &owner, Gate &gate) {
           }
           launcher->resize(previous);
         }
+        auto *peer = api.nextPendingConnection();
+        CHECK(peer);
+        gate.update(Window::Game);
+        options->openPlugins();
+        options->findChild<QPushButton *>("plugin-bingo")->click();
+        options->findChild<QPushButton *>("togglePlugin")->click();
+        testBingoCard(launcher, peer);
+        options->findChild<QPushButton *>("togglePlugin")->click();
+        gate.update(Window::Other);
         player->click();
         CHECK(hasText("setupTitle", "Choose your account"));
         CHECK(!options->findChild<QWidget *>("gameSetup"));
@@ -1821,8 +1869,6 @@ void Focus::watch(QObject &owner, Gate &gate) {
         CHECK(draft && draft->isVisible());
         draft->selectAll();
         QTest::keyClicks(draft, "49217");
-        auto *peer = api.nextPendingConnection();
-        CHECK(peer);
         peer->sendTextMessage(
             R"({"Event":"UpdateState","Data":{"Players":[{"Name":"Alex","PrimaryId":"Steam|123|0"}]}})");
         QPushButton *pick = nullptr;
@@ -1917,7 +1963,14 @@ void Focus::watch(QObject &owner, Gate &gate) {
     CHECK(panel->findChild<QLineEdit *>("chatMessage1")->text() == "Good Luck");
     click("chatAutoAll");
     click("chatShortcuts");
-    panel->findChild<QLineEdit *>("key-chat1")->setText("F8");
+    auto *record = panel->findChild<QPushButton *>("record-chat1");
+    auto *draft = panel->findChild<QLineEdit *>("key-chat1");
+    const auto previous = draft->text();
+    click("record-chat1");
+    QTest::keyClick(record, Qt::Key_X, Qt::ControlModifier);
+    CHECK(record->isChecked() && draft->text() == previous);
+    QTest::keyClick(record, Qt::Key_F8);
+    CHECK(!record->isChecked() && draft->text() == "F8");
     click("apply-key-chat1");
     CHECK(assigned[3].text() == "F8");
     click("page-0");

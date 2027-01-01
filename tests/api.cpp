@@ -1,6 +1,7 @@
 #include "api.h"
 #include "check.h"
 #include <QCoreApplication>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -98,6 +99,31 @@ int main(int argc, char **argv) {
     CHECK(p.playerStatus(true).isEmpty());
     CHECK(p.api.me == me && p.api.opponents.size() == 1);
     CHECK(p.api.opponents["Epic|456|0"].toInt(-1) == 0);
+    {
+      auto otherDb = QSqlDatabase::addDatabase("QSQLITE", "locking-writer");
+      otherDb.setDatabaseName(file);
+      CHECK(otherDb.open());
+      QSqlQuery lock(otherDb);
+      CHECK(lock.exec("BEGIN IMMEDIATE"));
+      auto guest = rival;
+      guest["PrimaryId"] = "Epic|789|0";
+      auto joined = data;
+      joined["Players"] = QJsonArray{me, guest};
+      QSqlQuery timeout;
+      CHECK(timeout.exec("PRAGMA busy_timeout=1500"));
+      timeout.finish();
+      QElapsedTimer elapsed;
+      elapsed.start();
+      p.observe("UpdateState", joined);
+      CHECK(elapsed.elapsed() < 500 && p.api.opponents.isEmpty());
+      CHECK(timeout.exec("PRAGMA busy_timeout") && timeout.next());
+      CHECK(timeout.value(0).toInt() == 1500);
+      timeout.finish();
+      CHECK(lock.exec("ROLLBACK"));
+      p.observe("UpdateState", joined);
+      CHECK(p.api.opponents["Epic|789|0"].toInt(-1) == 0);
+    }
+    QSqlDatabase::removeDatabase("locking-writer");
     auto missing = data;
     missing["Players"] = QJsonArray{rival, other};
     p.observe("UpdateState", missing);

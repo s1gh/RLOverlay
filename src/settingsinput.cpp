@@ -608,8 +608,10 @@ void Settings::shortcutPage(QVBoxLayout *body) {
       continue;
     if (app.chatEnabled() &&
         (binding.name == "console" || binding.name == "chat1"))
-      body->addWidget(
-          label(binding.name == "console" ? "OVERLAY" : "CHAT", "section"));
+      body->addWidget(label(binding.name == "console"
+                                ? "OVERLAY"
+                                : "CHAT · F1–F24 ONLY, NO MODIFIERS",
+                            "section"));
     auto *line = row(body, binding.description);
     line->itemAt(0)->widget()->setMaximumWidth(360);
     auto *input =
@@ -638,7 +640,8 @@ void Settings::shortcutPage(QVBoxLayout *body) {
       warning->hide();
       status->show();
     });
-    auto *record = new ShortcutRecorder(input, message);
+    auto *record =
+        new ShortcutRecorder(input, message, binding.name.startsWith("chat"));
     record->setObjectName("record-" + binding.name);
     record->setAccessibleName("Record shortcut for " + binding.description);
     line->insertWidget(2, record);
@@ -647,9 +650,10 @@ void Settings::shortcutPage(QVBoxLayout *body) {
   }
   separator(body);
   body->addWidget(warning);
-  body->addWidget(label("Use a function key or combine a letter or number with "
-                        "Ctrl, Alt or Super. Type “off” to clear a shortcut.",
-                        "hint"));
+  body->addWidget(label(
+      "For overlay controls, use F1–F24, Grave, Pipe or a letter or digit with "
+      "Ctrl, Alt or Super. Type “off” to clear a shortcut.",
+      "hint"));
   auto updateStatus = [this, status] {
     const auto &report = shortcutStatus.value();
     const auto &theme = *app.console.appearance().theme;

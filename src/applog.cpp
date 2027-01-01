@@ -39,7 +39,8 @@ bool append(QByteArray line) {
     return false;
   // A second launcher can start briefly while the first is still running.
   QLockFile lock(folder + "/.write.lock");
-  if (!lock.tryLock(50))
+  // Fall back to the terminal instead of blocking the game event loop.
+  if (!lock.tryLock(0))
     return false;
   if (line.size() >= maxBytes)
     line = line.left(maxBytes - 5) + "...";

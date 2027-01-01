@@ -64,6 +64,7 @@ void Overlay::send(const QString &event, const QJsonObject &data) {
   const auto oldMode = profile.api.mode;
   const bool wasSavedReplay = profile.api.historyReplay;
   const bool hadSnapshot = !profile.api.state.isEmpty();
+  const bool wasMenu = inGameMenu();
 #ifdef Q_OS_WIN
   // On a game restart Windows can announce the foreground window before
   // it's visible. Recheck the actual foreground, never infer focus from data.
@@ -80,14 +81,14 @@ void Overlay::send(const QString &event, const QJsonObject &data) {
   if (trace)
     trace->record(event, data, batch, profile.api);
   const auto &api = profile.api;
+  const bool menuChanged = wasMenu != inGameMenu() || event == "Connected" ||
+                           event == "Disconnected";
   // Late roster events after teardown do not mean a new match started.
   if (panelSurface && live &&
-      (event == "Connected" || event == "Disconnected" ||
-       event == "MatchDestroyed" || oldPhase != api.phase ||
+      (menuChanged || event == "MatchDestroyed" || oldPhase != api.phase ||
        oldMode != api.mode || hadSnapshot != !api.state.isEmpty()) &&
       !cli.isSet("no-menu-click-through")) {
-    const bool menu = feed.connected() && api.state.isEmpty() &&
-                      api.phase == "none" && !api.historyReplay;
+    const bool menu = inGameMenu();
 #ifdef Q_OS_WIN
     PanelInput::setMenuClickThrough(*panelSurface, menu || !feed.connected());
 #else
@@ -162,7 +163,8 @@ void Overlay::send(const QString &event, const QJsonObject &data) {
       }
     }
   }
-  publish(batch, match, oldPhase != api.phase || oldMode != api.mode, wasReady,
+  publish(batch, match,
+          menuChanged || oldPhase != api.phase || oldMode != api.mode, wasReady,
           event);
   metrics.dispatched(start);
 }

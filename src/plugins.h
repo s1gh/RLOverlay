@@ -1,6 +1,7 @@
 #pragma once
 #include "plugin.h"
 #include <QDir>
+#include <QFutureWatcher>
 #include <QTemporaryDir>
 #include <memory>
 #include <optional>
@@ -64,7 +65,12 @@ private:
   bool started = false;
   QMap<QString, PluginMemory> inactiveMemory;
   QJsonObject persistentConfig(QJsonObject config) const;
-  bool writeConfig(const QJsonObject &config) const;
+  void collectStorage();
+  QJsonObject snapshot(const QJsonObject &config) const;
+  bool writeConfig(const QJsonObject &config);
+  QFutureWatcher<bool> writer;
+  bool writing = false;
+  void finishWrite();
   QTimer timer;
   bool valid = true, dirty = false;
   void scheduleSave();
