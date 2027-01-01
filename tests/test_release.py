@@ -4,8 +4,7 @@ from tools.release import CHECKS, PACKAGES, plan, source_run
 
 
 SHA = "a" * 40
-REQUEST = {"tag": "v0.1.0", "commit": SHA}
-PUSH = {"GITHUB_EVENT_NAME": "push", "GITHUB_REF": "refs/heads/main", "BEFORE": SHA}
+PUSH = {"GITHUB_EVENT_NAME": "push", "GITHUB_REF": "refs/heads/main"}
 TAG = dict(PUSH, GITHUB_REF="refs/tags/v0.1.0", GITHUB_REF_NAME="v0.1.0", GITHUB_SHA=SHA)
 
 
@@ -50,17 +49,25 @@ class Promotion(unittest.TestCase):
     def test_expired_build(self):
         self.artifacts[0]["expired"] = True
         self.assertIsNone(source_run(SHA, self.fetch))
-        self.assertEqual(plan(TAG, REQUEST, lambda _: None), {"tag": "v0.1.0"})
-        with self.assertRaises(SystemExit):
-            plan(PUSH, REQUEST, lambda _: None)
+        self.assertEqual(plan(TAG, lambda _: None), {"tag": "v0.1.0"})
 
-    def test_tag_and_explicit_promotion(self):
-        for event in (TAG, PUSH, dict(TAG, GITHUB_EVENT_NAME="release")):
-            self.assertEqual(plan(event, REQUEST, lambda sha: 42 if sha == SHA else None),
-                             {"tag": "v0.1.0", "target": SHA, "run_id": 42})
-        self.assertEqual(plan(dict(PUSH, BEFORE="b" * 40), REQUEST), {})
-        self.assertEqual(plan(dict(TAG, GITHUB_EVENT_NAME="workflow_dispatch"), REQUEST), {})
-        self.assertEqual(plan(dict(PUSH, GITHUB_EVENT_NAME="pull_request"), REQUEST), {})
+    def test_only_tag_events_promote_packages(self):
+        for event in (TAG, dict(TAG, GITHUB_EVENT_NAME="release")):
+            self.assertEqual(plan(event, lambda sha: 42 if sha == SHA else None),
+                             {"tag": "v0.1.0", "run_id": 42})
+
+    def test_branches_and_manual_runs_never_publish(self):
+        for event in (PUSH, dict(PUSH, GITHUB_REF="refs/heads/v0.1.0"),
+                      dict(TAG, GITHUB_EVENT_NAME="workflow_dispatch"),
+                      dict(PUSH, GITHUB_EVENT_NAME="pull_request")):
+            with self.subTest(event=event):
+                self.assertEqual(plan(event, lambda _: self.fail("unexpected artifact lookup")), {})
+
+    def test_invalid_version(self):
+        with self.assertRaises(SystemExit):
+            plan(dict(TAG, GITHUB_REF="refs/tags/v1", GITHUB_REF_NAME="v1"))
+
+    def test_plugin_tag_builds_separately(self):
         plugin = "plugin-shots-v1.0.1"
-        self.assertEqual(plan(dict(TAG, GITHUB_REF="refs/tags/" + plugin, GITHUB_REF_NAME=plugin), REQUEST),
+        self.assertEqual(plan(dict(TAG, GITHUB_REF="refs/tags/" + plugin, GITHUB_REF_NAME=plugin)),
                          {"tag": plugin})

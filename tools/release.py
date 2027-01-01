@@ -2,7 +2,6 @@
 
 import json
 import os
-from pathlib import Path
 import re
 import subprocess
 import time
@@ -48,35 +47,26 @@ def source_run(sha, fetch=api, wait=time.sleep):
     return run_id
 
 
-def plan(env, request, find=source_run):
+def plan(env, find=source_run):
     if env["GITHUB_EVENT_NAME"] not in {"push", "release"}:
         return {}
     ref = env["GITHUB_REF"]
     if ref.startswith("refs/tags/plugin-"):
         return {"tag": env["GITHUB_REF_NAME"]}
-    if ref.startswith("refs/tags/v"):
-        sha, tag = env["GITHUB_SHA"], env["GITHUB_REF_NAME"]
-    elif (env["GITHUB_EVENT_NAME"] == "push" and ref == "refs/heads/main"
-          and request.get("commit") == env["BEFORE"]):
-        # A release request names the previous main commit. Subsequent
-        # pushes cannot publish it again or silently move it to newer code.
-        sha, tag = request["commit"], request["tag"]
-    else:
+    if not ref.startswith("refs/tags/v"):
         return {}
+    sha, tag = env["GITHUB_SHA"], env["GITHUB_REF_NAME"]
     if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", tag):
         raise SystemExit("Expected a core tag such as v0.1.0")
     run_id = find(sha)
     if run_id:
-        return {"tag": tag, "target": sha, "run_id": run_id}
-    if ref == "refs/heads/main":
-        raise SystemExit("No complete build for the requested commit. Rerun its main workflow.")
+        return {"tag": tag, "run_id": run_id}
     print("No retained build for this tag. Building from source.")
     return {"tag": tag}
 
 
 if __name__ == "__main__":
-    request = Path(".github/release.json")
-    outputs = plan(os.environ, json.loads(request.read_text()) if request.exists() else {})
+    outputs = plan(os.environ)
     with open(os.environ["GITHUB_OUTPUT"], "a") as out:
         for key, value in outputs.items():
             print(f"{key}={value}", file=out)

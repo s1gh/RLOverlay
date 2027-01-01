@@ -22,7 +22,6 @@ jobs:
       actions: read
     outputs:
       tag: ${{ steps.plan.outputs.tag }}
-      target: ${{ steps.plan.outputs.target }}
       run_id: ${{ steps.plan.outputs.run_id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -31,7 +30,6 @@ jobs:
       - id: plan
         env:
           GH_TOKEN: ${{ github.token }}
-          BEFORE: ${{ github.event.before }}
         run: python3 tools/release.py
 
   registry:
@@ -300,7 +298,8 @@ jobs:
     concurrency: publish-${{ needs.plan.outputs.tag }}
     if: >-
       always() && !cancelled() && needs.plan.result == 'success' && needs.registry.result == 'success'
-      && (github.event_name == 'push' || github.event_name == 'release') && needs.plan.outputs.tag != ''
+      && startsWith(github.ref, 'refs/tags/') && needs.plan.outputs.tag != ''
+      && (github.event_name == 'push' || github.event_name == 'release')
       && (needs.plan.outputs.run_id != '' ||
           (needs.linux.result == 'success' && (startsWith(github.ref, 'refs/tags/plugin-') ||
             (needs.windows-runtime.result == 'success' && needs.arch-runtime.result == 'success' && needs.portable-runtime.result == 'success'))))
@@ -322,16 +321,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           RELEASE_TAG: ${{ needs.plan.outputs.tag }}
-          TARGET: ${{ needs.plan.outputs.target }}
         run: |
           tag="$RELEASE_TAG"
-          target=(--verify-tag)
-          if [[ "$GITHUB_REF" == refs/heads/main ]]; then
-            target=(--target "$TARGET")
-            if existing=$(gh api "repos/$GH_REPO/commits/$tag" --jq .sha 2>/dev/null); then
-              test "$existing" = "$TARGET"
-            fi
-          fi
+          # Refuse to publish stale artifacts if the tag moved after checkout.
+          test "$(gh api "repos/$GH_REPO/commits/tags/$tag" --jq .sha)" = "$GITHUB_SHA"
           flags=()
           if [[ "$tag" == plugin-* ]]; then
             files=(*.rlplugin entry.json)
@@ -360,7 +353,7 @@ jobs:
               exit 1
             fi
           else
-            gh release create "$tag" "${target[@]}" --generate-notes "${flags[@]}" "${files[@]}"
+            gh release create "$tag" --verify-tag --generate-notes "${flags[@]}" "${files[@]}"
           fi
 
   registry-pr:

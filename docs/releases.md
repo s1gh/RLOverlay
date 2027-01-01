@@ -79,20 +79,20 @@ Windows CI downloads the prebuilt Qt 6.9.1 MSVC kit and uses vcpkg for Lua, SQLi
 
 Three fresh jobs download the packaged artifacts. Windows tests the ZIP, installs the application twice in place, uninstalls it and reinstalls it. Arch installs the package with its declared dependencies. Debian tests the archive and extracted AppImage without system Qt. Each package must load all six bundled widgets, preserve a disabled plugin and its visibility settings through an upgrade, reject older and damaged packages, and render the standalone updater. These checks run offscreen. They do not require an existing GitHub release.
 
-### Publish an existing build
+### Publish from a version tag
 
-Set the three-part application version in [CMakeLists.txt](../CMakeLists.txt) and merge to `main`. A normal push produces three artifacts containing five packages. Plugin versions are independent.
+Set the three-part application version in [CMakeLists.txt](../CMakeLists.txt) and push the change to `main`. A normal push builds and tests the packages without publishing a release. Plugin versions are independent.
 
-To publish those exact packages from GitHub, edit [the release request](../.github/release.json) on `main`. Set `commit` to the full SHA of the current head of `main` and `tag` to the matching version, such as `v0.1.0`. **Committing this change publishes a public release** once the referenced build passes. Make this a separate commit. The tag points to the tested source, before the request. A request whose SHA no longer matches the previous head does not publish anything.
-
-Alternatively, push a matching tag from the built commit. For example, for version `0.1.0` use the following commands.
+**Pushing a version tag publishes a public release.** Tag the exact commit you want to ship. For example, if the current commit is the tested source for version 0.1.0, run
 
 ```sh
-git tag v0.1.0
-git push origin v0.1.0
+git tag v0.1.0 HEAD
+git push origin refs/tags/v0.1.0
 ```
 
-Both paths look for the exact commit in this repository's `main` push builds. The workflow waits for an active build and checks the platform tests, package checks and registry job. A failed build blocks publication. If the artifacts are missing or expired, a tag builds from source. A release request stops instead of building the wrong commit. Pull request artifacts are never used.
+GitHub Actions waits for any active `main` push build of that commit and verifies the platform tests, package checks and registry job. A failed build blocks publication. Missing or expired artifacts trigger a fresh build from the tag. Pull request artifacts are never used.
+
+The publish job verifies that the remote tag still points to the tested commit. If publication fails, inspect the run and release assets before retrying. Rerun the failed job for the same tag without moving it.
 
 The workflow rejects mismatched versions and publishes five packages and `SHA256SUMS`. Keep release assets immutable. Use a new version to correct a shipped release. Protect release tags and require code-owner review for changes to the workflow and registry. [Widget release tags](plugins/distribution.md#publish-a-bundled-widget) follow a separate path.
 
