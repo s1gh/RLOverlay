@@ -50,9 +50,10 @@ QPushButton *enableSwitch(const Theme &theme, const QString &id,
 QLabel *elidedLabel(const QString &text, const QString &style) {
   class ElidedLabel final : public QLabel {
     QSize sizeHint() const override {
-      auto size = QLabel::sizeHint();
-      size.setWidth(fontMetrics().horizontalAdvance(accessibleName()));
-      return size;
+      // The first layout runs before resizeEvent sets the elided text.
+      // Use the same line height for empty and populated labels.
+      return {fontMetrics().horizontalAdvance(accessibleName()),
+              fontMetrics().height()};
     }
     QSize minimumSizeHint() const override {
       return {0, fontMetrics().height()};
