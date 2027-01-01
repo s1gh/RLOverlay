@@ -409,9 +409,22 @@ void Launcher::start() {
   if (!tray.isVisible())
     minimize->setText("Minimize");
   connectionChanged();
+  // The feed starts on the next event loop turn. Give automatic setup a
+  // chance to open directly on the roster instead of flashing the offline
+  // form and Free Play instructions first. Never wait for a slow server.
+  if (app.profile.api.player.isEmpty() && !app.cli.isSet("setup")) {
+    firstShow.setSingleShot(true);
+    connect(&firstShow, &QTimer::timeout, this, &Launcher::showInitialPage);
+    firstShow.start(200);
+    return;
+  }
+  showInitialPage();
+}
+
+void Launcher::showInitialPage() {
+  firstShow.stop();
   refreshStatus();
   options->open();
-  show();
 #ifdef Q_OS_WIN
   if (qApp->platformName() == "windows") {
     const BOOL dark = TRUE;
@@ -419,6 +432,14 @@ void Launcher::start() {
                           DWMWA_USE_IMMERSIVE_DARK_MODE, &dark, sizeof(dark));
   }
 #endif
+  show();
+}
+
+void Launcher::updatePlayers() {
+  if (firstShow.isActive() && !app.profile.api.state.isEmpty())
+    showInitialPage();
+  else if (options->isVisible())
+    options->updatePlayers();
 }
 
 void Launcher::applyTheme() {
@@ -485,11 +506,15 @@ void Launcher::connectionChanged() {
   tray.setToolTip(app.feed.connected()
                       ? "RLOverlay — Connected"
                       : "RLOverlay — Waiting for Rocket League");
-  if (isVisible())
+  if (firstShow.isActive() && !app.feed.connected())
+    showInitialPage();
+  else if (isVisible())
     refreshStatus();
 }
 
 void Launcher::restore() {
+  if (firstShow.isActive())
+    showInitialPage();
   if (isMinimized())
     setWindowState(windowState() & ~Qt::WindowMinimized);
   show();

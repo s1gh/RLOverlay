@@ -254,7 +254,9 @@ Settings::Settings(Overlay &session, QWidget *desktopOwner, QWidget *dashboard)
       app(session), desktop(desktopOwner != nullptr), home(dashboard) {
   const bool launcher = app.cli.isSet("updates");
   if (desktop)
-    page = HomePage;
+    page = app.profile.api.player.isEmpty() || app.cli.isSet("setup")
+               ? PlayerPage
+               : HomePage;
   else if (launcher)
     page = UpdatesPage;
   else if (app.live && app.profile.api.player.isEmpty())
@@ -445,12 +447,6 @@ void Settings::openUpdates() {
     app.updates.check();
 }
 
-void Settings::openPlayerSetup() {
-  if (auto *tab =
-          tabs->findChild<QPushButton *>("page-" + QString::number(PlayerPage)))
-    tab->click();
-}
-
 void Settings::open() {
   // The desktop launcher and in-game panel share appearance settings.
   if (app.launcher)
@@ -464,12 +460,14 @@ void Settings::open() {
     resizePluginPage(scroll->widget());
   else
     refresh();
-  if (desktop)
-    return;
-  panelInput.open(
+  auto *initialFocus =
       app.cli.isSet("updates")
           ? done
-          : tabs->findChild<QPushButton *>("page-" + QString::number(page)));
+          : tabs->findChild<QPushButton *>("page-" + QString::number(page));
+  if (desktop)
+    initialFocus->setFocus();
+  else
+    panelInput.open(initialFocus);
 }
 
 void Settings::fit() {

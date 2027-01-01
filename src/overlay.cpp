@@ -551,9 +551,6 @@ int Overlay::run() {
         return 0;
       }
     }
-    // Saving the Stats API port doesn't identify the local player.
-    if (launcher && (profile.api.player.isEmpty() || cli.isSet("setup")))
-      launcher->options->openPlayerSetup();
   }
   if (dev)
     updatePluginCommands();

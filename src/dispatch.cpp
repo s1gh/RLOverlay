@@ -114,8 +114,8 @@ void Overlay::send(const QString &event, const QJsonObject &data) {
     rate = {};
   if (settings)
     settings->updatePlayers();
-  if (launcher && launcher->options && launcher->options->isVisible())
-    launcher->options->updatePlayers();
+  if (launcher)
+    launcher->updatePlayers();
   // Reuse the snapshot already built for high-frequency updates.
   QJsonObject match;
   if (event == "UpdateState") {

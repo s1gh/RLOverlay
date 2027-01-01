@@ -1343,21 +1343,39 @@ static void testUpdates(Launcher *launcher) {
 }
 
 void Focus::watch(QObject &owner, Gate &gate) {
-  const bool onboarding = qEnvironmentVariableIsSet("TEST_ONBOARDING");
-  if (onboarding || qEnvironmentVariableIsSet("TEST_LAUNCHER")) {
+  if (qEnvironmentVariableIsSet("TEST_ONBOARDING")) {
+    auto *launcher = window<Launcher>();
+    CHECK(launcher && !registered && !qApp->arguments().contains("--setup"));
+    // The first connection attempt hasn't started. Don't expose Home or
+    // build the offline form before we know which setup view to display.
+    CHECK(!launcher->isVisible());
+    CHECK(launcher->findChild<QPushButton *>("page-3")->isChecked());
+    CHECK(!launcher->findChild<QWidget *>("gameSetup"));
+    QTimer::singleShot(0, launcher, [launcher] {
+      CHECK(
+          QTest::qWaitFor([launcher] { return launcher->isVisible(); }, 1000));
+      auto *player = launcher->findChild<QPushButton *>("page-3");
+      CHECK(player->isChecked() && launcher->focusWidget() == player);
+      CHECK(!launcher->findChild<QWidget *>("dashboard")->isVisible());
+      CHECK(launcher->findChild<QWidget *>("gameSetup")->isVisible());
+      CHECK(launcher->findChild<QLineEdit *>("webPort")->text() == "49211");
+      CHECK(launcher->findChild<QLabel *>("setupField"));
+      QTest::keyClick(player, Qt::Key_Tab, Qt::ControlModifier);
+      auto *data = launcher->findChild<QPushButton *>("page-4");
+      CHECK(data->isChecked() && launcher->focusWidget() == data);
+      launcher->options->openHome();
+      CHECK(launcher->focusWidget() ==
+            launcher->findChild<QPushButton *>("page-7"));
+      CHECK(launcher->findChild<QWidget *>("dashboard")->isVisible());
+      qApp->quit();
+    });
+    return;
+  }
+  if (qEnvironmentVariableIsSet("TEST_LAUNCHER")) {
     auto *launcher = window<Launcher>();
     CHECK(launcher && launcher->isVisible() && !registered);
     CHECK(launcher->findChild<QPushButton *>("page-3")->isChecked());
     CHECK(launcher->findChild<QWidget *>("gameSetup")->isVisible());
-    if (onboarding) {
-      CHECK(!qApp->arguments().contains("--setup"));
-      CHECK(launcher->findChild<QLineEdit *>("webPort")->text() == "49211");
-      CHECK(launcher->findChild<QLabel *>("setupField"));
-      launcher->options->openHome();
-      CHECK(launcher->findChild<QWidget *>("dashboard")->isVisible());
-      QTimer::singleShot(0, qApp, &QCoreApplication::quit);
-      return;
-    }
     launcher->options->openHome();
     const auto initialSize = QSize(1280, 800).boundedTo(
         launcher->screen()->availableGeometry().size() - QSize(20, 50));

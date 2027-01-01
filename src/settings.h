@@ -22,7 +22,6 @@ public:
   void openShortcuts();
   void openHome();
   void openUpdates();
-  void openPlayerSetup();
   void open();
   void fit();
   void suspend();

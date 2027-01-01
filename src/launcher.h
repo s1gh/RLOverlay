@@ -20,6 +20,7 @@ public:
   void restore();
   void updatesChanged();
   void connectionChanged();
+  void updatePlayers();
   void minimizeToTray();
   Settings *options = nullptr;
 
@@ -36,6 +37,8 @@ private:
   QMenu menu;
   QSystemTrayIcon tray;
   QTimer refresh;
+  QTimer firstShow;
+  void showInitialPage();
   class ConnectionDot;
   ConnectionDot *pulse;
   QWidget *card;
