@@ -81,6 +81,8 @@ Three fresh jobs download the packaged artifacts. Windows tests the ZIP, install
 
 ### Publish from a version tag
 
+Before tagging, commit one to three short, player-facing bullets in `docs/changelog/v0.1.7.md`, replacing the example tag with the exact release tag. Start each bullet with `- `. GitHub Actions reads the file from the tagged commit. When using the Releases UI, paste the same notes into the description.
+
 Set the three-part application version in [CMakeLists.txt](../CMakeLists.txt) and push the change to `main`. A normal push builds and tests the packages without publishing a release. Plugin versions are independent.
 
 **Pushing a version tag publishes a public release.** Tag the exact commit you want to ship. For example, if the current commit is the tested source for version 0.1.0, run

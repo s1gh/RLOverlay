@@ -325,6 +325,10 @@ jobs:
           tag="$RELEASE_TAG"
           # Refuse to publish stale artifacts if the tag moved after checkout.
           test "$(gh api "repos/$GH_REPO/commits/tags/$tag" --jq .sha)" = "$GITHUB_SHA"
+          notes="$RUNNER_TEMP/release-notes.md"
+          gh api -H 'Accept: application/vnd.github.raw+json' \
+            "repos/$GH_REPO/contents/docs/changelog/$tag.md?ref=$GITHUB_SHA" > "$notes"
+          grep -Eq '^- [^[:space:]]' "$notes" || { echo "Missing changelog for $tag"; exit 1; }
           flags=()
           if [[ "$tag" == plugin-* ]]; then
             files=(*.rlplugin entry.json)
@@ -338,8 +342,11 @@ jobs:
           fi
           # Also support publishing an existing tag through the Releases UI.
           # Never overwrite assets that users may already have downloaded.
-          if gh release view "$tag" --json assets,isPrerelease > existing.json; then
+          if gh release view "$tag" --json assets,isPrerelease,body > existing.json; then
             if [[ "$tag" == plugin-* ]]; then jq -e '.isPrerelease' existing.json; fi
+            if ! jq -e '.body // "" | test("\\S")' existing.json >/dev/null; then
+              gh release edit "$tag" --notes-file "$notes"
+            fi
             present=0
             for file in "${files[@]}"; do
               if jq -e --arg name "$file" 'any(.assets[]; .name == $name)' existing.json >/dev/null; then
@@ -353,7 +360,7 @@ jobs:
               exit 1
             fi
           else
-            gh release create "$tag" --verify-tag --generate-notes "${flags[@]}" "${files[@]}"
+            gh release create "$tag" --verify-tag --notes-file "$notes" "${flags[@]}" "${files[@]}"
           fi
 
   registry-pr:

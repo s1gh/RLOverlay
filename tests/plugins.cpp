@@ -177,8 +177,12 @@ int main(int argc, char **argv) {
     CHECK(v->findChild<QLabel *>("speed")->text() == "90");
     auto *meter = v->findChild<QLabel *>("meter");
     CHECK(qFuzzyCompare(meter->property("fill").toDouble(), 90.0 / 216));
+    // The fast state can change while the speed still rounds to 144.
+    CHECK(update(143.9));
     CHECK(update(144));
     CHECK(v->findChild<QLabel *>("speed")->property("state") == "fast");
+    CHECK(update(143.9));
+    CHECK(v->findChild<QLabel *>("speed")->property("state") == "");
     CHECK(update(216));
     CHECK(meter->property("fill").toDouble() == 1.0);
     CHECK(v->resizeMode == ResizeMode::Responsive);

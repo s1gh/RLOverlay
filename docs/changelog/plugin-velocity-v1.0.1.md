@@ -1,0 +1,1 @@
+- Velocity now switches the fast-speed highlight on and off as the ball crosses 144 km/h, even when the rounded speed stays the same.

@@ -56,6 +56,8 @@ python tools/registry.py --package boost-tracker.rlplugin --repository owner/rep
 
 ## Publish a bundled widget
 
+Before tagging, commit one to three short, player-facing bullets in `docs/changelog/plugin-velocity-v1.0.1.md`, replacing the example tag with the exact release tag. Start each bullet with `- `. GitHub Actions reads the file from the tagged commit. When using the Releases UI, paste the same notes into the description.
+
 For example, change the `velocity` manifest version to `1.0.1` and merge that change. Tag that commit with `plugin-velocity-v1.0.1`. Push that tag to run the widget build.
 
 ```sh

@@ -24,10 +24,14 @@ local function rounded(value)
     return math.floor(value + 0.5)
 end
 
+local function fast(value)
+    return value ~= nil and value >= 144
+end
+
 local function render()
     shown = rounded(current)
     return {
-        speed = { text = shown, state = current and current >= 144 and "fast" or "" },
+        speed = { text = shown, state = fast(current) and "fast" or "" },
         unit = mph and "MPH" or "KM/H",
         meter = { fill = (current or 0) / 216 },
         peak = { text = rounded(peak), animation = peak and "pulse" or nil },
@@ -86,6 +90,7 @@ local function snapshot(match)
         return
     end
 
+    local wasFast = fast(current)
     current = match.ballSpeed
     if not replay and current and (not peak or current > peak) then
         if rounded(current) ~= rounded(peak) then
@@ -94,7 +99,7 @@ local function snapshot(match)
         peak = current
         saveRecords()
     end
-    if rounded(current) ~= shown then
+    if rounded(current) ~= shown or wasFast ~= fast(current) then
         return render()
     end
 end

@@ -211,9 +211,9 @@ void Settings::updatesPage(QVBoxLayout *body) {
   if (!r.version.isEmpty())
     host->addWidget(button(
         "Release notes ↗", "appReleases",
-        [] {
+        [r] {
           QDesktopServices::openUrl(
-              QUrl("https://github.com/s1gh/RLOverlay/releases/latest"));
+              QUrl("https://github.com/s1gh/RLOverlay/releases/tag/" + r.tag()));
         },
         "quiet"));
   if (upgrade) {
@@ -292,12 +292,14 @@ void Settings::updatesPage(QVBoxLayout *body) {
           release.repository, "source-" + id,
           [release] {
             QDesktopServices::openUrl(
-                QUrl("https://github.com/" + release.repository));
+                QUrl("https://github.com/" + release.repository +
+                     "/releases/tag/" + release.tag()));
           },
           "quiet");
       source->setText(source->fontMetrics().elidedText(
           release.repository, Qt::ElideMiddle, width() / 3));
-      source->setToolTip(release.repository);
+      source->setToolTip("Release notes for " + release.repository + " " +
+                         release.tag());
       line->addWidget(source);
       auto *take = button(
           existing ? "Update" : "Install", "update-" + id,
