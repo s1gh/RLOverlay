@@ -7,7 +7,7 @@
 ---@alias RL.Phase "none"|"unknown"|"lobby"|"countdown"|"live"|"paused"|"replay"|"ended"|"podium"
 ---@alias RL.Totals {blue: number, orange: number}
 
----@alias RL.Animation "fade"|"pop"|"slam"|"shake"|"pulse"|"flash"|"slideIn"|"bounce"|"shockwave"|"glow"|"burst"
+---@alias RL.Animation "fade"|"pop"|"slam"|"shake"|"pulse"|"flash"|"slideIn"|"bounce"|"shockwave"|"glow"|"burst"|"embers"
 
 ---@class RL.Label
 ---@field text? string|number

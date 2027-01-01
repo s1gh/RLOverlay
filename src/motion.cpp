@@ -11,12 +11,14 @@ Preset animationPreset(const QString &name) {
       {"pulse", Preset::Pulse},         {"flash", Preset::Flash},
       {"slideIn", Preset::SlideIn},     {"bounce", Preset::Bounce},
       {"shockwave", Preset::Shockwave}, {"glow", Preset::Glow},
-      {"burst", Preset::Burst}};
+      {"burst", Preset::Burst},         {"embers", Preset::Embers}};
   return presets.value(name, Preset::None);
 }
 
 static int duration(Preset preset) {
   switch (preset) {
+  case Preset::Embers:
+    return 2000;
   case Preset::Shockwave:
     return 540;
   case Preset::Burst:
@@ -174,6 +176,28 @@ void LabelEffect::draw(QPainter *p) {
     p->restore();
     return;
   }
+  case Preset::Embers:
+    p->drawPixmap(offset - center, image);
+    p->setRenderHint(QPainter::Antialiasing);
+    p->setPen(Qt::NoPen);
+    for (int i = 0; i < (quality ? 24 : 12); ++i) {
+      double u = (t - .03 * (i % 7)) / (.62 + .04 * (i % 5));
+      if (u <= 0 || u >= 1)
+        continue;
+      p->save();
+      p->translate(
+          (i % 2 ? 1 : -1) *
+              (.25 + .011 * (i * 13 % 20) + .03 * std::sin(i + u * 5)) *
+              box.width(),
+          (u * (.45 + .55 * u) - .5) * box.height());
+      p->rotate(22 * std::sin(i + u * 6));
+      p->setOpacity(std::sin(u * std::numbers::pi));
+      p->setBrush(i % 3 ? QColor(255, 82, 73) : QColor(255, 184, 115));
+      p->drawPolygon(QPolygonF{{0, -6}, {1.4, 0}, {0, 3}, {-1.4, 0}});
+      p->restore();
+    }
+    p->restore();
+    return;
   case Preset::Burst:
     sparks(p, t, box.size(), quality);
     break;

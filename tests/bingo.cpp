@@ -88,6 +88,32 @@ struct BingoTest {
                 {"stats", QJsonObject{{"goals", 1}}}});
     pump(2);
     CHECK(solo.sequence == 1 && solo.pending.isEmpty());
+    auto snapshot = solo.board;
+    auto squares = snapshot["card"].toArray();
+    auto me = snapshot["players"].toArray()[0].toObject();
+    auto progress = me["progress"].toArray();
+    for (int n : {0, 1, 2, 3, 4, 5, 9, 20})
+      progress[n] = squares[n].toObject()["target"];
+    me["progress"] = progress;
+    snapshot["players"] = QJsonArray{me};
+    snapshot["winner"] = "Alex";
+    solo.receive(snapshot);
+    solo.render(widget);
+    CHECK(widget.error.isEmpty());
+    auto *banner = widget.findChild<QLabel *>("victory");
+    CHECK(!banner->isHidden() && solo.celebration.isActive());
+    if (auto path = qEnvironmentVariable("TEST_BINGO_VICTORY"); !path.isEmpty())
+      CHECK(widget.grab().save(path));
+    solo.celebration.stop();
+    solo.receive(snapshot);
+    solo.render(widget);
+    CHECK(banner->isHidden() && !solo.celebration.isActive());
+    CHECK(widget.findChild<QLabel *>("footer")->text().contains("Row 1"));
+    for (int n = 0; n < 5; ++n)
+      CHECK(widget.findChild<QLabel *>("cell" + QString::number(n))
+                ->property("state") == "win");
+    if (auto path = qEnvironmentVariable("TEST_BINGO_FINISH"); !path.isEmpty())
+      CHECK(widget.grab().save(path));
     server.closeWriteChannel();
     CHECK(server.waitForFinished(3000));
   }
@@ -164,17 +190,156 @@ struct BingoTest {
     b.render(plugin);
     CHECK(plugin.error.isEmpty());
     CHECK(plugin.findChild<QLabel *>("title")->text().contains("SOLO"));
+    auto diagonal = progress;
+    for (int i : {0, 6, 12, 18, 24})
+      diagonal[i] = 1;
+    auto winner = me;
+    winner["progress"] = diagonal;
+    solo["players"] = QJsonArray{winner};
     solo["winner"] = "Sam";
     b.receive(solo);
     b.render(plugin);
     CHECK(plugin.findChild<QLabel *>("footer")->text().contains("Sam won"));
+    CHECK(!plugin.findChild<QLabel *>("victory")->isHidden());
+    CHECK(cell->cursor().shape() == Qt::ArrowCursor);
+    QTest::mouseClick(cell, Qt::RightButton);
+    CHECK(b.pending.isEmpty());
+    b.render(plugin, false);
+    CHECK(plugin.findChild<QLabel *>("victory")->isHidden());
+    CHECK(cell->property("state") == "win");
+    CHECK(plugin.findChild<QLabel *>("footer")->text().contains("Diagonal"));
+    auto team = solo;
+    team["mode"] = "coop";
+    team["winner"] = "team";
+    team["players"] = QJsonArray{winner, winner};
+    b.receive(team);
+    b.render(plugin, false);
+    CHECK(plugin.findChild<QLabel *>("title")->text().contains("TEAM WIN"));
+    auto rival = winner;
+    rival["id"] = 1;
+    rival["name"] = "Alex";
+    auto duel = state;
+    duel["mode"] = "versus";
+    auto opponent = rival;
+    auto almost = diagonal;
+    almost[24] = 0;
+    opponent["progress"] = progress;
+    opponent["connected"] = true;
+    duel["players"] = QJsonArray{me, opponent};
+    b.receive(duel);
+    CHECK(!b.activity.isActive());
+    opponent["progress"] = almost;
+    duel["players"] = QJsonArray{me, opponent};
+    b.receive(duel);
+    b.render(plugin, false);
+    auto *title = plugin.findChild<QLabel *>("title");
+    auto *footer = plugin.findChild<QLabel *>("footer");
+    CHECK(title->text() == "RIVAL MATCH POINT");
+    CHECK(footer->text() == "Alex claimed 3 squares");
+    b.showActivity = false;
+    b.render(plugin);
+    CHECK(!footer->text().contains("claimed"));
+    b.showActivity = true;
+    opponent["connected"] = false;
+    duel["players"] = QJsonArray{me, opponent};
+    b.receive(duel);
+    b.render(plugin);
+    CHECK(footer->text() == "Alex disconnected");
+    opponent["connected"] = true;
+    auto local = me;
+    local["progress"] = almost;
+    duel["players"] = QJsonArray{local, opponent};
+    b.receive(duel);
+    b.render(plugin);
+    CHECK(footer->text() == "Alex reconnected");
+    CHECK(title->text() == "MATCH POINT");
+    auto *last = plugin.findChild<QLabel *>("cell24");
+    CHECK(last->property("state") == "claimPoint");
+    CHECK(last->cursor().shape() == Qt::PointingHandCursor);
+    duel["mode"] = "lockout";
+    QJsonObject tied;
+    for (int i = 0; i < 24; ++i)
+      tied[QString::number(i)] = i % 2;
+    duel["owners"] = tied;
+    b.receive(duel);
+    b.render(plugin, false);
+    CHECK(title->text() == "SUDDEN DEATH");
+    CHECK(last->property("state") == "claimPoint");
+    CHECK(!b.activity.isActive());
+    auto loss = solo;
+    loss["mode"] = "versus";
+    loss["players"] = QJsonArray{me, rival};
+    loss["winner"] = "Alex";
+    loss["rematchBy"] = -1;
+    b.receive(state);
+    b.receive(loss);
+    b.render(plugin);
+    CHECK(plugin.findChild<QLabel *>("victory")->isHidden());
+    CHECK(plugin.findChild<QLabel *>("footer")->text().contains("Alex won"));
+    CHECK(cell->property("state") == "rival");
+    CHECK(b.impact.isActive());
+    b.impact.stop();
+    b.render(plugin);
+    auto *defeat = plugin.findChild<QLabel *>("defeat");
+    auto *recap = plugin.findChild<QLabel *>("recap");
+    CHECK(!defeat->isHidden() && !recap->text().contains("one square"));
+    CHECK(plugin.findChild<QLabel *>("champion")->text().contains("Alex wins"));
+    auto close = me;
+    diagonal[24] = 0;
+    close["progress"] = diagonal;
+    loss["players"] = QJsonArray{close, rival};
+    b.receive(loss);
+    b.render(plugin);
+    CHECK(recap->text().contains("one square"));
+    b.render(plugin, false);
+    CHECK(defeat->isHidden());
+    b.rematch();
+    b.rematch();
+    b.receive(loss);
+    CHECK(b.pending.size() == 1 && b.pending.head().value("type") == "rematch");
+    b.receive({{"type", "ack"}, {"seq", 3}});
+    loss["rematchBy"] = 0;
+    b.receive(loss);
+    CHECK(b.requestedRematch());
+    b.rematch();
+    CHECK(b.pending.size() == 1 && !b.pending.head().value("checked").toBool());
+    b.receive({{"type", "ack"}, {"seq", 4}});
+    loss["rematchBy"] = -1;
+    loss["mode"] = "lockout";
+    QJsonObject owners;
+    for (int i = 0; i < 13; ++i)
+      owners[QString::number(i)] = 1;
+    loss["owners"] = owners;
+    b.receive(loss);
+    b.render(plugin);
+    CHECK(plugin.findChild<QLabel *>("footer")->text().contains("13 squares"));
+    CHECK(cell->property("state") == "rival");
+    CHECK(!recap->text().contains("one square"));
+    for (int i = 13; i < 25; ++i)
+      owners[QString::number(i)] = 0;
+    loss["owners"] = owners;
+    b.receive(loss);
+    b.render(plugin);
+    CHECK(recap->text().contains("one square"));
+    b.match = "previous";
     state["mode"] = "lockout";
     state["owners"] = QJsonObject{{"0", 1}};
     b.receive(state);
     b.render(plugin);
+    CHECK(b.match.isEmpty() && !b.celebration.isActive() && defeat->isHidden());
     CHECK(cell->property("state") == "locked");
     CHECK(plugin.error.isEmpty());
 
+    auto tracked = squares;
+    const QStringList kinds{"firstGoal", "fastGoal", "epicSave", "demolished",
+                            "comeback",  "crossbar", "slowGoal", "shutout"};
+    for (int i = 0; i < kinds.size(); ++i)
+      tracked[i] = QJsonObject{{"label", kinds[i]},
+                               {"stat", "manual"},
+                               {"detect", kinds[i]},
+                               {"target", 1}};
+    state["card"] = tracked;
+    b.receive(state);
     api.player = "Steam|123|0";
     Events events;
     auto send = [&](QString name, QJsonObject data = {}) {
@@ -209,7 +374,36 @@ struct BingoTest {
     game["bReplay"] = false;
     player["Goals"] = 2;
     tick();
+    send("StatfeedEvent",
+         {{"EventName", "EpicSave"},
+          {"MainTarget", QJsonObject{{"PrimaryId", "Steam|456|0"}}}});
+    CHECK(b.detected.isEmpty());
+    send("StatfeedEvent", {{"EventName", "EpicSave"}, {"MainTarget", player}});
+    send("StatfeedEvent", {{"EventName", "EpicSave"}, {"MainTarget", player}});
+    CHECK(b.detected == QJsonArray{2});
+    game["bOvertime"] = false;
+    tick();
+    send("GoalScored", {{"Scorer", player}, {"GoalSpeed", 105}});
+    CHECK(b.detected.contains(0) && b.detected.contains(1));
+    send("StatfeedEvent",
+         {{"EventName", "Demolish"}, {"SecondaryTarget", player}});
+    CHECK(b.detected.contains(3));
+    auto score = [&](int blue, int orange) {
+      game["Teams"] = QJsonArray{QJsonObject{{"TeamNum", 1}, {"Score", orange}},
+                                 QJsonObject{{"TeamNum", 0}, {"Score", blue}}};
+      tick();
+    };
+    score(0, 2);
+    score(2, 2);
+    CHECK(b.detected.contains(4));
+    send("CrossbarHit", {{"BallLastTouch", QJsonObject{{"Player", player}}}});
+    CHECK(b.detected.contains(5));
+    send("GoalScored", {{"Scorer", player}, {"GoalSpeed", 24}});
+    CHECK(b.detected.contains(6));
+    CHECK(b.pending.last().value("detected").toArray().size() == 7);
+    CHECK(!QJsonDocument(b.pending.last()).toJson().contains("Steam"));
     send("MatchEnded", {{"WinnerTeamNum", 0}});
+    CHECK(!b.detected.contains(7));
     CHECK(b.pending.size() == 2 &&
           b.pending.last().value("stats").toObject().value("won").toBool());
     b.leave();

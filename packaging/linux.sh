@@ -12,6 +12,11 @@ version=$(sed -n 's/^CMAKE_PROJECT_VERSION:STATIC=//p' build/CMakeCache.txt)
 out="$PWD/build/packages"
 mkdir -p "$out"
 work=$(mktemp -d "$PWD/build/package.XXXXXXXX")
+if [[ $mode == portable ]]; then
+    python3 packaging/appimage-runtime.py "$work/runtime"
+    # Keep the workflow credential out of the staged application and its tests.
+    unset GITHUB_TOKEN
+fi
 export RLO_STAGE="$work/stage"
 DESTDIR="$RLO_STAGE" cmake --install build --prefix /usr
 if [[ $mode == arch ]]; then
@@ -83,7 +88,6 @@ LAUNCH
 chmod +x "$appdir/AppRun"
 desktop-file-validate "$appdir/rloverlay.desktop"
 image="$out/RLOverlay-x86_64.AppImage"
-python3 packaging/appimage-runtime.py "$work/runtime"
 mksquashfs "$appdir" "$work/root.squashfs" -noappend -all-root -comp zstd -no-progress
 cat "$work/runtime" "$work/root.squashfs" > "$image"
 chmod +x "$image"

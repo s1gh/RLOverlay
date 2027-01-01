@@ -22,7 +22,7 @@ The hostname changes when the connector restarts. Check the logs again and updat
 
 Set a nonempty `TUNNEL_TOKEN` in Dokploy to select the remotely managed tunnel. Configure the public hostname in Cloudflare to route to `http://bingo:3000`. Enable WebSockets and avoid browser challenges on the desktop endpoint. Keep the token out of Git and desktop builds. A rejected token will fail the named connection without switching to a Quick Tunnel.
 
-Check `https://YOUR_HOST/health` and connect two clients to `wss://YOUR_HOST/v1/ws`. To test alone, choose **Solo → Start solo** in Bingo, claim an amber square, then undo it. Start a game, then redeploy with the same hostname and verify room recovery.
+Check `https://YOUR_HOST/health` and connect two clients to `wss://YOUR_HOST/v1/ws`. To test alone, choose **Solo → Start solo** in Bingo, claim a blue-outlined square, then undo it. Start a game, then redeploy with the same hostname and verify room recovery.
 
 ### Room storage
 
@@ -32,11 +32,21 @@ The named volume at /data stores one file per room. Each accepted change replace
 
 Edit [config/tiles.json](config/tiles.json) and rebuild to change the bundled defaults. For live editing in Dokploy, create a persistent file mount containing your custom `tiles.json` at `/app/config/tiles.json`. Keep that file outside the disposable Git checkout. For a different location set `BINGO_TILES` to the path inside the server.
 
-Each press of **Start game** reloads the file. Rooms already in play keep their saved tiles, including after a server restart. Invalid configuration prevents new deals until corrected. The host can retry Start in the same lobby. Check server logs for the tile number or JSON location.
+Each new deal, including a rematch, reloads the file. Rooms already in play keep their saved tiles, including after a server restart. Invalid configuration prevents new deals until corrected. The host can retry Start in the same lobby. Check server logs for the tile number or JSON location.
 
 Run `dotnet run -- --check-tiles config/tiles.json` from this directory, or `dotnet Server.dll --check-tiles` in the container. A nonzero exit means the file needs attention.
 
-These example entries illustrate the format. Keep at least 25 enabled entries in the complete file.
+Keep at least **25 distinct enabled challenges** in the complete file. All targets and time windows for one stat count as a single challenge. Wins and overtime wins share one slot. Each manual label counts separately. If you mounted an older custom catalog, add distinct challenges before upgrading.
+
+The dealer picks one variant of each eligible stat and fills the remaining slots with distinct manual challenges. A rematch prefers unused labels from the previous card. Solo, Co-op and Versus compare 96 arrangements by total difficulty across rows, columns and diagonals. Lockout uses a plain shuffle because it rewards any 13 squares. For example, 500 points in one match and 1,200 total points can appear on different cards, but never together.
+
+Manual tiles can have an optional **category**. A Standard 2v2 or 3v3 deal with the bundled catalog includes five personal plays (`play`), two scoring challenges (`finish`), two car or player sightings (`garage`), two unusual highlights (`wild`) and six things to watch for (`moment`, seven in Lockout). Enabling any of the optional `chat` tiles trades one moment for a chat sighting. Custom catalogs with missing categories fill any gaps from the remaining manual pool. The server never reads chat.
+
+Optional **difficulty** rates an entry from 1 (easy) to 3 (hard), default 2. **minTeamSize** is 1, 2 or 3, default 1. Assists always require at least two players on a team. Leave enough eligible objectives for your chosen playlist. Casual favors lower ratings and targets zero wild tiles, Standard two and Challenging three. Custom catalogs may fill missing slots from any remaining eligible category.
+
+The optional **detect** key on a manual square enables a matching client-side event detector. Use each key at most once. See [the bundled catalog](config/tiles.json) for supported keys and their intended meanings. A client can send `detected` as an array of zero-based card indices on its stats action. The server rejects indices without a detector. Ordinary manual claims still work if no signal arrives.
+
+Example entries
 
 ```json
 [
@@ -84,6 +94,8 @@ Send one JSON object per text message. Choose one opening message per connection
 {"type":"resume","code":"ABC234","token":"PRIVATE_TOKEN"}
 ```
 
+A create message accepts optional `teamSize` (1, 2 or 3, default 2) and `difficulty` (`casual`, `standard` or `challenging`, default `standard`). These settings control the deal for the whole room.
+
 The server sends a private session with code, player id, token and last accepted seq, followed by a state snapshot. Keep the token private. A resume replaces any previous connection for that player. Share only the room code. In multiplayer, player 0 starts the game after everyone joins. Membership locks at start.
 
 - solo deals a private card on creation. Skip the start message and send the first manual or stats action with seq 1. The session token still supports reconnects.
@@ -103,7 +115,11 @@ Each player sends sequential actions starting at 1. These examples are for the h
 
 Wait for ack before advancing seq. An error leaves seq unchanged. Repeating the last accepted seq returns ack without applying changes. After reconnect use the session seq to reconcile pending actions. Retry with backoff and jitter. Respond to WebSocket pings.
 
-State contains code, mode, revision, card, owners, winner and players. Render card in row-major order using zero-based indices. Compare each player's progress array to the corresponding card targets. Claims identify manual squares clicked by that player. Only that player may undo them before the win. Owners maps lockout square indices to player ids. Presence changes may reuse the current revision.
+After a win, send `{"type":"rematch","checked":true,"seq":N}` with the next sequence number to vote. Withdraw with `checked:false`. The state includes player IDs in `rematchVotes` and the first voter or -1 in `rematchBy`. When all players agree, the server deals a fresh card, clears round progress and increments `round`. Solo needs one vote. The room code, series wins, sessions and action sequences continue.
+
+Finished rounds expose `result.winningTiles`, `elapsedSeconds` and `matches`. Elapsed time includes breaks. Match IDs shared by multiple players count once. Player totals exclude the free center. A shared automatic square goes to the player whose report finished it. Only the current round and room wins persist.
+
+State contains code, mode, revision, card, owners, winner, rematchBy and players. Render card in row-major order using zero-based indices. Compare each player's progress array to the corresponding card targets. Claims identify manual squares clicked by that player. Only that player may undo them before the win. Owners maps lockout square indices to player ids. Presence changes may reuse the current revision.
 
 Send cumulative personal totals only when relevant stats change, including the final outcome. Use a consistent opaque match identifier across teammates. Ignore replays, spectators, practice and pre-room stats. Never send session keys in URLs, raw game packets or opponent identities. Clients are trusted to report honest gameplay.
 

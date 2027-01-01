@@ -134,7 +134,9 @@ class Hub
             string code;
             do { code = RandomNumberGenerator.GetString("ABCDEFGHJKLMNPQRSTUVWXYZ23456789", 6); }
             while (rooms.ContainsKey(code));
-            room = new Room { Code = code, Mode = r.Mode };
+            if (r.TeamSize is < 1 or > 3 || r.Difficulty is not ("casual" or "standard" or "challenging"))
+                throw new InvalidOperationException("invalid_card_options");
+            room = new Room { Code = code, Mode = r.Mode, TeamSize = r.TeamSize, Difficulty = r.Difficulty };
         } else if (r.Type is "join" or "resume" && rooms.TryGetValue(r.Code ?? "", out var existing))
             room = Copy(existing);
         else throw new InvalidOperationException("invalid_room");
@@ -156,7 +158,7 @@ class Hub
             id = room.Players.Count;
             room.Players.Add(new Member { Name = name, KeyHash = Hash(token) });
             // Deal before saving so a solo room is never open to joiners.
-            if (room.Mode == "solo") room.Card = TileCatalog.Deal(lockout: false);
+            if (room.Mode == "solo") room.Deal();
             Save(room);
         }
         peer.Code = room.Code;

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(RLOverlay VERSION 0.1.9 LANGUAGES CXX)
+project(RLOverlay VERSION 0.1.10 LANGUAGES CXX)
 find_package(ZLIB REQUIRED)
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -18,7 +18,7 @@ target_include_directories(overlay_widgets PUBLIC src PRIVATE ${LUA_INCLUDE_DIR}
 target_link_libraries(overlay_widgets PUBLIC keybindings Qt6::Sql Qt6::Widgets PRIVATE Qt6::Svg ZLIB::ZLIB ${LUA_LIBRARIES})
 
 qt_add_resources(overlay_widgets hudassets PREFIX "/" FILES
-  sdk/plugin.schema.json
+  sdk/plugin.schema.json plugins/bingo/cup.svg plugins/bingo/shield.svg
   fonts/FiraSansCondensed-HeavyItalic.ttf fonts/FiraSans-SemiBold.ttf assets/player-field.svg
   assets/platforms/steam.svg assets/platforms/epic.svg assets/platforms/switch.svg
   assets/platforms/xbox.svg assets/platforms/playstation.svg)

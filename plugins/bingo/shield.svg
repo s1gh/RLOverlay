@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="108" viewBox="0 0 120 108">
+ <defs>
+  <linearGradient id="silver" x2=".3" y2="1">
+   <stop stop-color="#fff"/><stop offset=".39" stop-color="#c5d2e2"/><stop offset=".44" stop-color="#667089"/><stop offset=".79" stop-color="#a5afc0"/><stop offset="1" stop-color="#505870"/>
+  </linearGradient>
+  <linearGradient id="steel" x2=".8" y2="1">
+   <stop stop-color="#51576b"/><stop offset=".55" stop-color="#242433"/><stop offset="1" stop-color="#11131d"/>
+  </linearGradient>
+ </defs>
+ <path fill="#ff3045" d="M54 4L42 49l16-3-12 31 11-5-4 32 26-58-17 5 14-46z"/>
+ <path fill="url(#silver)" d="M55 4L12 16l3 31q2 30 36 50l2-29-12 4 12-28-15 3zM73 8l36 12-6 34q-4 27-42 47l17-45-13 2 16-29-13 5z"/>
+ <path fill="url(#steel)" d="M51 14l-30 9 2 22q2 23 29 40l1-17-12 4 12-28-15 3zM72 17l27 9-5 26q-3 18-27 33l11-29-13 2 16-29-13 5z"/>
+ <path fill="#ff5965" d="M29 36l13 4-4 7 15-3-3 8-19-7zM78 36l14-3-2 10-19 5zM32 51l14 6-3 8-9-6zM77 52l12-3-4 9-10 5 3-7-6 1z"/>
+ <path stroke="#ffd2bd" stroke-width="1.8" fill="none" d="M55 4L38 47l15-3-12 28 12-4-2 28M73 8l-5 26 13-5-16 29 13-2-17 45"/>
+ <path fill="#ff8085" d="M59 34l5-18 2 9zM10 62L0 55l8 14zM107 66l12-11-8 15zM84 96l12-12-4 9zM23 80l-7-5 5 13z"/>
+</svg>

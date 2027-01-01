@@ -19,7 +19,8 @@ enum class Preset {
   Bounce,
   Shockwave,
   Glow,
-  Burst
+  Burst,
+  Embers
 };
 
 Preset animationPreset(const QString &name);

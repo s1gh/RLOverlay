@@ -2,7 +2,7 @@
   "$schema": "../../sdk/plugin.schema.json",
   "id": "bingo",
   "name": "Bingo",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "api": 1,
   "enabled": false,
   "requiresPlayer": true,
@@ -18,8 +18,9 @@
   "height": 316,
   "fadeMs": 0,
   "labels": [
-    {"id":"title","x":14,"y":5,"w":200,"h":28,"text":"BINGO"},
-    {"id":"count","x":218,"y":6,"w":156,"h":25,"center":true,"text":"CO-OP"},
+    {"id":"rush","svg":"rush.svg","x":223,"y":7,"w":55,"h":23,"visible":false},
+    {"id":"title","x":12,"y":5,"w":270,"h":28,"text":"BINGO"},
+    {"id":"count","x":285,"y":6,"w":96,"h":25,"center":true,"text":"CO-OP"},
     {"id":"footer","x":10,"y":286,"w":370,"h":24,"elide":true,"text":"Start a room in Plugins > Bingo"},
     {"id":"cell0","x":10,"y":37,"w":71,"h":46,"center":true,"text":"·"},
     {"id":"cell1","x":85,"y":37,"w":71,"h":46,"center":true,"text":"·"},
@@ -45,6 +46,14 @@
     {"id":"cell21","x":85,"y":237,"w":71,"h":46,"center":true,"text":"·"},
     {"id":"cell22","x":160,"y":237,"w":71,"h":46,"center":true,"text":"·"},
     {"id":"cell23","x":235,"y":237,"w":71,"h":46,"center":true,"text":"·"},
-    {"id":"cell24","x":310,"y":237,"w":71,"h":46,"center":true,"text":"·"}
+    {"id":"cell24","x":310,"y":237,"w":71,"h":46,"center":true,"text":"·"},
+    {"id":"victory","svg":"victory.svg","x":0,"y":0,"w":391,"h":316,"visible":false},
+    {"id":"cup","svg":"cup.svg","x":135,"y":40,"w":120,"h":108,"visible":false},
+    {"id":"defeat","svg":"defeat.svg","x":0,"y":0,"w":391,"h":316,"visible":false},
+    {"id":"shield","svg":"shield.svg","x":135,"y":40,"w":120,"h":108,"visible":false},
+    {"id":"medal","x":10,"y":9,"w":371,"h":30,"center":true,"visible":false},
+    {"id":"headline","x":10,"y":140,"w":371,"h":70,"center":true,"visible":false},
+    {"id":"champion","x":15,"y":205,"w":361,"h":35,"center":true,"elide":true,"visible":false},
+    {"id":"recap","x":10,"y":253,"w":371,"h":36,"center":true,"elide":true,"visible":false}
   ]
 }

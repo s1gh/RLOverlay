@@ -108,6 +108,7 @@ return {
 | `pop`, `pulse`, `slam` | 240 ms | Overshoot, gentle expansion or a hard landing |
 | `shake`, `flash` | 240 ms | Tilt and shake or a diagonal sweep of light across the artwork |
 | `bounce`, `glow` | 400 ms | Vertical bounce or a golden halo around the artwork |
+| `embers` | 2000 ms | Falling sparks along the sides of the artwork |
 | `burst` | 460 ms | Tapered sparks flying out from behind the artwork |
 | `shockwave` | 540 ms | Brief rebound with split waves moving out to both sides |
 

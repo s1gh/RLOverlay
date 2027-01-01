@@ -787,6 +787,171 @@ static void testDemoStreak() {
   }
 }
 
+static void testBingoCard(Launcher *launcher) {
+  QWebSocketServer server("Bingo", QWebSocketServer::NonSecureMode);
+  if (!server.listen(QHostAddress::LocalHost, 0))
+    return;
+  auto *panel = launcher->options;
+  auto button = [panel](QString id) {
+    return panel->findChild<QPushButton *>(id);
+  };
+  panel->findChild<QLineEdit *>("bingoUrl")
+      ->setText(QString("ws://127.0.0.1:%1/v1/ws").arg(server.serverPort()));
+  panel->findChild<QLineEdit *>("bingoName")->setText("Alex");
+  button("bingo-solo")->click();
+  button("bingo-1v1")->click();
+  button("bingo-challenging")->click();
+  QJsonObject claim, opening;
+  QWebSocket *peer = nullptr;
+  int connections = 0;
+  QObject::connect(&server, &QWebSocketServer::newConnection, &server, [&] {
+    auto *connection = server.nextPendingConnection();
+    peer = connection;
+    ++connections;
+    QObject::connect(connection, &QWebSocket::textMessageReceived, &server,
+                     [&](const QString &text) {
+                       auto message =
+                           QJsonDocument::fromJson(text.toUtf8()).object();
+                       if (message["type"] == "create")
+                         opening = message;
+                       if (message["type"] == "manual")
+                         claim = message;
+                     });
+    connection->setParent(&server);
+  });
+  button("createBingo")->click();
+  CHECK(QTest::qWaitFor([&] { return !opening.isEmpty(); }, 1500));
+  CHECK(opening["teamSize"] == 1 && opening["difficulty"] == "challenging");
+  auto send = [&](QJsonObject message) {
+    peer->sendTextMessage(QString::fromUtf8(
+        QJsonDocument(message).toJson(QJsonDocument::Compact)));
+  };
+  send({{"type", "session"},
+        {"seq", 0},
+        {"id", 0},
+        {"code", "ABC234"},
+        {"token", "test"}});
+  QJsonArray card, progress;
+  for (int i = 0; i < 25; ++i) {
+    const bool manual = i % 4 == 0 && i != 12;
+    const QString stat = i == 12 ? "free" : manual ? "manual" : "goals";
+    card.append(QJsonObject{{"label", "Wall goal"},
+                            {"stat", stat},
+                            {"target", manual || i == 12 ? 1 : i + 1}});
+    progress.append(i == 12 || i == 0 ? 1 : i < 4 ? i + 1 : 0);
+  }
+  auto update = [&](bool finished) {
+    QJsonObject me{{"id", 0},
+                   {"name", "Alex"},
+                   {"manual", finished ? 2 : 1},
+                   {"automatic", 3},
+                   {"wins", finished ? 1 : 0},
+                   {"connected", true},
+                   {"claims", QJsonArray{0}},
+                   {"progress", progress}};
+    send({{"type", "state"},
+          {"code", "ABC234"},
+          {"mode", "solo"},
+          {"round", 1},
+          {"teamSize", 1},
+          {"difficulty", "challenging"},
+          {"result",
+           finished ? QJsonValue(QJsonObject{{"elapsedSeconds", 247},
+                                             {"matches", 2},
+                                             {"winningTiles", QJsonArray{4}}})
+                    : QJsonValue(QJsonValue::Null)},
+          {"players", QJsonArray{me}},
+          {"winner",
+           finished ? QJsonValue("Alex") : QJsonValue(QJsonValue::Null)},
+          {"card", card},
+          {"owners", QJsonObject{}}});
+  };
+  update(false);
+  auto *stage = panel->findChild<QWidget *>("bingoCard");
+  auto *tile = stage->findChild<QLabel *>("cell4");
+  CHECK(QTest::qWaitFor(
+      [&] {
+        return tile->isVisible() && tile->property("state") == "claimPoint";
+      },
+      1500));
+  auto *area = panel->findChild<QScrollArea *>();
+  area->ensureWidgetVisible(tile);
+  auto *hit = launcher->childAt(tile->mapTo(launcher, tile->rect().center()));
+  CHECK(hit == tile && hit->cursor().shape() == Qt::PointingHandCursor);
+
+  QTest::mouseClick(hit, Qt::LeftButton);
+  CHECK(QTest::qWaitFor([&] { return !claim.isEmpty(); }, 1500));
+  CHECK(claim["type"] == "manual" && claim["index"] == 4 &&
+        claim["checked"].toBool());
+  send({{"type", "ack"}, {"seq", 1}});
+  progress[4] = 1;
+  update(true);
+  CHECK(
+      QTest::qWaitFor([&] { return button("bingoAgain")->isVisible(); }, 1500));
+  CHECK(!stage->isVisible());
+  button("bingoReview")->click();
+  CHECK(stage->isVisible() && tile->cursor().shape() == Qt::ArrowCursor);
+  button("bingoReview")->click();
+  CHECK(!stage->isVisible());
+  auto *summary = panel->findChild<QFrame *>("bingoResult");
+  CHECK(summary && summary->isVisible());
+  CHECK(
+      summary->findChild<QLabel *>("stepTitle")->text().contains("Wall goal"));
+  if (auto path = qEnvironmentVariable("TEST_BINGO_RESULT"); !path.isEmpty()) {
+    QTest::qWait(900);
+    CHECK(area->verticalScrollBar()->value() == 0);
+    CHECK(launcher->grab().save(path));
+  }
+  // A competitive loss keeps both players' contributions visible.
+  update(false);
+  CHECK(QTest::qWaitFor([&] { return stage->isVisible(); }, 1500));
+  auto mine = progress;
+  mine[4] = 0;
+  QJsonObject alex{{"connected", true}, {"id", 0},     {"name", "Alex"},
+                   {"progress", mine},  {"manual", 1}, {"automatic", 3},
+                   {"wins", 1}};
+  QJsonObject nova{{"connected", true}, {"id", 1},
+                   {"name", "Nova"},    {"progress", progress},
+                   {"manual", 2},       {"automatic", 3},
+                   {"wins", 2}};
+  send({{"type", "state"},
+        {"code", "ABC234"},
+        {"mode", "versus"},
+        {"round", 3},
+        {"teamSize", 2},
+        {"difficulty", "standard"},
+        {"winner", "Nova"},
+        {"rematchBy", -1},
+        {"players", QJsonArray{alex, nova}},
+        {"card", card},
+        {"owners", QJsonObject{}},
+        {"result", QJsonObject{{"elapsedSeconds", 353},
+                               {"matches", 2},
+                               {"winningTiles", QJsonArray{4}}}}});
+  CHECK(QTest::qWaitFor(
+      [&] {
+        return summary->isVisible() &&
+               button("bingoAgain")->text() == "Rematch";
+      },
+      1500));
+  if (auto path = qEnvironmentVariable("TEST_BINGO_LOSS"); !path.isEmpty()) {
+    QTest::qWait(600);
+    CHECK(launcher->grab().save(path));
+  }
+  update(false);
+  CHECK(QTest::qWaitFor([&] { return stage->isVisible(); }, 1500));
+  update(true);
+  CHECK(QTest::qWaitFor(
+      [&] {
+        return summary->isVisible() &&
+               button("bingoAgain")->text() == "Play again";
+      },
+      1500));
+  button("bingoAgain")->click();
+  CHECK(QTest::qWaitFor([&] { return connections == 2; }, 1500));
+  button("leaveBingo")->click();
+}
+
 static void testUpdates(Launcher *launcher) {
   QTemporaryDir temp;
   Api api;
@@ -1030,6 +1195,39 @@ void Focus::watch(QObject &owner, Gate &gate) {
     CHECK(solo);
     solo->click();
     CHECK(solo->isChecked() && create->text() == "Start solo");
+    auto *codeField = options->findChild<QLineEdit *>("bingoCode");
+    auto *joinButton = options->findChild<QPushButton *>("joinBingo");
+    CHECK(!codeField->isVisible() && !joinButton->isVisible());
+    auto capture = [=](const char *key) {
+      if (auto path = qEnvironmentVariable(key); !path.isEmpty()) {
+        auto size = launcher->size();
+        launcher->resize(1280, 800);
+        QCoreApplication::processEvents();
+        CHECK(launcher->grab().save(path));
+        launcher->resize(size);
+        QCoreApplication::processEvents();
+      }
+    };
+    auto *editBingo = options->findChild<QPushButton *>("editBingo");
+    if (!editBingo->isChecked())
+      editBingo->click();
+    capture("TEST_BINGO_FIELDS");
+    options->findChild<QLineEdit *>("bingoName")->setText("Alex");
+    options->findChild<QLineEdit *>("bingoUrl")
+        ->setText("wss://bingo.example.com");
+    editBingo->click();
+    capture("TEST_BINGO_SOLO");
+    options->findChild<QPushButton *>("bingo-join")->click();
+    CHECK(codeField->isVisible() && joinButton->isVisible() &&
+          !create->isVisible());
+    capture("TEST_BINGO_JOIN");
+    CHECK(solo->isChecked());
+    options->findChild<QPushButton *>("bingo-join")->click();
+    CHECK(solo->isChecked() && create->isVisible() && !joinButton->isVisible());
+    editBingo->click();
+    CHECK(options->findChild<QLineEdit *>("bingoUrl")->isVisible() ==
+          editBingo->isChecked());
+    editBingo->click();
     versus->click();
     CHECK(!solo->isChecked() && create->text() == "Create room");
     CHECK(!coop->isChecked() && versus->isChecked() && !lockout->isChecked());
@@ -1040,6 +1238,7 @@ void Focus::watch(QObject &owner, Gate &gate) {
       QCoreApplication::processEvents();
       CHECK(launcher->grab().save(path));
     }
+    testBingoCard(launcher);
     options->findChild<QPushButton *>("togglePlugin")->click();
     options->findChild<QPushButton *>("done")->click();
     CHECK(home->isVisible() && launcher->isVisible());

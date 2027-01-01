@@ -6,12 +6,13 @@
 class WidgetPreview final : public QWidget {
 public:
   WidgetPreview(Plugins &plugins, QString id, const QJsonObject &display,
-                QString profile, Appearance appearance);
+                QString profile, Appearance appearance, bool showFrame = true);
   Plugin &sample() { return *widget; }
   const Plugin &sample() const { return *widget; }
 
 private:
   const QString rendering;
+  const bool framed;
   Appearance look;
   Api game;
   Motion motion;

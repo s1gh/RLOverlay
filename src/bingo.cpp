@@ -12,6 +12,21 @@ static QByteArray encode(const QJsonObject &value) {
 
 Bingo::Bingo() {
   write = [this](QString text) { socket.sendTextMessage(text); };
+  activity.setSingleShot(true);
+  connect(&activity, &QTimer::timeout, this, [this] {
+    if (changed)
+      changed();
+  });
+  impact.setSingleShot(true);
+  connect(&impact, &QTimer::timeout, this, [this] {
+    if (changed)
+      changed();
+  });
+  celebration.setSingleShot(true);
+  connect(&celebration, &QTimer::timeout, this, [this] {
+    if (changed)
+      changed();
+  });
   heartbeat.setInterval(25000);
   connect(&heartbeat, &QTimer::timeout, this, [this] {
     if (waitingPong) {
@@ -59,7 +74,8 @@ void Bingo::notify(QString text) {
     changed();
 }
 
-void Bingo::enter(QString address, QString name, QString mode, QString code) {
+void Bingo::enter(QString address, QString name, QString mode, QString code,
+                  int teamSize, QString difficulty) {
   if (active())
     return;
   url = QUrl(address.trimmed(), QUrl::StrictMode);
@@ -86,6 +102,8 @@ void Bingo::enter(QString address, QString name, QString mode, QString code) {
   } else {
     opening["type"] = "create";
     opening["mode"] = mode;
+    opening["teamSize"] = teamSize;
+    opening["difficulty"] = difficulty;
   }
   connectRoom();
 }
@@ -99,6 +117,7 @@ void Bingo::connectRoom() {
 }
 
 void Bingo::offline() {
+  activity.stop();
   heartbeat.stop();
   if (!active() || retry.isActive())
     return;
@@ -114,6 +133,9 @@ void Bingo::offline() {
 }
 
 void Bingo::leave() {
+  activity.stop();
+  celebration.stop();
+  impact.stop();
   heartbeat.stop();
   opening = board = totals = {};
   ready = sending = false;
@@ -131,6 +153,58 @@ void Bingo::leave() {
 
 bool Bingo::playing() const {
   return board.value("card").toArray().size() == 25;
+}
+
+// Compare live snapshots once for both views. A resumed session supplies a new
+// baseline.
+void Bingo::updateActivity(const QJsonObject &next) {
+  const auto before = board.value("players").toArray();
+  const auto after = next.value("players").toArray();
+  const auto card = next.value("card").toArray();
+  if (before.size() != after.size() ||
+      board.value("card") != next.value("card")) {
+    activity.stop();
+    return;
+  }
+  const bool shared = next.value("mode") == "coop";
+  for (int i = 0; i < after.size(); ++i) {
+    if (i == player)
+      continue;
+    const auto old = before.at(i).toObject(), peer = after.at(i).toObject();
+    const auto name = peer.value("name").toString();
+    if (old.value("connected") != peer.value("connected")) {
+      notice = name + (peer.value("connected").toBool() ? " reconnected"
+                                                        : " disconnected");
+      activity.start(3000);
+      return;
+    }
+    const auto previous = old.value("progress").toArray(),
+               progress = peer.value("progress").toArray();
+    if (previous.size() != 25 || progress.size() != 25)
+      continue;
+    QStringList earned;
+    for (int j = 0; j < 25; ++j) {
+      const auto tile = card.at(j).toObject();
+      const auto target = tile.value("target").toInt();
+      if (previous.at(j).toInt() >= target && progress.at(j).toInt() < target)
+        activity.stop();
+      if (previous.at(j).toInt() >= target || progress.at(j).toInt() < target)
+        continue;
+      // Shared automatic progress cannot identify a single contributor.
+      if (shared && !peer.value("claims").toArray().contains(j))
+        continue;
+      earned << tile.value("shortLabel")
+                    .toString(tile.value("label").toString())
+                    .replace('\n', ' ');
+    }
+    if (earned.isEmpty())
+      continue;
+    notice = name + (earned.size() == 1
+                         ? " claimed " + earned.first()
+                         : QString(" claimed %1 squares").arg(earned.size()));
+    activity.start(2700);
+    return;
+  }
 }
 
 void Bingo::receive(const QJsonObject &data) {
@@ -190,16 +264,52 @@ void Bingo::receive(const QJsonObject &data) {
     return;
   if (!ready)
     deadline.stop();
+  if (ready && playing() && !finished() && card.size() == 25 &&
+      data.value("winner").toString().isEmpty() &&
+      data.value("mode") == board.value("mode"))
+    updateActivity(data);
+  else
+    activity.stop();
   ready = true;
   delay = 1000;
+  const bool firstWin =
+      !finished() && !data.value("winner").toString().isEmpty();
+  if (finished() && data.value("winner").toString().isEmpty()) {
+    match.clear();
+    account.clear();
+    totals = {};
+  }
+  if (board.value("card") != data.value("card")) {
+    detectors.clear();
+    for (int i = 0; i < card.size(); ++i) {
+      const auto key = card.at(i).toObject().value("detect").toString();
+      if (!key.isEmpty())
+        detectors.insert(key, i);
+    }
+  }
   board = data;
-  if (!board.value("winner").toString().isEmpty()) {
+  if (!finished()) {
+    celebration.stop();
+    impact.stop();
+  }
+  if (firstWin) {
+    const bool lost =
+        (data.value("mode") == "versus" || data.value("mode") == "lockout") &&
+        data.value("winner") != players.at(player).toObject().value("name");
+    if (lost)
+      impact.start(480);
+    celebration.start(lost ? 3300 : 2800);
     pending.clear();
     sending = false;
     deadline.stop();
   }
   notify({});
   flush();
+}
+
+void Bingo::rematch() {
+  if (canRematch())
+    queue({{"type", "rematch"}, {"checked", !requestedRematch()}});
 }
 
 void Bingo::queue(QJsonObject action) {
@@ -224,16 +334,87 @@ void Bingo::start() {
     queue({{"type", "start"}});
 }
 
-void Bingo::claim(int index, bool mark) {
+Bingo::Action Bingo::actionFor(int index) const {
   const auto card = board.value("card").toArray();
-  if (!ready || !playing() || index < 0 || index >= card.size() ||
-      !board.value("winner").toString().isEmpty() ||
+  if (!interactive() || index < 0 || index >= card.size() ||
       card.at(index).toObject().value("stat") != "manual")
-    return;
+    return Action::None;
   const auto me = board.value("players").toArray().at(player).toObject();
-  if (mark == me.value("claims").toArray().contains(index))
+  if (me.value("claims").toArray().contains(index))
+    return Action::Undo;
+  if (board.value("owners").toObject().contains(QString::number(index)) ||
+      me.value("progress").toArray().at(index).toInt() > 0)
+    return Action::None;
+  return Action::Claim;
+}
+
+void Bingo::claim(int index, bool mark) {
+  if (actionFor(index) != (mark ? Action::Claim : Action::Undo))
     return;
   queue({{"type", "manual"}, {"index", index}, {"checked", mark}});
+}
+
+// Only send card indices. Names, player IDs and event payloads stay local.
+void Bingo::detectPlays(const Api &api, const QList<Event> &batch, bool won) {
+  auto mark = [this](const QString &key) {
+    const int index = detectors.value(key, -1);
+    if (index >= 0 && !detected.contains(index))
+      detected.append(index);
+  };
+  static const QHash<QString, QString> personal{{"AerialGoal", "aerial"},
+                                                {"PoolShot", "poolShot"},
+                                                {"BackwardsGoal", "backwards"},
+                                                {"MVP", "mvp"},
+                                                {"EpicSave", "epicSave"}};
+  for (const auto &event : batch) {
+    const auto &data = event.data;
+    auto mine = [&](const QString &key) {
+      return data.value(key).toObject().value("isMe").toBool();
+    };
+    if (event.name == "GoalScored") {
+      const double speed = data.value("speed").toDouble();
+      if (speed > 0 && speed <= 25)
+        mark("slowGoal");
+      if (speed > 100 && mine("scorer"))
+        mark("fastGoal");
+    } else if (event.name == "FirstGoal" && mine("scorer"))
+      mark("firstGoal");
+    else if (event.name == "PlayerDemolished" && mine("victim"))
+      mark("demolished");
+    else if (event.name == "CrossbarHit" && mine("lastTouch"))
+      mark("crossbar");
+    else if (event.name == "TurtleGoal")
+      mark("turtle");
+    else if (event.name == "OwnGoal")
+      mark("ownGoal");
+    else if (event.name == "LowFive")
+      mark("lowFive");
+    else if (personal.contains(event.name) && mine("player"))
+      mark(personal.value(event.name));
+  }
+  const int side = api.me.value("TeamNum").toInt(-1);
+  if (side != 0 && side != 1)
+    return;
+  int us = -1, them = -1;
+  for (const auto &entry :
+       api.state.value("Game").toObject().value("Teams").toArray()) {
+    const auto team = entry.toObject();
+    const int id = team.value("TeamNum").toInt(-1);
+    if (id == side)
+      us = team.value("Score").toInt(-1);
+    if (id == 1 - side)
+      them = team.value("Score").toInt(-1);
+  }
+  if (us < 0 || them < 0)
+    return;
+  if (them - us >= 2)
+    trailedByTwo = true;
+  if (trailedByTwo && us == them && us >= 2)
+    mark("comeback");
+  if (qMax(us, them) == 7 && qMin(us, them) == 1)
+    mark("sevenOne");
+  if (won && them == 0 && us > 0 && !trailedByTwo)
+    mark("shutout");
 }
 
 void Bingo::observe(const Profile &profile, const QList<Event> &batch) {
@@ -248,6 +429,8 @@ void Bingo::observe(const Profile &profile, const QList<Event> &batch) {
       if (!id.isEmpty() && id != match) {
         match = id;
         account = api.player;
+        trailedByTwo = false;
+        detected = {};
         totals = {};
       }
     }
@@ -262,6 +445,8 @@ void Bingo::observe(const Profile &profile, const QList<Event> &batch) {
   if (game.value("bReplay").toBool() && !won)
     return;
   auto next = totals;
+  if (next.isEmpty())
+    next["score"] = 0;
   for (const auto key :
        {"Goals", "Assists", "Saves", "Shots", "Demos", "Score"}) {
     const auto lower = QString(key).toLower();
@@ -273,7 +458,11 @@ void Bingo::observe(const Profile &profile, const QList<Event> &batch) {
     next["won"] = true;
   if (game.value("bOvertime").toBool())
     next["overtime"] = true;
-  if (next == totals)
+  const auto prior = detected.size();
+  if (!detectors.isEmpty())
+    detectPlays(api, batch, won);
+  // Count even a match that has not yet produced any personal stats.
+  if (next == totals && prior == detected.size())
     return;
   totals = next;
   const auto id =
@@ -283,6 +472,8 @@ void Bingo::observe(const Profile &profile, const QList<Event> &batch) {
           .toHex();
   QJsonObject action{
       {"type", "stats"}, {"match", QString::fromLatin1(id)}, {"stats", next}};
+  if (!detected.isEmpty())
+    action["detected"] = detected;
   if (pending.size() > int(sending) &&
       pending.back().value("match") == action.value("match"))
     pending.back() = action;
@@ -290,26 +481,43 @@ void Bingo::observe(const Profile &profile, const QList<Event> &batch) {
     queue(action);
 }
 
-void Bingo::render(Plugin &plugin) {
+void Bingo::render(Plugin &plugin, bool animate) {
   if (!playing())
     return;
   auto payload = board;
   payload["me"] = player;
   payload["online"] = ready;
-  plugin.deliver("BingoState", payload, false);
+  if (showActivity && activity.isActive())
+    payload["notice"] = notice;
+  payload["impact"] = animate && impact.isActive();
+  payload["celebrating"] = animate && celebration.isActive();
+  payload["launcher"] = !plugin.isWindow();
+  plugin.deliver("BingoState", payload, animate);
   for (int i = 0; i < 25; ++i) {
-    const bool manual = board.value("card").toArray().at(i).toObject().value(
-                            "stat") == "manual";
+    const auto action = actionFor(i);
     if (auto *label = plugin.findChild<QLabel *>("cell" + QString::number(i))) {
       label->setProperty("square", i);
       label->installEventFilter(this);
-      label->setCursor(manual ? Qt::PointingHandCursor : Qt::ArrowCursor);
-      label->setToolTip(board.value("card")
-                            .toArray()
-                            .at(i)
-                            .toObject()
-                            .value("label")
-                            .toString());
+      label->setCursor(action != Action::None ? Qt::PointingHandCursor
+                                              : Qt::ArrowCursor);
+      auto tip = board.value("card")
+                     .toArray()
+                     .at(i)
+                     .toObject()
+                     .value("label")
+                     .toString();
+      if (action == Action::Claim) {
+        if (board.value("card")
+                .toArray()
+                .at(i)
+                .toObject()
+                .value("detect")
+                .isString())
+          tip += "\nTracked automatically when reported";
+        tip += "\nLeft-click to claim";
+      } else if (action == Action::Undo)
+        tip += "\nRight-click to undo";
+      label->setToolTip(tip);
     }
   }
 }

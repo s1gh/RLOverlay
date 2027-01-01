@@ -44,6 +44,7 @@ jobs:
           persist-credentials: false
       - run: python3 -m unittest discover -s tests -p test_registry.py
       - run: python3 -m unittest discover -s tests -p test_release.py
+      - run: python3 -m unittest discover -s tests -p test_appimage_runtime.py
       - run: python3 tools/registry.py --fetch
 
   plugin:
@@ -248,6 +249,8 @@ jobs:
       - name: Build the AppImage and archive
         if: "!cancelled() && steps.compile.outcome == 'success'"
         shell: bash
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: bash packaging/linux.sh portable
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

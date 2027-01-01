@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="391" height="316" viewBox="0 0 391 316">
+ <defs>
+  <radialGradient id="night" cx=".5" cy=".28" r=".67">
+   <stop stop-color="#962034"/><stop offset=".38" stop-color="#401b29"/><stop offset=".8" stop-color="#14151f"/><stop offset="1" stop-color="#0e111a"/>
+  </radialGradient>
+  <linearGradient id="cut" x2="0" y2="1">
+   <stop stop-color="#ff4858"/><stop offset="1" stop-color="#792938" stop-opacity=".06"/>
+  </linearGradient>
+ </defs>
+ <rect x=".5" y=".5" width="390" height="315" rx="12" fill="url(#night)" stroke="#8b3946"/>
+ <path fill="#ff344c" opacity=".11" d="M2 32l160 64L2 61zM41 1l133 80L87 1zM390 37L227 91 358 1h22q10 0 10 10zM389 84L211 97l178 29zM1 132l164-31L1 181zM389 220L234 111l155 75z"/>
+ <path fill="url(#cut)" opacity=".62" d="M1 11L128 79 1 29zM1 96l96 3L1 108zM390 41L256 87l134-35zM390 128l-95-21 95 36zM19 314l74-102-58 102zM385 303l-72-83 76 66z"/>
+ <path fill="#ff5861" d="M43 55l29 11-13-3zM321 54l40-20-14 10zM111 136l-47 19 12-8zM301 139l24 7 12 8zM25 238l30-28-19 21zM345 217l23 21-11-7zM137 246h118l-59 2z"/>
+ <path stroke="#e9525d" stroke-width="2" fill="none" d="M13 25V13h40m285 0h40v12M13 291v12h40m285 0h40v-12"/>
+</svg>

@@ -71,7 +71,7 @@ private:
   void ask(const QString &question, std::function<void()> action);
   void refreshPluginOptions(const QString &notice);
   void pluginPage(QVBoxLayout *body);
-  void bingoPage(QVBoxLayout *body);
+  void bingoPage(QVBoxLayout *body, QHBoxLayout *actions);
   void updatesPage(QVBoxLayout *body);
   QPushButton *autoCheck = nullptr;
   QPushButton *automaticUpdatesButton();

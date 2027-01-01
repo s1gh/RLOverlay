@@ -1,8 +1,31 @@
-#panel { background: rgba(10, 19, 34, 238); border: 1px solid #334863; border-radius: 12px; }
-QLabel { color: #e5eefb; background: #1b2b42; border-radius: 5px; font: 600 12px "Fira Sans"; }
-QLabel[state="manual"] { color: #ffcd7b; background: #392f24; border: 1px solid #735535; }
-QLabel[state="done"] { background: #72e2bd; color: #092a27; }
-QLabel[state="locked"] { background: #983f52; color: #fff1ed; }
+#panel { background: rgba(9, 18, 33, 248); border: 1px solid #3b526d; border-radius: 12px; }
+QLabel { color: #dbe8f7; background: #1c2d44; border-radius: 5px; font: 600 12px "Fira Sans"; }
+QLabel[state="manual"] { color: #b8e6ff; background: #152a42; border: 1px solid #64bffa; }
+QLabel[state="manual"]:hover { background: #22557c; border-color: #c4edff; color: #f3fbff; }
+QLabel[state="done"] { background: #16443f; color: #a3f1d0; border-bottom: 3px solid #50c99e; }
+QLabel[state="locked"] { background: #452639; color: #ffbfcb; border-bottom: 3px solid #dc708a; }
+QLabel[state="win"] { background: #ffdb79; color: #241a0a; border-bottom: 3px solid #df922a; }
+QLabel[state="rival"] { background: #863d56; color: #fff0f4; border-bottom: 3px solid #ff94a8; }
+QLabel[state="inactive"] { color: #afc0d6; background: #18273c; }
 #title { background: transparent; font: italic 900 22px "Fira Sans Condensed"; color: #f2f8ff; }
-#count { color: #72e2bd; background: transparent; font: 600 13px "Fira Sans"; }
+#title[state="victor"], #footer[state="victor"] { color: #ffdc85; }
+#title[state="over"] { color: #ffc0cc; }
+#count { color: #b7cce6; background: #192c43; font: 600 13px "Fira Sans"; }
 #footer { background: transparent; color: #c1d3ea; font: 600 12px "Fira Sans"; }
+#victory, #cup, #medal, #headline, #champion, #recap { background: transparent; }
+#medal { color: #ffe29d; letter-spacing: 3px; font: 600 12px "Fira Sans"; }
+#headline { color: #fff3c7; font: italic 900 62px "Fira Sans Condensed"; }
+#champion { color: #ffce64; font: italic 900 25px "Fira Sans Condensed"; }
+#recap { color: #d6e7fb; font: 600 15px "Fira Sans"; }
+#defeat, #shield { background: transparent; }
+#medal[state="over"] { color: #ffa1a6; letter-spacing: 2px; }
+#headline[state="over"] { color: #f5f6fa; }
+#champion[state="over"] { color: #ff8a90; }
+#footer[state="over"] { color: #ffc0cc; }
+#rush { background: transparent; }
+#title[state="point"], #title[state="sudden"] { color: #ffdc85; }
+#title[state="danger"] { color: #ff9ca9; font-size: 20px; }
+#footer[state="notice"] { color: #bce9ff; background: #1c3854; padding-left: 7px; }
+QLabel[state="winPoint"] { background: #392f23; color: #ffe6a5; border: 2px solid #ffce64; }
+QLabel[state="claimPoint"] { background: #193954; color: #d2efff; border: 1px solid #7dcbff; border-bottom: 3px solid #ffce64; }
+QLabel[state="claimPoint"]:hover { background: #275578; color: white; }

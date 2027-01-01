@@ -140,7 +140,8 @@ void Settings::pluginPage(QVBoxLayout *body) {
   auto *headerRows = new QVBoxLayout(header);
   headerRows->setContentsMargins(0, 0, 0, 0);
   headerRows->setSpacing(details->spacing());
-  header->setMinimumHeight(52 + 32 + 32 + 2 * details->spacing());
+  if (id != "bingo")
+    header->setMinimumHeight(52 + 32 + 32 + 2 * details->spacing());
   header->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
   details->addWidget(header);
   auto *heading = row(headerRows);
@@ -162,7 +163,7 @@ void Settings::pluginPage(QVBoxLayout *body) {
         "Choose account", "choosePlayer",
         [this] { tabs->findChild<QPushButton *>("page-3")->click(); },
         "quiet"));
-  } else {
+  } else if (id != "bingo" || !enabled || editingVisibility) {
     notice->addWidget(label(info.description), 1);
   }
   if (app.manager.isPackage(id))
@@ -211,7 +212,7 @@ void Settings::pluginPage(QVBoxLayout *body) {
     return;
   }
   if (id == "bingo" && enabled && plugin->error.isEmpty()) {
-    bingoPage(details);
+    bingoPage(details, views);
     return;
   }
   auto *preview = new WidgetPreview(app.manager, id, app.profile.api.display,

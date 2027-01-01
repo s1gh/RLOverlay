@@ -92,7 +92,7 @@ Overlay::Overlay(const QCommandLineParser &options, Profile &player,
   };
   bingo.changed = [this] {
     if (auto *p = manager.find("bingo")) {
-      bingo.render(*p);
+      bingo.render(*p, motion);
       bingoInput(*p);
       p->setHudState(enabled(*p) && focus.hudVisible ? HudState::Visible : HudState::Hidden, openPanel());
     }
@@ -103,7 +103,7 @@ Overlay::Overlay(const QCommandLineParser &options, Profile &player,
   };
   manager.changed = [this] {
     if (auto *p = manager.find("bingo"))
-      bingo.render(*p);
+      bingo.render(*p, motion);
     else if (bingo.active())
       bingo.leave();
     for (auto &plugin : manager.active)
@@ -170,8 +170,9 @@ void Overlay::updatePluginCommands() {
 
 void Overlay::bingoInput(Plugin &plugin) {
   const auto &api = profile.api;
-  const bool clickable = bingo.playing() && !editor && !openPanel() &&
-                         (api.phase == "ended" || api.phase == "podium" || api.mode == "menu");
+  const bool clickable =
+      bingo.interactive() && !editor && !openPanel() &&
+      (api.phase == "ended" || api.phase == "podium" || api.mode == "menu");
   plugin.setWindowFlag(Qt::WindowTransparentForInput, !clickable);
 }
 

@@ -5,8 +5,8 @@
 
 WidgetPreview::WidgetPreview(Plugins &plugins, QString id,
                              const QJsonObject &display, QString profile,
-                             Appearance appearance)
-    : rendering(profile), look(appearance) {
+                             Appearance appearance, bool showFrame)
+    : rendering(profile), framed(showFrame), look(appearance) {
   setObjectName("widgetPreview");
   game.display = display;
   game.state = Feed::sample(87);
@@ -28,7 +28,8 @@ WidgetPreview::WidgetPreview(Plugins &plugins, QString id,
 void WidgetPreview::center() {
   if (!widget || !widget->error.isEmpty())
     return;
-  const auto room = (size() - QSize(40, 28)).expandedTo({1, 1});
+  const auto room =
+      (framed ? size() - QSize(40, 28) : size()).expandedTo({1, 1});
   auto bounds = widget->original;
   if (bounds.width() > room.width() || bounds.height() > room.height())
     bounds.setSize(
@@ -42,6 +43,8 @@ void WidgetPreview::center() {
 }
 
 void WidgetPreview::paintEvent(QPaintEvent *) {
+  if (!framed && widget->error.isEmpty())
+    return;
   QPainter p(this);
   p.setRenderHint(QPainter::Antialiasing);
   p.setPen(QColor(look.theme->border));

@@ -13,6 +13,7 @@
 - [x] Allow mouse claims and owner-only undo. Keep live gameplay click-through. Support the launcher card and post-match HUD.
 - [x] Load validated tiles when the host starts. Preserve the dealt card on disk. Test custom labels, disabled entries, larger pools, invalid edits and recovery.
 - [x] Exercise Qt clients and the .NET room logic through in-memory WebSockets. Test duplicate reports, claim ownership, reconnect tokens and server restarts.
+- [x] Limit each card to one variant per tracked stat. Offer in-room rematches in all four modes.
 
 ## 1. Get a hosted game working
 
@@ -27,18 +28,18 @@
 
 ## 2. Make sessions easier to manage
 
-- [ ] Add ready indicators, host transfer, explicit seat release and a rematch button. Distinguish a temporary disconnect from leaving for good.
+- [x] Show disconnections and reconnects on the card.
 - [ ] Offer opt-in resumption after restarting RLOverlay. Decide how to protect and expire stored credentials. Today reconnect only works while the desktop process stays open.
 - [ ] Show contributors, recent claims, remaining objectives and the closest line. Add a compact board, an expanded view, up to three pinned goals and optional completion notifications.
-- [ ] Add a post-game summary with winning tile, match count, elapsed time and contributions. Keep personal history locally. Allow a local offline Solo card.
+- [x] Show winning objectives, distinct matches, elapsed time, contributions and room scores.
 - [ ] Test backup restoration, room expiration, concurrent rooms and memory use. Verify Windows and Linux upgrades, older client compatibility, registry delivery and rollback before public distribution.
 
 ## 3. Improve the challenge pool
 
-- [ ] Add a visual editor with a 5×5 preview, validation, import/export and named packs. Let hosts choose a pack, difficulty, playlist, free center and automatic/manual mix. Keep the server responsible for the final deal.
-- [ ] Verify extra events in live matches before enabling them. Candidates include first goal, goal speed, shutout, comeback, streaks, epic save, aerial, backwards goal, turtle goal and low five. Keep subjective mechanics and social events manual.
-- [ ] Tag challenges by category, difficulty, playlist and scope. Support objectives requiring the same match or a contribution from every player. Filter impossible combinations and discourage disruptive play.
-- [ ] Aim for 60–100 verified objectives. Measure match counts to first line and balance rows, columns and diagonals. Try Quick 3×3, Normal 5×5, Hard and Extreme presets. Treat duration estimates as playtest hypotheses.
+- [ ] Add a visual editor with a 5×5 preview, validation, import/export and named packs. Let hosts choose a pack, free center and automatic/manual mix. Keep the server responsible for the final deal.
+- [ ] Playtest automatic detection in live matches. Check first goal, goal speed, shutout, comeback, epic save, aerial, backwards goal, turtle goal and low five. Keep subjective mechanics and social events manual.
+- [x] Tag challenges by category, difficulty and playlist. Prefer fresh objectives on rematches and balance line difficulty.
+- [ ] Measure matches to first line in Casual, Standard and Challenging. Calibrate the ratings against real games.
 - [ ] Offer identical, shuffled and difficulty-matched random cards. Keep identical cards as the competitive default.
 
 ## 4. Explore after the core experience works

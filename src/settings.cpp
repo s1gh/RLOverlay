@@ -52,6 +52,13 @@ void Settings::applyStyle() {
     #activePreset {background:@selected;border-color:@accent;}
     QPushButton[kind="removePreset"] {background:transparent;border-color:transparent;color:@error;padding:8px 6px;}
     QPushButton[kind="removePreset"]:hover {background:@hover;color:@text;border-color:@error;}
+    #bingoSetup, #bingoResult {background:@surface;border:1px solid @border;border-radius:12px;}
+    #bingoTotal, #bingoCount {font-size:20px;font-weight:700;color:@text;}
+    #bingoTotal {color:@accent;}
+    #bingoSize {font-size:12px;font-weight:700;letter-spacing:1px;color:@accent;}
+    #bingoSetup QLineEdit {font-weight:700;letter-spacing:2px;}
+    QPushButton[kind="bingoMode"] {padding:8px 4px;}
+    QPushButton[kind="bingoMode"]:checked {border-color:@accent;background:@selected;color:@accent;}
     #updateSummary {font-size:22px;font-weight:700;color:@text;}
     #updateGroup {background:@surface;border:1px solid @border;border-radius:13px;}
     #updateName {color:@text;font-size:16px;font-weight:600;}
@@ -395,6 +402,8 @@ void Settings::hideEvent(QHideEvent *) {
 }
 
 void Settings::clearPage() {
+  if (bingoUpdate && desktop)
+    done->setStyleSheet({});
   bingoUpdate = {};
   refreshPlayer = {};
   shortcutUpdates = {};

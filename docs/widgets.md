@@ -6,17 +6,33 @@ Run commands from the repository root. In Windows PowerShell with the Visual Stu
 
 ## Bingo
 
-Enable **Plugins → Bingo** in the launcher. Select your Rocket League account for automatic tracking. All players need the same [Bingo server](../server/README.md). Enter its public address, for example `wss://your-host/v1/ws`, and a display name. The launcher remembers both locally. A first-run address can also be supplied in `RLO_BINGO_URL`. For development on the same PC use `ws://127.0.0.1:3000/v1/ws`.
+Enable **Plugins → Bingo** in the launcher. Select your Rocket League account for automatic tracking. All players need the same [Bingo server](../server/README.md). Open **Edit connection** to change your saved details. Enter its public address, for example `wss://your-host/v1/ws`, and a display name. The launcher remembers both locally. A first-run address can also be supplied in `RLO_BINGO_URL`. For development on the same PC use `ws://127.0.0.1:3000/v1/ws`.
+
+Before creating a card, pick the **Playlist** you plan to play and a **Difficulty**. Defaults are 2v2 and Standard. The playlist determines which objectives can appear. For example, 1v1 excludes assists and teammate plays. The selection does not change your Rocket League queue or restrict which live matches count. Joining a friend uses their settings.
+
+**Casual** favors easier targets and skips the rare highlight category in the bundled deck. **Standard** mixes difficulties. **Challenging** favors harder targets and includes an extra highlight. A rematch favors different objectives from the previous card.
 
 Choose **Solo** and click **Start solo** to play alone on the server. Your private card opens immediately. Complete a row, column or diagonal to win. The center is free.
 
-For multiplayer, choose **Co-op**, **Versus** or **Lockout**, then click **Create room**. Share the six-character code with friends. They enter the code and click **Join room**. Once everyone is present, the host selects **Start game** before queuing for a new Rocket League match.
+For multiplayer, choose **Co-op**, **Versus** or **Lockout**, then click **Create room**. Share the six-character code with friends. They select **Join room** beside the Overview and Visibility tabs, enter the code and confirm. Cancel returns to the previously selected mode. Once everyone is present, the host selects **Start game** before queuing for a new Rocket League match.
 
 - Co-op pools progress for two or three players. A shared win counts once. A square marked * must be completed by one player in one match.
 - Versus gives two players identical layouts and independent progress. In both Versus and Co-op, a row, column or diagonal wins.
 - Lockout awards each square to the first player the server accepts. Red squares belong to your opponent. Claim 13 to win.
 
-Click amber squares to mark manual challenges. Right-click your own manual claim to undo it before the game ends. The launcher card is interactive throughout a session. The HUD accepts clicks after the match and in the detected game menu. Disable **Visibility → Post-match** to keep the card off those screens.
+Each card has at most one automatic challenge per stat. Single-match and cumulative targets share a slot, as do ordinary and overtime wins. Manual challenges ask for specific plays, such as a wall pinch or a goal-line save.
+
+Some blue squares can also complete automatically, including a first goal, an epic save and a two-goal comeback to a tie. Hover over a square for the exact condition. If Rocket League omits an event, you can still claim that square yourself.
+
+Left-click a blue-outlined square to claim a manual challenge. Green squares are complete. Right-click your own manual claim to undo it before the game ends. You can click the launcher card while a game is in progress. The HUD accepts clicks after the match and in the detected game menu. Disable **Visibility → Post-match** to keep the card off those screens.
+
+**Match Point** marks the squares that would complete a line. A gold underline on a blue square means you can claim it manually. **Rival Match Point** warns when your opponent is one away. A 12–12 Lockout shows **Sudden Death**. Friend activity briefly replaces the card footer. Turn it off in **Edit connection**. In Co-op, automatic totals are shared and only manual claims name the contributor.
+
+When you win, a short trophy animation plays inside the card. Competitive mode and `--no-motion` go straight to the result. Gold highlights your winning line or Lockout squares. Once the result appears, the card is locked. In Solo, choose **Play again** to deal a new card.
+
+In Versus and Lockout a loss highlights the opponent’s winning squares in red, then shows a broken shield and the result. In **Plugins → Bingo**, either player can select **Rematch**. The other player selects **Accept rematch** to deal a fresh card in the same room. The invitation can be canceled until accepted. In Co-op, everyone selects **Rematch** or **Play again**. You can withdraw your vote until the last player agrees. A disconnected player must reconnect to vote.
+
+The results panel shows the winning objective, elapsed time from the deal, distinct matches observed, and each player’s automatic and manual squares. Solo shows the free center separately in the square count. Multiplayer claim totals exclude it. Choose **Final card** to inspect the board and **Results** to return. Co-op credits a shared objective to the player whose update completed it. The Versus and Lockout series score stays with the room through rematches and reconnects. Create a new room to start at zero. Update the server and each player’s app for all features.
 
 Only join a server you trust. It receives the display name, room actions, a room-specific match identifier and personal totals for goals, assists, shots, saves, demos, score, overtime and wins. Automatic progress begins with a newly observed match start. The client reconnects to the same room after a temporary disconnect. Leaving, disabling Bingo or quitting RLOverlay discards the private reconnect token. The server reserves disconnected seats, so create a fresh room if someone leaves permanently.
 

@@ -1,5 +1,6 @@
 record Square(string Label, string Stat, int Target, bool SingleMatch = false,
-              string? ShortLabel = null, bool Enabled = true);
+              string? ShortLabel = null, bool Enabled = true, string? Category = null,
+              int Difficulty = 2, int MinTeamSize = 1, string? Detect = null);
 record Stats(int Goals, int Assists, int Saves, int Shots, int Demos, int Score, bool Won, bool Overtime)
 {
     public int Value(string stat) => stat switch {
@@ -21,6 +22,7 @@ class Member
     public required string KeyHash { get; init; }
     public Dictionary<string, Stats> Matches { get; init; } = [];
     public HashSet<int> Claims { get; init; } = [];
+    public int Wins { get; set; }
     public int Sequence { get; set; }
 }
 
@@ -34,13 +36,45 @@ class Room
     public long Revision { get; set; }
     public DateTime Updated { get; set; }
     public string? Winner { get; set; }
+    public int TeamSize { get; init; } = 2;
+    public string Difficulty { get; init; } = "standard";
+    public int Round { get; set; }
+    public DateTime Started { get; set; }
+    public int ElapsedSeconds { get; set; }
+    public int[] WinningTiles { get; set; } = [];
+    public HashSet<int> RematchVotes { get; init; } = [];
+    // First contributor to complete an objective on the shared board.
+    public Dictionary<int,int> Contributions { get; init; } = [];
+    public Dictionary<int,HashSet<int>> Detected { get; init; } = [];
+
+    public void Deal()
+    {
+        Card = TileCatalog.Deal(Mode == "lockout", TeamSize, Difficulty, Card);
+        Started = DateTime.UtcNow;
+        Round++;
+        ElapsedSeconds = 0;
+        WinningTiles = [];
+        Owners.Clear();
+        Contributions.Clear();
+        Detected.Clear();
+        foreach (var p in Players) {
+            p.Claims.Clear();
+            p.Matches.Clear();
+        }
+        Winner = null;
+        RematchVotes.Clear();
+    }
 
     int Progress(int player, int index)
     {
         var square = Card[index];
         IEnumerable<Member> team = Mode == "coop" ? Players : new[] { Players[player] };
         if (square.Stat == "free") return 1;
-        if (square.Stat == "manual") return team.Any(m => m.Claims.Contains(index)) ? 1 : 0;
+        if (square.Stat == "manual") {
+            bool detected = Detected.TryGetValue(index, out var ids) &&
+                (Mode == "coop" || ids.Contains(player));
+            return detected || team.Any(m => m.Claims.Contains(index)) ? 1 : 0;
+        }
         // Merge reports of the same win, but sum personal stats from different teammates.
         var matches = team.SelectMany(m => m.Matches);
         int value = square.Stat is "wins" or "otWins"
@@ -55,23 +89,43 @@ class Room
         Owners.TryGetValue(i, out int owner) && owner != player ? 0 : Progress(player, i)).ToArray();
 
     public object Snapshot(HashSet<int> online) => new {
-        type = "state", Code, Mode, Revision, Card, Owners, Winner,
-        players = Players.Select((m, id) => new {
-            id, m.Name, connected = online.Contains(id), progress = Board(id), m.Claims
+        type = "state", Code, Mode, Revision, Card, Owners, Winner, Round, TeamSize, Difficulty,
+        RematchVotes, rematchBy = RematchVotes.FirstOrDefault(-1),
+        result = Winner == null ? null : new {
+            ElapsedSeconds, WinningTiles,
+            matches = Players.SelectMany(p => p.Matches.Keys).Distinct().Count()
+        },
+        players = Players.Select((m, id) => {
+            var progress = Board(id);
+            int automatic = Enumerable.Range(0, Card.Length).Count(i =>
+                Card[i].Stat != "free" && progress[i] >= Card[i].Target &&
+                !m.Claims.Contains(i) && (Mode != "coop" || Contributions.GetValueOrDefault(i, -1) == id));
+            return new {
+                id, m.Name, connected = online.Contains(id), progress, m.Claims, m.Wins,
+                matches = m.Matches.Count, manual = m.Claims.Count, automatic
+            };
         }).ToArray()
     };
 
     public void Apply(int player, Request r)
     {
         var member = Players[player];
+        if (r.Type == "rematch" && Winner != null && r.Checked is bool accept) {
+            if (accept) RematchVotes.Add(player);
+            else RematchVotes.Remove(player);
+            // Keep sessions and sequence numbers across rounds for safe retries.
+            if (RematchVotes.Count == Players.Count) Deal();
+            return;
+        }
         if (Winner != null) throw new InvalidOperationException("finished");
         if (r.Type == "start") {
             if (player != 0 || Card.Length != 0 || Players.Count < 2)
                 throw new InvalidOperationException("cannot_start");
-            Card = TileCatalog.Deal(Mode == "lockout");
+            Deal();
             return;
         }
         if (Card.Length == 0) throw new InvalidOperationException("waiting");
+        var previous = Board(player);
         if (r.Type == "manual" && r.Index is int i && i >= 0 && i < Card.Length &&
             Card[i].Stat == "manual" && r.Checked is bool mark) {
             if (mark) {
@@ -81,6 +135,7 @@ class Room
             } else {
                 if (!member.Claims.Remove(i)) throw new InvalidOperationException("not_yours");
                 Owners.Remove(i);
+                Contributions.Remove(i);
             }
         } else if (r.Type == "stats" && r.Match is { Length: > 0 and <= 80 } match &&
                    r.Stats is Stats stats && stats.Valid()) {
@@ -88,22 +143,38 @@ class Room
                 if (!stats.Includes(old)) throw new InvalidOperationException("stale_stats");
             } else if (member.Matches.Count >= 200) throw new InvalidOperationException("match_limit");
             member.Matches[match] = stats;
+            foreach (int index in r.Detected ?? []) {
+                if (index < 0 || index >= Card.Length || Card[index].Detect == null)
+                    throw new InvalidOperationException("invalid_detection");
+                if (Progress(player, index) > 0 || Owners.ContainsKey(index)) continue;
+                if (!Detected.TryGetValue(index, out var ids)) Detected[index] = ids = [];
+                ids.Add(player);
+            }
         } else throw new InvalidOperationException("invalid_action");
 
         var board = Board(player);
         bool Done(int n) => board[n] == Card[n].Target;
+        var gained = Enumerable.Range(0, 25).Where(n => Done(n) && previous[n] < Card[n].Target).ToArray();
+        if (gained.Length == 0) return;
+        if (Mode == "coop")
+            foreach (int n in gained) Contributions[n] = player;
         if (Mode == "lockout") {
-            for (int n = 0; n < 25; n++) if (Done(n)) Owners.TryAdd(n, player);
-            if (Owners.Values.Count(p => p == player) >= 13) Winner = member.Name;
-            return;
+            foreach (int n in gained) Owners.TryAdd(n, player);
+            if (Owners.Values.Count(p => p == player) < 13) return;
+            WinningTiles = gained;
+        } else {
+            var lines = TileCatalog.Lines.Where(line => line.All(Done)).ToArray();
+            if (lines.Length == 0) return;
+            WinningTiles = gained.Where(n => lines.Any(line => line.Contains(n))).ToArray();
         }
-        var line = Enumerable.Range(0, 5);
-        if (line.Any(row => line.All(col => Done(row * 5 + col)) || line.All(col => Done(col * 5 + row))) ||
-            line.All(n => Done(n * 6)) || line.All(n => Done(4 + n * 4)))
-            Winner = Mode == "coop" ? "team" : member.Name;
+        Winner = Mode == "coop" ? "team" : member.Name;
+        if (Mode == "coop") foreach (var p in Players) p.Wins++;
+        else member.Wins++;
+        if (Started != default) ElapsedSeconds = Math.Max(0, (int)(DateTime.UtcNow - Started).TotalSeconds);
     }
 }
 
 record Request(string Type, string? Name = null, string? Mode = null, string? Code = null,
     string? Token = null, int? Seq = null, string? Match = null, Stats? Stats = null,
-    int? Index = null, bool? Checked = null);
+    int? Index = null, bool? Checked = null, int TeamSize = 2, string Difficulty = "standard",
+    int[]? Detected = null);
