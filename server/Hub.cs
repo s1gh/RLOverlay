@@ -1,3 +1,6 @@
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+using System.Diagnostics;
 using System.Net.WebSockets;
 using System.Security.Cryptography;
 using System.Text;
@@ -5,15 +8,20 @@ using System.Text.Json;
 using System.Threading.Channels;
 
 
-class Peer(WebSocket socket)
+class Peer(WebSocket socket, string address, ILogger log)
 {
+    public readonly string Connection = Guid.NewGuid().ToString("N")[..12];
+    public string? RoomId;
+    public readonly string Address = address;
     public string? Code;
     public int Id;
     public readonly Channel<byte[]> Out = Channel.CreateBounded<byte[]>(16);
     public void Stop() => socket.Abort();
     public void Push(object value)
     {
-        if (!Out.Writer.TryWrite(JsonSerializer.SerializeToUtf8Bytes(value, JsonSerializerOptions.Web))) Stop();
+        if (Out.Writer.TryWrite(JsonSerializer.SerializeToUtf8Bytes(value, JsonSerializerOptions.Web))) return;
+        log.LogWarning("Send queue full connection={Connection} room={Room}", Connection, RoomId);
+        Stop();
     }
     public async Task Send()
     {
@@ -22,20 +30,61 @@ class Peer(WebSocket socket)
                 using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
                 await socket.SendAsync(bytes.AsMemory(), WebSocketMessageType.Text, true, timeout.Token);
             }
-        } catch (Exception e) when (e is WebSocketException or OperationCanceledException) { Stop(); }
+        } catch (Exception e) when (e is WebSocketException or OperationCanceledException) {
+            log.LogWarning("Send failed connection={Connection} room={Room} error={Error}",
+                Connection, RoomId, e.GetType().Name);
+            Stop();
+        }
     }
 }
 
 class Hub
 {
+    readonly ILogger log;
     readonly string directory;
     readonly Dictionary<string,Room> rooms = [];
     readonly Dictionary<(string,int),Peer> clients = [];
     readonly object gate = new();
 
-    public async Task Run(WebSocket socket, CancellationToken aborted)
+    readonly byte[]? passwordHash;
+    sealed class Budget(long now)
     {
-        var peer = new Peer(socket);
+        public readonly long Start = now;
+        public int Connections, Creates, Failures;
+        public bool Expired(long now) => now - Start >= 60000;
+    }
+    readonly Dictionary<string,Budget> budgets = [];
+
+    // All budget access is serialized by gate. Retain counters across reconnects.
+    Budget ForAddress(string address)
+    {
+        var now = Environment.TickCount64;
+        if (!budgets.TryGetValue(address, out var budget) || budget.Expired(now))
+            budgets[address] = budget = new Budget(now);
+        return budget;
+    }
+
+    Budget global = new(Environment.TickCount64);
+    public bool AllowConnection(string address)
+    {
+        lock (gate) {
+            long now = Environment.TickCount64;
+            if (global.Expired(now)) global = new Budget(now);
+            // Bound new address entries and charge the global limit only for accepted attempts.
+            if (global.Connections >= 120 || ForAddress(address).Connections >= 30) return false;
+            global.Connections++;
+            budgets[address].Connections++;
+            return true;
+        }
+    }
+
+    public async Task Run(WebSocket socket, CancellationToken aborted, string address)
+    {
+        var peer = new Peer(socket, address, log);
+        var elapsed = Stopwatch.StartNew();
+        log.LogInformation("Connected connection={Connection}", peer.Connection);
+        var reason = "closed";
+        int received = 0;
         var sender = peer.Send();
         try {
             var bytes = new byte[4096];
@@ -47,48 +96,83 @@ class Hub
                 int length = 0;
                 ValueWebSocketReceiveResult frame;
                 do {
-                    if (length == bytes.Length) return;
+                    if (length == bytes.Length) { reason = "message_too_large"; return; }
                     frame = await socket.ReceiveAsync(bytes.AsMemory(length), deadline.Token);
-                    if (frame.MessageType != WebSocketMessageType.Text) return;
+                    if (frame.MessageType == WebSocketMessageType.Close) return;
+                    if (frame.MessageType != WebSocketMessageType.Text) { reason = "non_text"; return; }
                     length += frame.Count;
                 } while (!frame.EndOfMessage);
                 if (Environment.TickCount64 - reset >= 10000) { reset = Environment.TickCount64; count = 0; }
-                if (++count > 50) return;
+                if (++count > 50) { reason = "message_limit"; return; }
+                received++;
                 var request = JsonSerializer.Deserialize<Request>(bytes.AsSpan(0, length), JsonSerializerOptions.Web);
-                if (request is null) return;
+                if (request is null) { reason = "empty_request"; return; }
                 Process(peer, request);
                 if (peer.Code != null) deadline.CancelAfter(Timeout.Infinite);
             }
-        } catch (Exception e) when (e is WebSocketException or OperationCanceledException or JsonException) {
-            // Malformed messages and lost connections end only this session.
+        } catch (JsonException) {
+            reason = "invalid_json";
+        } catch (OperationCanceledException) {
+            reason = aborted.IsCancellationRequested ? "aborted" : "entry_timeout";
+        } catch (WebSocketException e) {
+            reason = e.WebSocketErrorCode.ToString();
+        } catch (Exception e) {
+            reason = "server_error";
+            // Exception messages can include filenames containing invitation codes.
+            log.LogError("Session failed connection={Connection} room={Room} error={Error} method={Method} hresult={HResult}",
+                peer.Connection, peer.RoomId, e.GetType().Name, e.TargetSite?.Name, e.HResult);
         } finally {
             Leave(peer);
             peer.Out.Writer.TryComplete();
             await sender;
-            if (socket.State == WebSocketState.CloseReceived)
-                await socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "", CancellationToken.None);
+            if (socket.State == WebSocketState.CloseReceived) {
+                try { await socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "", aborted); }
+                catch (Exception e) when (e is WebSocketException or OperationCanceledException) { reason = "close_interrupted"; }
+            }
+            log.Log(reason == "closed" ? LogLevel.Information : LogLevel.Warning,
+                "Disconnected connection={Connection} room={Room} reason={Reason} received={Received} elapsedMs={Elapsed}",
+                peer.Connection, peer.RoomId, reason, received, elapsed.ElapsedMilliseconds);
         }
     }
 
-    public Hub(string path)
+    public Hub(string path, string? password, ILogger? logger = null)
     {
+        log = logger ?? NullLogger.Instance;
+        if (password != null) {
+            if (string.IsNullOrWhiteSpace(password) || password.Length is < 16 or > 128)
+                throw new InvalidOperationException("BINGO_PASSWORD must be 16–128 characters.");
+            passwordHash = SHA256.HashData(Encoding.UTF8.GetBytes(password));
+        }
         directory = Directory.CreateDirectory(path).FullName;
         foreach (var file in Directory.EnumerateFiles(directory, "*.room")) {
             var room = JsonSerializer.Deserialize<Room>(File.ReadAllBytes(file))!;
             rooms.Add(room.Code, room);
         }
+        log.LogInformation("Storage loaded rooms={Rooms}", rooms.Count);
     }
 
     string FileName(string code) => Path.Combine(directory, code + ".room");
     public void Expire()
     {
         lock (gate) {
-            foreach (var room in rooms.Values.Where(r => r.Updated < DateTime.UtcNow.AddDays(-1)).ToArray()) {
+            long tick = Environment.TickCount64;
+            foreach (var key in budgets.Where(pair => pair.Value.Expired(tick)).Select(pair => pair.Key).ToArray())
+                budgets.Remove(key);
+            var now = DateTime.UtcNow;
+            foreach (var room in rooms.Values.ToArray()) {
+                var lifetime = room.Card.Length == 0 ? TimeSpan.FromMinutes(15)
+                    : room.Winner != null ? TimeSpan.FromHours(1) : TimeSpan.FromDays(1);
+                if (now - room.Updated < lifetime) continue;
                 if (clients.Keys.Any(k => k.Item1 == room.Code)) continue;
                 try {
                     File.Delete(FileName(room.Code));
                     rooms.Remove(room.Code);
-                } catch (IOException e) { Console.Error.WriteLine(e.Message); }
+                    log.LogInformation("Expired room={Room} idleMinutes={Idle} remaining={Remaining}",
+                        room.LogId, (int)(now - room.Updated).TotalMinutes, rooms.Count);
+                } catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+                    log.LogError("Cleanup failed room={Room} error={Error} hresult={HResult}",
+                        room.LogId, e.GetType().Name, e.HResult);
+                }
             }
         }
     }
@@ -126,6 +210,25 @@ class Hub
 
     void Enter(Peer peer, Request r)
     {
+        var budget = ForAddress(peer.Address);
+        if (budget.Failures >= 8) throw new InvalidOperationException("rate_limited");
+        if (passwordHash != null && !CryptographicOperations.FixedTimeEquals(
+            passwordHash, SHA256.HashData(Encoding.UTF8.GetBytes(r.Password ?? "")))) {
+            budget.Failures++;
+            throw new InvalidOperationException("invalid_password");
+        }
+        if (r.Type == "create" && ++budget.Creates > 10)
+            throw new InvalidOperationException("rate_limited");
+        try {
+            Admit(peer, r);
+        } catch (InvalidOperationException) {
+            if (r.Type is "join" or "resume") budget.Failures++;
+            throw;
+        }
+    }
+
+    void Admit(Peer peer, Request r)
+    {
         Room room;
         string token;
         int id;
@@ -161,6 +264,9 @@ class Hub
             if (room.Mode == "solo") room.Deal();
             Save(room);
         }
+        peer.RoomId = room.LogId;
+        log.LogInformation("Room access action={Action} connection={Connection} room={Room} mode={Mode} seat={Seat} players={Players} round={Round}",
+            r.Type, peer.Connection, room.LogId, room.Mode, id + 1, room.Players.Count, room.Round);
         peer.Code = room.Code;
         peer.Id = id;
         if (clients.TryGetValue((room.Code,id), out var old)) old.Stop();
@@ -177,15 +283,40 @@ class Hub
                 if (clients.GetValueOrDefault((p.Code,p.Id)) != p) return;
                 var current = rooms[p.Code];
                 int seq = current.Players[p.Id].Sequence;
-                if (r.Seq == seq && seq > 0) { p.Push(new { type = "ack", seq }); return; }
+                if (r.Seq == seq && seq > 0) {
+                    log.LogDebug("Duplicate acknowledged connection={Connection} room={Room} seq={Seq}", p.Connection, p.RoomId, seq);
+                    p.Push(new { type = "ack", seq });
+                    return;
+                }
                 if (r.Seq != seq + 1) throw new InvalidOperationException("bad_sequence");
                 var next = Copy(current);
                 next.Apply(p.Id, r);
                 next.Players[p.Id].Sequence++;
                 Save(next);
+                log.LogDebug("Action accepted connection={Connection} room={Room} action={Action} seq={Seq} revision={Revision}",
+                    p.Connection, p.RoomId, r.Type, r.Seq, next.Revision);
+                if (next.Round != current.Round)
+                    log.LogInformation("Round started room={Room} round={Round} mode={Mode} players={Players}",
+                        next.LogId, next.Round, next.Mode, next.Players.Count);
+                if (next.Winner != null && current.Winner == null)
+                    log.LogInformation("Round finished room={Room} round={Round} elapsedSeconds={Elapsed}",
+                        next.LogId, next.Round, next.ElapsedSeconds);
                 p.Push(new { type = "ack", seq = r.Seq });
                 Broadcast(next);
             } catch (InvalidOperationException e) {
+                // Unknown action names are arbitrary client input.
+                string action = r.Type is "create" or "join" or "resume" or "start" or "rematch" or "stats" or "manual"
+                    ? r.Type : "unknown";
+                if (e.InnerException is Exception cause) {
+                    log.LogError("Tile catalog failed connection={Connection} room={Room} error={Error} detail={Detail}",
+                        p.Connection, p.RoomId, cause.GetType().Name, cause switch {
+                            InvalidDataException => cause.Message,
+                            JsonException json => $"line {json.LineNumber + 1}, byte {json.BytePositionInLine}",
+                            _ => "Check BINGO_TILES and file permissions"
+                        });
+                }
+                log.LogWarning("Request rejected connection={Connection} room={Room} action={Action} reason={Reason}",
+                    p.Connection, p.RoomId, action, e.Message);
                 p.Push(new { type = "error", error = e.Message });
             }
         }

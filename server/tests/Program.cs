@@ -3,7 +3,18 @@ using System.Net.WebSockets;
 using System.Text;
 
 // Exercise the server's real WebSocket frames without opening a network port.
-var hub = new Hub(Environment.GetEnvironmentVariable("DATA_DIR")!);
+var hub = new Hub(Environment.GetEnvironmentVariable("DATA_DIR")!, Environment.GetEnvironmentVariable("BINGO_TEST_PASSWORD"));
+hub.Expire();
+if (args is ["--check-limits"]) {
+    for (int i = 0; i < 30; i++)
+        if (!hub.AllowConnection("first")) throw new Exception("Early per-address limit");
+    if (hub.AllowConnection("first")) throw new Exception("Missing per-address limit");
+    for (int i = 0; i < 90; i++)
+        if (!hub.AllowConnection("other-" + i)) throw new Exception("Shared budget exhausted early");
+    if (hub.AllowConnection("last")) throw new Exception("Missing global limit");
+    Console.WriteLine("PASS independent address and global connection limits");
+    return;
+}
 var clients = new Dictionary<string, WebSocket>();
 Console.WriteLine("ready");
 while (await Console.In.ReadLineAsync() is string input) {
@@ -14,7 +25,7 @@ while (await Console.In.ReadLineAsync() is string input) {
         var server = WebSocket.CreateFromStream(new Duplex(inbound, outbound), true, null, Timeout.InfiniteTimeSpan);
         client = WebSocket.CreateFromStream(new Duplex(outbound, inbound), false, null, Timeout.InfiniteTimeSpan);
         clients.Add(parts[0], client);
-        _ = Watch(hub.Run(server, CancellationToken.None));
+        _ = Watch(hub.Run(server, CancellationToken.None, "test"));
         _ = Watch(Read(parts[0], client));
     }
     await client.SendAsync(Encoding.UTF8.GetBytes(parts[1]).AsMemory(), WebSocketMessageType.Text, true, CancellationToken.None);

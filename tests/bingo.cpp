@@ -123,7 +123,7 @@ struct BingoTest {
     CHECK(!b.active());
     b.enter("wss://example.com", "A", "join", "123");
     CHECK(!b.active());
-    b.opening = {{"type", "create"}};
+    b.opening = {{"type", "create"}, {"password", "test-bingo-password"}};
     QJsonObject session{{"type", "session"},
                         {"id", 0},
                         {"seq", 0},
@@ -131,6 +131,7 @@ struct BingoTest {
                         {"token", "secret"}};
     b.receive(session);
     CHECK(b.host() && b.opening.value("type") == "resume");
+    CHECK(b.opening.value("password") == "test-bingo-password");
     QJsonArray squares, progress;
     for (int i = 0; i < 25; ++i) {
       squares.append(

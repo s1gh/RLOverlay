@@ -6,7 +6,9 @@ Run commands from the repository root. In Windows PowerShell with the Visual Stu
 
 ## Bingo
 
-Enable **Plugins → Bingo** in the launcher. Select your Rocket League account for automatic tracking. All players need the same [Bingo server](../server/README.md). Open **Edit connection** to change your saved details. Enter its public address, for example `wss://your-host/v1/ws`, and a display name. The launcher remembers both locally. A first-run address can also be supplied in `RLO_BINGO_URL`. For development on the same PC use `ws://127.0.0.1:3000/v1/ws`.
+Enable **Plugins → Bingo** in the launcher. Select your Rocket League account for automatic tracking. All players need the same [Bingo server](../server/README.md). Open **Edit connection** to change your saved details. Enter its public address, for example `wss://your-host/v1/ws`, and a display name. The launcher remembers the address and display name locally. Enter the shared server password if required. The password stays in memory for reconnects and is cleared from the form if you change the address. Re-enter it when you reopen the settings page if the field is empty.
+
+The launcher masks the address, password and room code. Use **Copy code** to invite a friend without displaying the code. Clipboard managers and desktop notifications can still show copied text on stream. A first-run address can also be supplied in `RLO_BINGO_URL`. For development on the same PC use `ws://127.0.0.1:3000/v1/ws`.
 
 Before creating a card, pick the **Playlist** you plan to play and a **Difficulty**. Defaults are 2v2 and Standard. The playlist determines which objectives can appear. For example, 1v1 excludes assists and teammate plays. The selection does not change your Rocket League queue or restrict which live matches count. Joining a friend uses their settings.
 

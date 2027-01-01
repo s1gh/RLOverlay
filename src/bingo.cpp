@@ -75,7 +75,7 @@ void Bingo::notify(QString text) {
 }
 
 void Bingo::enter(QString address, QString name, QString mode, QString code,
-                  int teamSize, QString difficulty) {
+                  int teamSize, QString difficulty, QString password) {
   if (active())
     return;
   url = QUrl(address.trimmed(), QUrl::StrictMode);
@@ -92,6 +92,8 @@ void Bingo::enter(QString address, QString name, QString mode, QString code,
   if (name.isEmpty() || name.size() > 24)
     return notify("Enter a display name of up to 24 characters.");
   opening = {{"name", name}};
+  if (!password.isEmpty())
+    opening["password"] = password;
   if (mode == "join") {
     if (code.trimmed().size() != 6) {
       opening = {};
@@ -223,6 +225,10 @@ void Bingo::receive(const QJsonObject &data) {
       deadline.stop();
       flush();
     }
+    if (reason == "invalid password")
+      return notify("Check the server password under Edit connection.");
+    if (reason == "rate limited")
+      return notify("Too many attempts. Try again in a minute.");
     return notify("Bingo · " + reason);
   }
   if (type == "session" && !ready) {
@@ -242,9 +248,12 @@ void Bingo::receive(const QJsonObject &data) {
     sending = false;
     sequence = seq;
     player = id;
+    const auto password = opening.value("password");
     opening = {{"type", "resume"},
                {"token", data.value("token")},
                {"code", data.value("code")}};
+    if (password.isString())
+      opening["password"] = password;
     return;
   }
   if (type == "ack" && sending && data.value("seq").toInt() == sequence + 1) {
@@ -496,6 +505,7 @@ void Bingo::render(Plugin &plugin, bool animate) {
   if (!playing())
     return;
   auto payload = board;
+  payload.remove("code");
   payload["me"] = player;
   payload["online"] = ready;
   if (showActivity && activity.isActive())

@@ -118,7 +118,6 @@ static class TileCatalog
         try {
             pool = Load(PathName);
         } catch (Exception e) when (e is JsonException or IOException or InvalidDataException or UnauthorizedAccessException) {
-            Console.Error.WriteLine($"Cannot load {PathName}: {e.Message}");
             throw new InvalidOperationException("invalid_tile_configuration", e);
         }
         // Choose one variant per automatic counter before sampling manual tiles.

@@ -201,11 +201,16 @@ void Settings::bingoPage(QVBoxLayout *body, QHBoxLayout *actions) {
   copyBox->addWidget(description);
   copyBox->addSpacing(8);
   auto *play = row(copyBox);
+  auto mask = [](QLineEdit *field) {
+    field->setEchoMode(QLineEdit::Password);
+    field->setStyleSheet("QLineEdit { lineedit-password-mask-delay: 0; }");
+  };
   auto *code = new QLineEdit;
+  mask(code);
   code->setObjectName("bingoCode");
   code->setAccessibleName("Room code");
   code->setMaxLength(6);
-  code->setPlaceholderText("ABC234");
+  code->setPlaceholderText("6 characters");
   code->setMaximumWidth(148);
   play->addWidget(code);
   auto *example = label({});
@@ -275,7 +280,13 @@ void Settings::bingoPage(QVBoxLayout *body, QHBoxLayout *actions) {
       "Server",
       saved.value("url", qEnvironmentVariable("RLO_BINGO_URL")).toString(),
       "bingoUrl");
+  mask(address);
   address->setPlaceholderText("wss://your-server/v1/ws");
+  auto *password = input("Password", {}, "bingoPassword");
+  mask(password);
+  password->setMaxLength(128);
+  password->setPlaceholderText("Server password · kept in memory only");
+  connect(address, &QLineEdit::textChanged, password, &QLineEdit::clear);
   inputs->addWidget(label("All modes use a server. Only connect to one you "
                           "trust with your name, match totals and claims.",
                           "hint"));
@@ -284,8 +295,8 @@ void Settings::bingoPage(QVBoxLayout *body, QHBoxLayout *actions) {
     const bool open = edit->isChecked();
     fields->setVisible(open);
     identity->setText(open ? "Connection" : name->text().trimmed());
-    host->setText(open ? "" : QUrl(address->text().trimmed()).host());
-    host->setToolTip(address->text().trimmed());
+    host->setText(open || address->text().isEmpty() ? ""
+                                                    : "Server address hidden");
     edit->setText(open ? "Done" : "Edit connection");
   };
   edit->setChecked(name->text().trimmed().isEmpty() ||
@@ -302,7 +313,8 @@ void Settings::bingoPage(QVBoxLayout *body, QHBoxLayout *actions) {
   auto enter = [=, &client](QString mode) {
     client.enter(address->text(), name->text(), mode, code->text(),
                  playlist->checkedId() + 1,
-                 difficulty->checkedButton()->text().toLower());
+                 difficulty->checkedButton()->text().toLower(),
+                 password->text());
     if (client.active()) {
       QSettings config(file, QSettings::IniFormat);
       config.setValue("url", address->text().trimmed());
@@ -362,6 +374,8 @@ void Settings::bingoPage(QVBoxLayout *body, QHBoxLayout *actions) {
                                  : rules[i]);
     if (joining)
       code->setFocus();
+    else
+      code->clear();
   });
   body->addWidget(setup);
   auto *room = new QWidget;
@@ -496,6 +510,8 @@ void Settings::bingoPage(QVBoxLayout *body, QHBoxLayout *actions) {
   bingoUpdate = [=, this, &client, showingCard = false,
                  complete = false]() mutable {
     const auto &state = client.state();
+    if (!state.isEmpty())
+      code->clear();
     joinToggle->setVisible(!client.active());
     if (client.active() && client.playing())
       joinToggle->setChecked(false);
@@ -506,10 +522,7 @@ void Settings::bingoPage(QVBoxLayout *body, QHBoxLayout *actions) {
     const bool solo = state.value("mode") == "solo";
 
     title->setVisible(!solo && !client.finished());
-    title->setText(state.isEmpty()
-                       ? "Bingo"
-                       : "Room " + state.value("code").toString() +
-                             (mode < 0 ? QString() : "  ·  " + titles[mode]));
+    title->setText(mode < 0 ? "Bingo" : titles[mode] + " room");
     copy->setVisible(!solo && !state.isEmpty() && !client.finished());
     const auto roster = state.value("players").toArray();
     const bool coop = state.value("mode") == "coop";
@@ -656,6 +669,7 @@ void Settings::bingoPage(QVBoxLayout *body, QHBoxLayout *actions) {
       text = client.host() ? "Share the code before starting. Starting closes "
                              "the room to new players."
                            : "Waiting for the host to start.";
+    status->setTextFormat(Qt::PlainText);
     status->setText(text);
     status->setVisible(!text.isEmpty());
   };

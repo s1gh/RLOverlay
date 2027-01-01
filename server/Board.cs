@@ -28,6 +28,8 @@ class Member
 
 class Room
 {
+    // Independent of the invitation code. Kept across saves, omitted from snapshots.
+    public string LogId { get; init; } = Guid.NewGuid().ToString("N")[..12];
     public required string Code { get; init; }
     public required string Mode { get; init; }
     public List<Member> Players { get; init; } = [];
@@ -177,4 +179,4 @@ class Room
 record Request(string Type, string? Name = null, string? Mode = null, string? Code = null,
     string? Token = null, int? Seq = null, string? Match = null, Stats? Stats = null,
     int? Index = null, bool? Checked = null, int TeamSize = 2, string Difficulty = "standard",
-    int[]? Detected = null);
+    int[]? Detected = null, string? Password = null);

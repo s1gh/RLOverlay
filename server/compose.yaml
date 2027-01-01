@@ -1,6 +1,11 @@
 services:
   bingo:
     build: .
+    environment:
+      BINGO_PASSWORD: "${BINGO_PASSWORD:?Set a private Bingo server password in Dokploy}"
+      # Only the Cloudflare connector can reach this service on the private network.
+      BINGO_TRUST_CLOUDFLARE: "true"
+      Logging__LogLevel__Bingo: "${BINGO_LOG_LEVEL:-Information}"
     restart: unless-stopped
     volumes:
       - rooms:/data

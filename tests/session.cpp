@@ -799,6 +799,9 @@ static void testBingoCard(Launcher *launcher) {
   panel->findChild<QLineEdit *>("bingoUrl")
       ->setText(QString("ws://127.0.0.1:%1/v1/ws").arg(server.serverPort()));
   panel->findChild<QLineEdit *>("bingoName")->setText("Alex");
+  auto *password = panel->findChild<QLineEdit *>("bingoPassword");
+  CHECK(password && password->echoMode() == QLineEdit::Password);
+  password->setText("test-bingo-password");
   button("bingo-solo")->click();
   button("bingo-1v1")->click();
   button("bingo-challenging")->click();
@@ -822,6 +825,7 @@ static void testBingoCard(Launcher *launcher) {
   });
   button("createBingo")->click();
   CHECK(QTest::qWaitFor([&] { return !opening.isEmpty(); }, 1500));
+  CHECK(opening["password"] == "test-bingo-password");
   CHECK(opening["teamSize"] == 1 && opening["difficulty"] == "challenging");
   auto send = [&](QJsonObject message) {
     peer->sendTextMessage(QString::fromUtf8(
@@ -867,6 +871,17 @@ static void testBingoCard(Launcher *launcher) {
           {"card", card},
           {"owners", QJsonObject{}}});
   };
+  send({{"type", "state"},
+        {"code", "ABC234"},
+        {"mode", "versus"},
+        {"players", QJsonArray{QJsonObject{{"name", "Alex"}}}},
+        {"card", QJsonArray{}}});
+  CHECK(
+      QTest::qWaitFor([&] { return button("copyBingo")->isVisible(); }, 1500));
+  for (auto *label : panel->findChildren<QLabel *>()) {
+    CHECK(!label->text().contains("ABC234"));
+    CHECK(!label->toolTip().contains("127.0.0.1"));
+  }
   update(false);
   auto *stage = panel->findChild<QWidget *>("bingoCard");
   auto *tile = stage->findChild<QLabel *>("cell4");
@@ -1198,6 +1213,9 @@ void Focus::watch(QObject &owner, Gate &gate) {
     CHECK(solo->isChecked() && create->text() == "Start solo");
     auto *codeField = options->findChild<QLineEdit *>("bingoCode");
     auto *joinButton = options->findChild<QPushButton *>("joinBingo");
+    CHECK(codeField->echoMode() == QLineEdit::Password);
+    CHECK(options->findChild<QLineEdit *>("bingoUrl")->echoMode() ==
+          QLineEdit::Password);
     CHECK(!codeField->isVisible() && !joinButton->isVisible());
     auto capture = [=](const char *key) {
       if (auto path = qEnvironmentVariable(key); !path.isEmpty()) {
@@ -1214,8 +1232,11 @@ void Focus::watch(QObject &owner, Gate &gate) {
       editBingo->click();
     capture("TEST_BINGO_FIELDS");
     options->findChild<QLineEdit *>("bingoName")->setText("Alex");
+    auto *secret = options->findChild<QLineEdit *>("bingoPassword");
+    secret->setText("do-not-forward-to-a-different-host");
     options->findChild<QLineEdit *>("bingoUrl")
-        ->setText("wss://bingo.example.com");
+        ->setText("wss://bingo-new.example.com");
+    CHECK(secret->text().isEmpty());
     editBingo->click();
     capture("TEST_BINGO_SOLO");
     options->findChild<QPushButton *>("bingo-join")->click();

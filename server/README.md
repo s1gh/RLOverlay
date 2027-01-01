@@ -6,7 +6,16 @@ A standalone .NET 10 service for solo play and private games between friends. Th
 
 1. Create a Docker Compose project using the RLOverlay repository. Select `server/compose.yaml` and keep the build context relative to that file. Run one replica on one host. Keep the project name stable so Docker reuses the named volume.
 2. Leave Dokploy domains and published ports empty. The two containers communicate over the Compose network.
-3. Choose the tunnel mode below and deploy. Changing the token requires recreating the connector.
+3. In the Dokploy environment, set `BINGO_PASSWORD` to a unique random password of 16–128 characters. Use a password manager to generate it. Share it privately with friends. Keep it separate from `TUNNEL_TOKEN`, which belongs only to the connector.
+4. Update every player’s RLOverlay client to a build with the **Password** field before deploying the protected server. Choose the tunnel mode below and deploy. Changing either secret requires recreating its container.
+
+### Friends-only access
+
+Enter the password under **Plugins → Bingo → Edit connection**. The server requires it to create, join or resume a room, including Solo. Joining also needs a room code. Resuming also needs the private session token. Anyone with the shared password can create their own games. Rotate it and redeploy to revoke shared access.
+
+The health check and WebSocket handshake remain publicly reachable. Password verification happens on the first WebSocket message, before any room lookup. Use WSS and connect only to a trusted server. The launcher masks the address, password and join code. **Copy code** puts the invitation on the system clipboard. Hide clipboard notifications and clipboard history from your stream.
+
+The supplied Compose network isolates Bingo behind the tunnel and sets `BINGO_TRUST_CLOUDFLARE=true`. This uses [Cloudflare’s visitor IP header](https://developers.cloudflare.com/fundamentals/reference/http-headers/#cf-connecting-ip) for limits. Leave that setting off for direct connections and never publish the application port with it enabled. A different reverse proxy will share one IP budget unless it has its own access controls.
 
 ### Quick Tunnel for testing
 
@@ -24,9 +33,26 @@ Set a nonempty `TUNNEL_TOKEN` in Dokploy to select the remotely managed tunnel. 
 
 Check `https://YOUR_HOST/health` and connect two clients to `wss://YOUR_HOST/v1/ws`. To test alone, choose **Solo → Start solo** in Bingo, claim a blue-outlined square, then undo it. Start a game, then redeploy with the same hostname and verify room recovery.
 
+### Read the server logs
+
+In Dokploy, open **Logs** for the **bingo** service. The **tunnel** service has separate connector logs. With local Compose, run `docker compose -f server/compose.yaml logs -f --tail 100 bingo` from the repository root.
+
+Each server event is a single line on stdout with a UTC timestamp and severity. Search for `room=` followed by the diagnostic ID to follow a game across players and reconnects. A new socket gets a new `connection=` ID. The room ID is independent of the invitation code. The server omits passwords, session tokens, invitation codes, player names, client addresses and raw messages from these events.
+
+Set `BINGO_LOG_LEVEL` in Dokploy and recreate **bingo** to change verbosity. For a standalone .NET process, set `Logging__LogLevel__Bingo` instead.
+
+| Level | What appears |
+| --- | --- |
+| `Information` (default) | Startup, restored room count, connections, room creation, joins, reconnects, rounds, cleanup and shutdown, plus warnings and errors |
+| `Debug` | Also records accepted actions, sequence numbers, revisions and duplicate acknowledgements. Use temporarily to investigate missed updates. |
+| `Warning` | Rejected requests, connection limits, invalid messages, interrupted sockets and errors |
+| `Error` | Storage, session and catalog failures, plus critical startup errors |
+
+For connection problems, look for `Handshake rejected` before a socket opens or `Request rejected` after it opens. A missing visitor address points to the tunnel configuration. For a rejected deal, check the preceding `Tile catalog failed` event for validation details. If the connector is reachable but there are no connection events, check the tunnel logs and routing.
+
 ### Room storage
 
-The named volume at /data stores one file per room. Each accepted change replaces the previous snapshot before acknowledgement. Back up the volume and avoid overlapping replicas during deployment. Disconnected rooms expire 24 hours after the last saved change, checked every 15 minutes. Allow the container's app user to write the volume.
+The named volume at /data stores one file per room. Each accepted change replaces the previous snapshot before acknowledgement. Back up the volume and avoid overlapping replicas during deployment. Cleanup runs at startup and every minute. Rooms with connected players are retained. Disconnected lobbies expire 15 minutes after the last saved change, finished games after one hour and unfinished games after 24 hours. Allow the container's app user to write the volume.
 
 ## Edit Bingo tiles
 
@@ -83,17 +109,17 @@ node test.mjs --memory
 
 For a cross-language test, build the desktop `bingo_tests` target, set `TEST_BINGO_BRIDGE` to the absolute path of `tests/bin/Debug/net10.0/Bridge.dll` under this folder, then run the `bingo` CTest from the desktop build. Two Qt clients exchange messages through the server's in-memory WebSockets. The test exercises the actual Lua card, claims, undo and stat updates. It does not exercise the HTTP upgrade or Cloudflare.
 
-For manual testing run `dotnet run --urls http://127.0.0.1:3000`. Override DATA_DIR to change storage from ./data.
+For manual testing set `BINGO_PASSWORD` in the server environment and run `dotnet run --urls http://127.0.0.1:3000`. For an isolated passwordless local test only, leave the password unset and set `BINGO_ALLOW_PUBLIC=true` explicitly. The supplied Compose deployment requires a password. Override DATA_DIR to change storage from ./data.
 
 ## WebSocket protocol v1
 
-Send one JSON object per text message. Choose one opening message per connection.
+Send one JSON object per text message. Choose one opening message per connection. Include the shared password only on this opening message. Never place it in the URL.
 
 ```json
-{"type":"create","mode":"solo","name":"Alex"}
-{"type":"create","mode":"coop","name":"Alex"}
-{"type":"join","code":"ABC234","name":"Sam"}
-{"type":"resume","code":"ABC234","token":"PRIVATE_TOKEN"}
+{"type":"create","password":"SERVER_PASSWORD","mode":"solo","name":"Alex"}
+{"type":"create","password":"SERVER_PASSWORD","mode":"coop","name":"Alex"}
+{"type":"join","password":"SERVER_PASSWORD","code":"ABC234","name":"Sam"}
+{"type":"resume","password":"SERVER_PASSWORD","code":"ABC234","token":"PRIVATE_TOKEN"}
 ```
 
 A create message accepts optional `teamSize` (1, 2 or 3, default 2) and `difficulty` (`casual`, `standard` or `challenging`, default `standard`). These settings control the deal for the whole room.
@@ -127,5 +153,5 @@ Send cumulative personal totals only when relevant stats change, including the f
 
 ## Limits
 
-The service serializes changes in one process. Limits are 1,000 rooms, 256 connections, 120 handshake attempts per minute globally, 50 messages per socket per 10 seconds, 4 KiB per request and 200 matches per player per room. These are guardrails, not measured capacity. Configure per-IP edge limits before wider distribution. There is no account system, host migration or public ranking.
+The service serializes changes in one process. Each IP has a one-minute window with up to 30 WebSocket handshakes and 10 room creation attempts. After eight failed password, join or resume checks, room access from that IP pauses for the rest of the window. These limits are shared by players on the same public IP and reset on server restart. Global limits are 1,000 rooms, 256 connections, 120 handshake attempts per minute globally, 50 messages per socket per 10 seconds, 4 KiB per request and 200 matches per player per room. These are guardrails, not measured capacity. Configure per-IP edge limits before wider distribution. There is no account system, host migration or public ranking.
 

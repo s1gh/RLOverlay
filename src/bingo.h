@@ -14,7 +14,8 @@ public:
   Bingo();
   ~Bingo() override;
   void enter(QString address, QString name, QString mode, QString code,
-             int teamSize = 2, QString difficulty = "standard");
+             int teamSize = 2, QString difficulty = "standard",
+             QString password = {});
   void leave();
   void start();
   void rematch();

@@ -1,5 +1,5 @@
 // Run after dotnet build. Uses Node 24's built-in WebSocket client.
-import { spawn } from 'node:child_process'
+import { spawn, execFileSync } from 'node:child_process'
 import { once } from 'node:events'
 import { mkdtemp, rm, writeFile, readFile } from 'node:fs/promises'
 
@@ -8,6 +8,9 @@ import assert from 'node:assert/strict'
 import { createInterface } from 'node:readline'
 const memory = process.argv.includes('--memory')
 const peers = new Map()
+const password = 'local-test-password'
+process.env.BINGO_PASSWORD = process.env.BINGO_TEST_PASSWORD = password
+delete process.env.BINGO_TRUST_CLOUDFLARE
 
 const data = await mkdtemp(join(process.cwd(), 'bingo-'))
 const catalog = join(data, 'tiles.json')
@@ -15,6 +18,9 @@ const defaults = JSON.parse(await readFile('config/tiles.json', 'utf8'))
 const saveTiles = tiles => writeFile(catalog, JSON.stringify(tiles))
 process.env.BINGO_TILES = catalog
 let server, url
+let output = ''
+const secrets = new Set([password, 'PrivateTestPlayer', 'PrivateTestAction'])
+let logLevel = 'Information'
 const sockets = []
 async function start() {
   if (memory) {
@@ -29,10 +35,11 @@ async function start() {
     return
   }
   server = spawn('dotnet', ['bin/Debug/net10.0/Server.dll', '--urls', 'http://127.0.0.1:0'],
-    { env: { ...process.env, DATA_DIR: data }, stdio: ['ignore','pipe','inherit'] })
+    { env: { ...process.env, DATA_DIR: data, Logging__LogLevel__Bingo:logLevel }, stdio: ['ignore','pipe','inherit'] })
   url = await new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(Error('startup timeout')), 10000)
     server.stdout.on('data', buf => {
+      output += String(buf)
       const match = String(buf).match(/http:\/\/127\.0\.0\.1:\d+/)
       if (match) { clearTimeout(timer); resolve(match[0]) }
     })
@@ -41,7 +48,7 @@ async function start() {
 }
 async function stop() {
   for (const ws of sockets.splice(0)) ws.close()
-  if (server.exitCode === null) {
+  if (server.exitCode === null && server.signalCode === null) {
     const done = once(server, 'exit')
     server.kill()
     await done
@@ -62,7 +69,8 @@ async function client() {
   }
   if (!memory) await once(ws, 'open')
   return {
-    send: msg => ws.send(JSON.stringify(msg)),
+    send: msg => ws.send(JSON.stringify(['create','join','resume'].includes(msg.type)
+      ? {password,...msg} : msg)),
     async read(type) {
       const msg = queue.shift() ?? await new Promise((resolve, reject) => {
         const timer = setTimeout(() => reject(Error('missing ' + type)), 3000)
@@ -123,6 +131,8 @@ function checkCounters(card) {
 const manual = (seq,index,checked=true) => ({type:'manual',seq,index,checked})
 const stats = (seq,goals) => ({type:'stats',seq,match:'same',stats:{goals,won:true}})
 try {
+  if (memory) execFileSync('dotnet',['tests/bin/Debug/net10.0/Bridge.dll','--check-limits'],
+    {env:{...process.env,DATA_DIR:data},stdio:'inherit'})
   await saveTiles(defaults)
   await start()
   {
@@ -220,6 +230,11 @@ try {
     assert.equal(next.state.card[12].stat,'free')
     assert.equal(new Set(next.state.card.map(t => t.label)).size,25)
     await saveTiles(defaults)
+    const unchanged = await first.move(first.a,manual(2,0))
+    assert.deepEqual(unchanged.card,first.state.card)
+    console.log('PASS edited catalog, validation, sampling, disabled tiles and active card isolation')
+    await stop()
+    await start()
     for (const teamSize of [1,2,3]) {
       for (const difficulty of ['casual','standard','challenging']) {
         const host=await client()
@@ -248,9 +263,11 @@ try {
     single.send({type:'create',mode:'solo',name:'Alex'})
     await single.read('session')
     checkCounters((await single.read('state')).card)
-    const unchanged = await first.move(first.a,manual(2,0))
-    assert.deepEqual(unchanged.card,first.state.card)
-    console.log('PASS edited catalog, validation, sampling, disabled tiles and active card isolation')
+    const extra = await client()
+    extra.send({type:'create',mode:'solo',name:'Alex'})
+    assert.equal((await extra.read('error')).error,'rate_limited')
+    await stop()
+    await start()
   }
   {
     const { a,b,session,move,index } = await game('coop',true)
@@ -330,6 +347,69 @@ try {
     assert.deepEqual(resumed.card,fresh.card)
     console.log('PASS',mode,'unique counters, ownership, win, finality and rematch')
   }
+  await stop()
+  if (!memory) {
+    assert.match(output,/Round finished room=[a-f0-9]{12}/)
+    assert.match(output,/Tile catalog failed/)
+    assert.match(output,/Room access action=resume/)
+    assert(!output.includes('Action accepted'))
+  }
+  logLevel = 'Debug'
+  await start()
+  const host = await client()
+  host.send({type:'PrivateTestAction',password})
+  assert.equal((await host.read('error')).error,'invalid_room')
+  host.send({type:'create',mode:'versus',name:'PrivateTestPlayer'})
+  const session = await host.read('session')
+  assert(!Object.hasOwn(session,'password'))
+  assert(!JSON.stringify(await host.read('state')).includes(password))
+  const guest = await client()
+  for (const type of ['create','join','resume']) {
+    for (const bad of [undefined,'wrong']) {
+      guest.send({type,mode:'solo',name:'Guest',code:session.code,token:session.token,password:bad})
+      assert.equal((await guest.read('error')).error,'invalid_password')
+    }
+  }
+  for (let i=0;i<2;++i) {
+    guest.send({type:'join',name:'Guest',code:'000000'})
+    assert.equal((await guest.read('error')).error,'invalid_room')
+  }
+  const other = await client()
+  other.send({type:'join',name:'Guest',code:session.code})
+  assert.equal((await other.read('error')).error,'rate_limited')
+  await stop()
+  const file = join(data,session.code+'.room')
+  const saved = await readFile(file,'utf8')
+  assert(!saved.includes(password) && !saved.includes(session.token))
+  const old = JSON.parse(saved)
+  old.Updated = new Date(Date.now()-16*60000).toISOString()
+  await writeFile(file,JSON.stringify(old))
+  // Check all three retention periods at startup without sleeping.
+  for (const [code,minutes,finished] of [['LIVE23',61,false],['DONE23',61,true],['IDLE23',1441,false]]) {
+    const copy = {...old,Code:code,Updated:new Date(Date.now()-minutes*60000).toISOString(),
+      Card:[{Label:'Free',Stat:'free',Target:1}],Winner:finished ? 'Host' : null}
+    await writeFile(join(data,code+'.room'),JSON.stringify(copy))
+  }
+  await start()
+  for (const path of [file,join(data,'DONE23.room'),join(data,'IDLE23.room')])
+    await assert.rejects(readFile(path),{code:'ENOENT'})
+  await readFile(join(data,'LIVE23.room'))
+  if (!memory) {
+    const trace = await client()
+    trace.send({type:'create',mode:'solo',name:'PrivateTestPlayer'})
+    await trace.read('session')
+    const board = await trace.read('state')
+    trace.send(manual(1,board.card.findIndex(t=>t.stat==='manual')))
+    await trace.read('ack')
+    await trace.read('state')
+    await stop()
+    for (const event of ['Server ready','Request rejected','reason=invalid_password','reason=rate_limited',
+      'action=unknown','Disconnected connection=','Expired room=','Action accepted','Server stopping'])
+      assert(output.includes(event),'missing stdout event '+event)
+    for (const value of secrets) assert(!output.includes(value),'private value appeared on stdout')
+    console.log('PASS Docker stdout events, verbosity and redaction')
+  }
+  console.log('PASS password checks, connection-independent limits, secret isolation and lobby expiry')
 } finally {
   await stop()
   await rm(data,{recursive:true,force:true})
