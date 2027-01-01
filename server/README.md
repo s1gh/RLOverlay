@@ -5,10 +5,26 @@ A standalone .NET 10 service for private games between friends. The [Bingo clien
 ## Deploy through Dokploy
 
 1. Create a Docker Compose project using the RLOverlay repository. Select `server/compose.yaml` and keep the build context relative to that file. Run one replica on one host. Keep the project name stable so Docker reuses the named volume.
-2. Create a remotely managed Cloudflare Tunnel. Store its connector token in Dokploy as `TUNNEL_TOKEN`. Keep this secret out of Git and desktop builds.
-3. Deploy. The Compose project runs the server and a dedicated cloudflared connector on a shared network. There are no published ports. Leave Dokploy domains empty. If reusing a connector instead, omit the tunnel service and attach the existing connector to the same Docker network.
-4. In Cloudflare, route the chosen public hostname to HTTP service `http://bingo:3000`. Enable WebSockets. Use edge rate limits for the handshake and avoid browser challenges on this desktop endpoint.
-5. Check `https://YOUR_HOST/health` for `{"status":"ok"}`. Open `wss://YOUR_HOST/v1/ws` from a native client without an Origin header. Send the create message below within 15 seconds. Verify a second client can join and see the same board after start. Reconnect after redeploying to test volume persistence.
+2. Leave Dokploy domains and published ports empty. The two containers communicate over the Compose network.
+3. Choose the tunnel mode below and deploy. Changing the token requires recreating the connector.
+
+### Quick Tunnel for testing
+
+Leave `TUNNEL_TOKEN` unset or empty. **This publishes the server on a public, temporary URL.** Anyone with the address can reach the service. No domain or Cloudflare account is required.
+
+1. Open the **tunnel** service logs in Dokploy and find the generated `https://…trycloudflare.com` address.
+2. Append `/health` in a browser and verify `{"status":"ok"}`.
+3. In **Plugins → Bingo**, replace `https://` with `wss://` and append `/v1/ws`. For example, `https://example.trycloudflare.com` becomes `wss://example.trycloudflare.com/v1/ws`. Give everyone the same server address, then share the room code.
+
+The hostname changes when the connector restarts. Check the logs again and update every client. Automatic reconnect uses the previous hostname and cannot discover its replacement. Avoid restarting the connector during a game.
+
+### Named tunnel for a stable address
+
+Set a nonempty `TUNNEL_TOKEN` in Dokploy to select the remotely managed tunnel. Configure the public hostname in Cloudflare to route to `http://bingo:3000`. Enable WebSockets and avoid browser challenges on the desktop endpoint. Keep the token out of Git and desktop builds. A rejected token will fail the named connection without switching to a Quick Tunnel.
+
+Check `https://YOUR_HOST/health` and connect two clients to `wss://YOUR_HOST/v1/ws`. Start a game, then redeploy with the same hostname and verify room recovery.
+
+### Room storage
 
 The named volume at /data stores one file per room. Each accepted change replaces the previous snapshot before acknowledgement. Back up the volume and avoid overlapping replicas during deployment. Disconnected rooms expire 24 hours after the last saved change, checked every 15 minutes. Allow the container's app user to write the volume.
 

@@ -8,9 +8,12 @@ services:
       - bingo
   tunnel:
     image: cloudflare/cloudflared:latest
-    command: tunnel --no-autoupdate run
+    # A URL alone starts a Quick Tunnel. Only a nonempty token selects "run".
+    command: "tunnel --no-autoupdate --url http://bingo:3000 ${TUNNEL_TOKEN:+run}"
     environment:
-      TUNNEL_TOKEN: ${TUNNEL_TOKEN:?Set the Cloudflare Tunnel token in Dokploy}
+      TUNNEL_TOKEN: "${TUNNEL_TOKEN:-}"
+    depends_on:
+      - bingo
     restart: unless-stopped
     networks:
       - bingo
