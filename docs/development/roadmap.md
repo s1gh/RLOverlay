@@ -2,7 +2,12 @@
 
 ## Multiplayer Bingo
 
-See the [Bingo roadmap](docs/bingo-roadmap.md) for the implementation checklist, live multiplayer test plan and future modes. Next up is a private Dokploy deployment behind Cloudflare Tunnel, followed by a two-PC game and a three-player co-op session.
+[Play Bingo](../widgets.md#bingo) · [Host a server](../../server/README.md) · [Configure tiles](../../server/tiles.md)
+
+- [ ] Test [Dokploy](../../server/README.md#deploy-through-dokploy) with two PCs in Versus and Lockout and three players in Co-op. Check shared wins, simultaneous claims and final results.
+- [ ] Disconnect during a claim and restart the server. Verify the card returns and the action counts once. Test backup recovery and upgrades.
+- [ ] Check HUD clicks and controller focus on Windows, X11 and Wayland. Compare automatic awards with live play and measure time to Bingo by difficulty.
+- [ ] Explore optional session recovery, pinned goals and a visual tile editor. Keep identical cards as the competitive default and manual claims on the honor system.
 
 ## Design principles
 
@@ -10,19 +15,19 @@ Keep the native event API tied to game packets and observable state changes. Put
 
 ## Implemented
 
-- Optional [Chat](docs/chat.md#chat) plugin with three message shortcuts, All and Team destinations and opt-in Auto GG.
-- Optional [Velocity](plugins/velocity) widget with live ball speed, match records and switchable units.
-- [Windows and Linux player setup](docs/setup.md#player-setup) with launcher detection, manual config path and WebPort, automatic reconnect, backup and restore.
-- [Player setup](docs/setup.md#select-your-account) with connection guidance, measured snapshot rate, automatic roster updates and explicit account selection.
-- Native [Settings](docs/overlay.md#settings) for on-demand animated previews, typed controls, layouts, shortcut recording, player selection and confirmed data resets.
-- [Starter widget](examples/starter), [Goal Gap example](examples/goalgap), LuaLS definitions and automated checks against the running plugin API.
-- Local [build and test instructions](docs/build.md#build-and-try) for Linux and Windows.
-- Standalone [plugin development mode](docs/plugins/getting-started.md#develop-a-plugin) with reload on save, sample matches and simulated packets.
-- Unified Lua event subscriptions, player and match helpers, raw Stats API access, and console event inspection. See the [event reference](docs/plugins/events.md#event-reference).
+- Optional [Chat](../widgets.md#chat) plugin with three message shortcuts, All and Team destinations and opt-in Auto GG.
+- Optional [Velocity](../../plugins/velocity) widget with live ball speed, match records and switchable units.
+- [Windows and Linux player setup](../setup.md#player-setup) with launcher detection, manual config path and WebPort, automatic reconnect, backup and restore.
+- [Player setup](../setup.md#select-your-account) with connection guidance, measured snapshot rate, automatic roster updates and explicit account selection.
+- Native [Settings](../overlay.md#settings) for on-demand animated previews, typed controls, layouts, shortcut recording, player selection and confirmed data resets.
+- [Starter widget](../../examples/starter), [Goal Gap example](../../examples/goalgap), LuaLS definitions and automated checks against the running plugin API.
+- Local [build and test instructions](README.md#build-and-try) for Linux and Windows.
+- Standalone [plugin development mode](../plugins/getting-started.md#develop-a-plugin) with reload on save, sample matches and simulated packets.
+- Unified Lua event subscriptions, player and match helpers, raw Stats API access, and console event inspection. See the [event reference](../plugins/events.md#event-reference).
 - Per-plugin enablement, reload, typed settings, persistent storage and console commands with help and completion.
 - Optional Déjà Vu widget with a live eight-player roster, platform icons, previous opponent counts, account-specific notes and filters.
 - Optional Demolition Derby and Session Tracker plugins with account-specific records, combo tiers, win streak badges, recent results and a session preview command.
-- Static SVG backgrounds, bundled typography, dynamic QSS states, smooth meters and [named text and artwork animations](docs/plugins/manifest.md#artwork-meters-and-animation-presets) with a [motion gallery](examples/motion).
+- Static SVG backgrounds, bundled typography, dynamic QSS states, smooth meters and [named text and artwork animations](../plugins/manifest.md#artwork-meters-and-animation-presets) with a [motion gallery](../../examples/motion).
 - Native HUD and temporary full-display editor with automatic game-monitor detection, optional pinning, independent layout drafts and display context for Lua.
 - Named HUD presets with monitor-specific previews, copying, confirmed deletion and a protected default. Placement is normalized and animation profiles are shared. The editor supports guides, keyboard nudges, visibility, undo, reset and cancel.
 - Global Competitive, Balanced and Quality profiles with a shared animation timer.
@@ -32,20 +37,20 @@ Keep the native event API tied to game packets and observable state changes. Put
 - Persistent console-configurable shortcuts and automatic restoration after Hyprland configuration reloads during game tracking.
 - Six bundled widgets use responsive layouts. Drag a side or Shift-drag a corner to resize freely. Bingo keeps its grid proportional. The starter demonstrates a row and a portrait column using the same label IDs.
 - Layout errors identify the affected variant. Lua update errors identify the callback and unknown label. The host formats whole-number counters automatically.
-- Optional [Lua visibility rules](docs/plugins/visibility.md#widget-visibility) based on match state, including replay-only widgets. Hidden widgets keep their subscriptions and remain available in the editor.
-- [Data inspection and resets](docs/overlay.md#inspect-and-reset-local-data) with player records separated from all-account plugin storage. Lua reset commands supply the individual actions and optional button labels. Local factory reset also requires confirmation.
+- Optional [Lua visibility rules](../plugins/visibility.md#widget-visibility) based on match state, including replay-only widgets. Hidden widgets keep their subscriptions and remain available in the editor.
+- [Data inspection and resets](../overlay.md#inspect-and-reset-local-data) with player records separated from all-account plugin storage. Lua reset commands supply the individual actions and optional button labels. Local factory reset also requires confirmation.
 
 ## Packaging and distribution
 
-- [x] [Build and package](docs/releases.md) a per-user Windows installer, Windows ZIP, Linux AppImage, Arch package and portable Linux archive with GitHub Actions.
+- [x] [Build and package](README.md#publishing) a per-user Windows installer, Windows ZIP, Linux AppImage, Arch package and portable Linux archive with GitHub Actions.
 - [x] Resolve bundled files independently of the working directory. Keep user-installed plugins and their data separate.
-- [x] [Pack and install plugins](docs/plugins/distribution.md), review registry submissions and update the application and widgets from Settings or the standalone update launcher.
+- [x] [Pack and install plugins](../plugins/getting-started.md#package-a-widget), review registry submissions and update the application and widgets from Settings or the standalone update launcher.
 - [ ] Verify fresh installs, upgrades and uninstall on clean machines, including Wayland and X11. Test the first hosted release and registry update end to end.
 - [ ] Enforce registry reviews on GitHub and decide on release signing.
 
 ## Validation and remaining work
 
-**2026-12-31 checkpoint** · The [private match checklist](BOT-TEST.md#current-test-progress) records the completed Hyprland run, including restart recovery, overtime, spectating, team changes, presets, shortcut conflicts, plugin reloads and data resets. Repeat affected checks after changes.
+**2026-12-31 checkpoint** · The [private match checklist](../../tests/README.md#current-test-progress) records the completed Hyprland run, including restart recovery, overtime, spectating, team changes, presets, shortcut conflicts, plugin reloads and data resets. Repeat affected checks after changes.
 
 - Explore optional controller bindings alongside Chat’s keyboard shortcuts. Check for duplicate sends, conflicts with game controls and held buttons across focus changes. Verify with Steam Input enabled and disabled.
 - If console lag recurs, capture game frame times around opening and distinguish the first open from later opens. In 2560 × 1440 offscreen tests, preparing the layout at startup reduced the first toggle from about 13 ms to 1 ms. A full 20-message queue took about 0.4 ms to reopen. These timings exclude presentation and game frames. Hyprland shortcut registration still runs synchronous IPC requests on focus changes. Check for focus transitions if a stall recurs.

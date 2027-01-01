@@ -1,5 +1,7 @@
 # RLOverlay · Private match checks
 
+[Build and test](../docs/development/README.md) · [Benchmarks](#benchmarks)
+
 ## Current test progress
 
 ### Windows borderless mode (2026-12-31)
@@ -55,7 +57,7 @@
 
 ### Hyprland checkpoint
 
-**2026-12-31 · Hyprland · Private match testing complete for this checkpoint.** These results cover the tested desktop with DP-2 (2560 × 1440) and DP-3 (1920 × 1080). Use the sections below for targeted regression checks when a related feature changes. See the [roadmap](ROADMAP.md#validation-and-remaining-work) for outstanding work.
+**2026-12-31 · Hyprland · Private match testing complete for this checkpoint.** These results cover the tested desktop with DP-2 (2560 × 1440) and DP-3 (1920 × 1080). Use the sections below for targeted regression checks when a related feature changes. See the [roadmap](../docs/development/roadmap.md#validation-and-remaining-work) for outstanding work.
 
 ### Connection and match visibility
 
@@ -121,3 +123,48 @@ Close the overlay normally with `quit` to finish the diagnostic file. If somethi
 ## Save for human matches
 
 Cross-platform identification of other accounts, teammate tracking, joining and leaving mid-match, a bot being replaced by a human, same-match reconnects, notes following the right person, returning opponents across matches and the gold highlight all need real players for live confirmation. Rare awards can wait until they occur naturally. Other operating systems and formal timing benchmarks are separate checks.
+
+## Benchmarks
+
+Build Release, close RLOverlay and use the same replay, display settings and FPS cap for every trial. Run commands from the repository root.
+
+- **Windows** — put the x64 PresentMon console executable at `build-msvc\PresentMon.exe` and run `.\benchmark.cmd`.
+- **Linux** — use an X11 or XWayland game window. The HUD can run under Wayland.
+- **Without a game** — use the offscreen check below. It measures overlay work only.
+
+```sh
+python tools/benchmark.py --offscreen --rounds 1 --seconds 5 --warmup 1
+python tools/motion_benchmark.py
+```
+
+For in-game tests, run one command and switch back to Rocket League within ten seconds. Keep it focused. Use simulated stats for a repeatable workload or [enable live stats](../docs/setup.md) for the second command.
+
+```sh
+python tools/benchmark.py --simulate-hz 120 --seconds 15 --rounds 3
+python tools/benchmark.py --rounds 3 --seconds 60
+```
+
+Read `build/bench-*/report.txt` and `results.json`. Inspect the raw CSVs for outliers. Compare p99 and p99.9 game frame times against the baseline across rounds. Widget paints and presentation intervals cannot establish input latency.
+
+<details>
+<summary>Manual comparison and reporting</summary>
+
+| Case | Command after starting the game |
+| --- | --- |
+| Baseline | No overlay process |
+| Decode only | `./build/rloverlay --mode listener --duration 90000` |
+| Static surface, no network | `./build/rloverlay --mode static --duration 90000` |
+| Live updates | `./build/rloverlay --no-motion --duration 90000` |
+| Live with fades | `./build/rloverlay --duration 90000` |
+
+Confirm the listener and live cases report packets. The static case paints sample data once, subject to OS expose events. Paint counters are Qt widget events, not game frames. Compare the baseline to static first to isolate composition costs. Compare live with and without fades to isolate animation cost.
+
+Export one frame per CSV row, with a header identifying the frame interval in milliseconds. Use the first file as baseline.
+
+```sh
+python tools/frametimes.py --hz 240 --column frametime baseline.csv listener.csv static.csv live.csv fades.csv
+```
+
+The report shows nearest-rank tail percentiles, p99 change and the fraction exceeding two refresh intervals. Compare repeated runs against baseline variation. These numbers cannot establish input latency or guarantee stutter-free play.
+
+</details>

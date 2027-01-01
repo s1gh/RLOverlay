@@ -2,7 +2,7 @@
 
 [RLOverlay](../../README.md) / Plugins
 
-[Tutorial](getting-started.md) | **Manifest and layout** | [Visibility](visibility.md) | [Settings and data](settings.md) | [Events](events.md) | [Packaging](distribution.md)
+[Tutorial](getting-started.md) | **Manifest and layout** | [Visibility](visibility.md) | [Settings and data](settings.md) | [Events](events.md) | [Packaging](getting-started.md#package-a-widget)
 
 ## Files and editor support
 

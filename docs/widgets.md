@@ -71,3 +71,15 @@ To restore the default size and position, press **F4**, select Scoreboard, press
 Press **F2** and run `plugin.rivals.list`. To add a note for opponent 1, run `plugin.rivals.note 1 Fast kickoffs`. Remove it with `plugin.rivals.note 1 -`.
 
 [Widget commands and previews](reference.md#widget-commands)
+
+## Chat
+
+Chat sends messages through the game’s keyboard controls. It starts disabled and has no HUD widget.
+
+1. Open **Plugins → Chat**. Enter up to three messages, choose **Team** or **All** for each and click **Enable**.
+2. Assign an unused function key under **Shortcuts**.
+3. Test in a private bot match with chat closed. The shortcut types the message and **presses Enter**.
+
+For **Auto GG**, select your account, choose **Team** or **All** and click **Done**. It sends `gg` once at match end without a shortcut.
+
+Keep chat closed and the game focused. RLOverlay can’t detect an open text field. Incorrect bindings can trigger controls or send unintended text. Check game rules before using macros online. [Troubleshoot chat](reference.md#chat-input)

@@ -1,6 +1,31 @@
-# Connect Rocket League
+# Install and set up RLOverlay
 
-[Install RLOverlay](releases.md) · [Controls](overlay.md) · [Widgets](widgets.md)
+[Download the latest release](https://github.com/s1gh/RLOverlay/releases/latest) · [Player setup](#player-setup) · [Troubleshooting](#troubleshooting) · [Updates](#check-for-updates)
+
+## Install RLOverlay
+
+Choose one file under **Assets**.
+
+**Windows** — Run `RLOverlay-Setup-x64.exe`, then open RLOverlay from the Start menu. The installer is unsigned. Use the official release page. For a portable copy, extract the Windows ZIP and run `rloverlay.exe` inside the folder.
+
+### Run the AppImage
+
+On Linux, [check desktop support](overlay.md#game-focus). Download the AppImage, open a terminal in its folder and run
+
+```sh
+chmod +x RLOverlay-x86_64.AppImage
+./RLOverlay-x86_64.AppImage
+```
+
+If FUSE is missing, use `./RLOverlay-x86_64.AppImage --appimage-extract-and-run`.
+
+<details>
+<summary>Arch Linux and portable Linux packages</summary>
+
+- **Arch Linux** — install the downloaded package with `sudo pacman -U ./rloverlay-X.Y.Z-1-x86_64.pkg.tar.zst`. Replace `X.Y.Z` with the release version.
+- **Archive** — extract `RLOverlay-Linux-x86_64.tar.gz`, then run `./RLOverlay/rloverlay`.
+
+</details>
 
 ## Player setup
 
@@ -47,3 +72,13 @@ WebPort=49124
 A rate of zero disables live stats. Restart Rocket League and check **Home**.
 
 [Advanced setup and account storage](reference.md#game-configuration) · [Stats API reference](https://www.rocketleague.com/developer/stats-api)
+
+## Check for updates
+
+Open **Updates → Check now** between games. Click **Update** to install. Automatic checks run at launch and every 12 hours.
+
+- **Windows ZIP** users should download the new ZIP to stay portable. The updater opens the installer.
+- **AppImage** keeps a backup alongside the original. The Linux archive keeps the old folder.
+- **Arch** asks for approval in a terminal. Use **Show download** if the terminal doesn’t open.
+
+Closing the launcher leaves RLOverlay running. Choose **Exit RLOverlay** from the tray icon to quit.

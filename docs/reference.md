@@ -1,6 +1,6 @@
 # Overlay reference
 
-[HUD controls](overlay.md) · [Setup](setup.md) · [Build guide](build.md)
+[HUD controls](overlay.md) · [Setup](setup.md)
 
 Press **F2** for console commands. Launch flags beginning with `--` go after the executable in a terminal.
 
@@ -89,3 +89,11 @@ For a reset, read the warning and type `confirm` as the next command within 30 s
 **Factory reset in live mode** clears the local profile database, both plugin data files, layouts, shortcuts, console preferences and saved connection settings in the active configuration locations. It keeps installed plugin files, game INI files, backups and Rocket League accounts. Close any other RLOverlay instances first so they cannot write old data back. If a write fails, some files may already have been cleared.
 
 **Factory reset in demo, replay, static or simulated mode** clears only test plugin data and preferences and the temporary player database. Live data and shared layouts, shortcuts and console preferences stay intact. The `--preview` flag alone changes focus handling, so check the mode in the warning.
+
+## Chat input
+
+- Check the Stats API connection and close any overlay panel.
+- If you changed Rocket League’s chat keys, exit RLOverlay and set `allKey` and `teamKey` in `chat.json` to match the game’s single-letter bindings.
+- On Windows, release modifiers and turn off Caps Lock. Characters requiring AltGr or dead keys are unsupported.
+- On Wayland, the compositor needs virtual keyboard support. On X11, builds need `xcb-xtest` and `xkbcommon-x11`. Check the console for unsupported characters.
+- Each [chat message](widgets.md#chat) accepts up to 64 printable characters on one line.

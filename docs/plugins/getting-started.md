@@ -1,6 +1,6 @@
 # Build your first widget
 
-[Build RLOverlay](../build.md) · [Manifest](manifest.md) · [Events](events.md) · [Package a widget](distribution.md)
+[Build RLOverlay](../development/README.md) · [Manifest](manifest.md) · [Events](events.md) · [Package a widget](#package-a-widget)
 
 Use the [Shot Race example](../../examples/starter) to show each team’s shots. Developer mode runs without Rocket League.
 
@@ -69,6 +69,22 @@ Run the validator on trusted code only. It executes Lua with temporary settings 
 ./build/rloverlay --validate-plugin plugins/mywidget
 ```
 
-Exit code 0 means the checks passed. Code 2 indicates a plugin error. Check the layout visually before [packaging](distribution.md).
+Exit code 0 means the checks passed. Code 2 indicates a plugin error. Check the layout visually before packaging.
 
 [Visibility rules](visibility.md) · [Settings and storage](settings.md) · [Lua definitions](../../sdk/rloverlay.lua) · [JSON schema](../../sdk/plugin.schema.json)
+
+## Package a widget
+
+From the repository root, run the command for your build.
+
+```powershell
+.\build-msvc\Release\rloverlay.exe --pack-plugin plugins\mywidget
+```
+
+```sh
+./build/rloverlay --pack-plugin plugins/mywidget
+```
+
+The packer validates the widget and writes `mywidget.rlplugin` for both platforms. Open **Plugins → Install from file** to try it. Only install trusted Lua code. Increase `version` before each update.
+
+[Submit a plugin to the registry](../development/README.md#community-plugins)
