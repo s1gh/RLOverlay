@@ -49,14 +49,35 @@ ldd "$bundle/bin/rloverlay" "${modules[@]}" "$libdir/libssl.so.3" > "$work/deps"
 if grep 'not found' "$work/deps"; then exit 1; fi
 while read -r lib; do
     case "${lib##*/}" in
+        # Host font rules can require a newer parser than the build image has.
+        libfontconfig.so.*) continue;;
         libc.so.*|libdl.so.*|libm.so.*|libpthread.so.*|libresolv.so.*|librt.so.*|libutil.so.*|libGL*.so.*|libEGL*.so.*|libdrm*.so.*|libgbm.so.*|libvulkan.so.*) continue;;
     esac
     cp -L "$lib" "$bundle/lib/"
 done < <(awk '$2=="=>" && $3 ~ /^\// {print $3}' "$work/deps" | sort -u)
 cp -L "$libdir/libssl.so.3" "$libdir/libcrypto.so.3" "$bundle/lib/"
+# hyprctl must load the compositor's system libraries. In particular, the
+# bundled libstdc++ may lack symbols required by a rolling-release desktop.
+mkdir -p "$bundle/host-tools"
+cat > "$bundle/host-tools/hyprctl" <<'HOST'
+#!/bin/sh
+export PATH="$RLO_HOST_PATH"
+if [ -n "$RLO_HOST_LIBRARY_PATH" ]; then
+    export LD_LIBRARY_PATH="$RLO_HOST_LIBRARY_PATH"
+else
+    unset LD_LIBRARY_PATH
+fi
+unset QT_PLUGIN_PATH
+exec hyprctl "$@"
+HOST
+chmod +x "$bundle/host-tools/hyprctl"
 cat > "$bundle/rloverlay" <<'LAUNCH'
 #!/bin/sh
 base=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+if command -v hyprctl >/dev/null 2>&1 && [ -z "${RLO_HOST_PATH:-}" ]; then
+    export RLO_HOST_PATH="$PATH" RLO_HOST_LIBRARY_PATH="${LD_LIBRARY_PATH:-}"
+    export PATH="$base/host-tools:$PATH"
+fi
 export LD_LIBRARY_PATH="$base/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 export QT_PLUGIN_PATH="$base/qt"
 exec "$base/bin/rloverlay" "$@"

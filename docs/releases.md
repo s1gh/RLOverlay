@@ -43,7 +43,7 @@ chmod +x RLOverlay-x86_64.AppImage
 
 If FUSE is unavailable, try `./RLOverlay-x86_64.AppImage --appimage-extract-and-run` or use the Linux archive. For in-place upgrades, keep the AppImage in a writable directory.
 
-The AppImage and archive use the same Debian 13 build targeting recent glibc distributions. The bundle includes Qt, Wayland and X11 integration plugins, Lua and runtime libraries. It uses the host's glibc, graphics drivers, desktop portals and compositor. An older distribution may need a [local build](build.md#linux). The [desktop limitations](overlay.md#game-focus) still apply.
+The AppImage and archive use the same Debian 13 build targeting recent glibc distributions. The bundle includes Qt, Wayland and X11 integration plugins, Lua and runtime libraries. It uses the host's glibc, Fontconfig, graphics drivers, desktop portals and compositor. An older distribution may need a [local build](build.md#linux). The [desktop limitations](overlay.md#game-focus) still apply.
 
 [Configure the Stats API](setup.md) for live play. The six bundled widgets travel with the application. Per-user settings, history and [installed plugins](plugins/distribution.md) stay outside the installation directory, including for archive builds.
 
