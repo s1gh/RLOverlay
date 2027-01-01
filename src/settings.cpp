@@ -56,6 +56,9 @@ void Settings::applyStyle() {
     #updateGroup {background:@surface;border:1px solid @border;border-radius:13px;}
     #updateName {color:@text;font-size:16px;font-weight:600;}
     #versionTag, #port {color:@text;background:@hover;border-radius:5px;padding:2px 7px;font-size:12px;font-weight:600;}
+    #port {border:1px solid transparent;padding:4px 9px;}
+    #port:hover, #port:focus {border-color:@accent;color:@accent;}
+    #portEditor QLineEdit, #portEditor QPushButton {padding:4px 9px;font-size:13px;}
     #updateIssue {font-size:13px;color:@warning;}
     #updateDivider {background:@border;}
     #updateGroup QPushButton[kind="quiet"] {padding:6px 8px;}

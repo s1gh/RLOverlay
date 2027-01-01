@@ -186,6 +186,11 @@ int main(int argc, char **argv) {
   CHECK(saved.seen && saved.path == home + "/Custom Epic" + ini &&
         saved.port == 50111);
   CHECK(inspect(saved.path, c.port).original == section);
+  CHECK(!GameSetup::save(home, c, c.path, 49211));
+  CHECK(c.port == 50111 && c.path == saved.path);
+  CHECK(GameSetup::save(prefs, c, c.path, 49211));
+  CHECK(load(prefs).path == saved.path && load(prefs).port == 49211);
+  CHECK(inspect(saved.path, c.port).original == section);
   port->setText("50100");
   emit port->editingFinished();
   applyGame->click();

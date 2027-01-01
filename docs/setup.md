@@ -20,6 +20,13 @@ The [official configuration reference](https://www.rocketleague.com/developer/st
 
 ## Launcher connection status
 
+On Windows and Linux, click **Port · Edit** on **Home** to change the
+Stats API port. Enter the `WebPort` configured in Rocket League (1–65535,
+default 49124), then click **Save** or press **Enter**. RLOverlay remembers
+the port and reconnects immediately if it changed. **Cancel** or **Esc**
+discards the edit. This leaves Rocket League's files unchanged.
+An explicit `--port` overrides the saved value for that launch.
+
 While RLOverlay connects, the dot beside **Stats API** pulses gently. It
 stays steady once connected or when you launch with `--no-motion`. Hover
 over the connection card to see the attempt count, elapsed time and any

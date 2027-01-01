@@ -22,8 +22,12 @@ Connection load(const QString &file) {
           doc["seen"].toBool()};
 }
 
-static bool save(const QString &file, const Connection &c) {
-  return saveJson(file, {{"path", c.path}, {"port", c.port}, {"seen", true}});
+bool save(const QString &file, Connection &current, const QString &path, int port) {
+  if (port < 1 || port > 65535 ||
+      !saveJson(file, {{"path", path}, {"port", port}, {"seen", true}}))
+    return false;
+  current = {path, port, true};
+  return true;
 }
 
 static QLabel *label(QString text, QString name = {}) {
@@ -248,12 +252,10 @@ QWidget *view(const QString &file, Connection &connection,
       if (!error.isEmpty())
         return report(error);
     }
-    Connection next{target, number, true};
-    if (!save(file, next))
+    if (!save(file, connection, target, number))
       return report(editGame ? "Game settings applied, but the overlay "
                                "settings could not be saved."
                              : "Could not save overlay settings.");
-    connection = next;
     refresh();
     report(editGame ? "Settings saved. Restart Rocket League to use the new "
                       "configuration."

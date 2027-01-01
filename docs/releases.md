@@ -20,8 +20,9 @@ Start **RLOverlay** on Windows or Linux. **Home** shows your Stats API
 connection, enabled widgets, layout, animation profile and shortcuts.
 Home and Settings share the same resizable window. Use the tabs to manage
 plugins, layouts, shortcuts, player settings, saved data, appearance and
-updates in the same window. Press **Esc** to return home. On Linux, use
-**Game setup** to configure the connection. Open the HUD editor in game.
+updates in the same window. Press **Esc** to return home. Click the port
+on **Home** to [change the Stats API connection](setup.md#launcher-connection-status).
+On Linux, **Game setup** can also configure Rocket League. Open the HUD editor in game.
 
 Minimize or close the window to keep the overlay running in the notification
 area. Click the RL icon or launch RLOverlay again to restore the window.

@@ -7,7 +7,9 @@
 #include "platform.h"
 #include "plugin.h"
 #include "settings.h"
+#include "setupview.h"
 #include <QApplication>
+#include <QFileInfo>
 #include <QGraphicsOpacityEffect>
 #include <QLayout>
 #include "launcher.h"
@@ -770,7 +772,8 @@ void Focus::watch(QObject &owner, Gate &gate) {
       return label && label->text().contains(value);
     };
     CHECK(hasText("status", "Connecting"));
-    CHECK(hasText("port", "49124"));
+    auto *badge = launcher->findChild<QPushButton *>("port");
+    CHECK(badge && badge->text().contains("49124"));
     auto *card = launcher->findChild<QWidget *>("connection");
     CHECK(card && card->toolTip().contains("Attempt"));
     for (auto *label : card->findChildren<QLabel *>()) {
@@ -794,9 +797,52 @@ void Focus::watch(QObject &owner, Gate &gate) {
       CHECK(launcher->grab().save(path));
     auto *home = launcher->findChild<QWidget *>("dashboard");
     CHECK(home && home->isVisible());
+    auto *input = home->findChild<QLineEdit *>("homePort");
+    auto *savePort = home->findChild<QPushButton *>("savePort");
+    auto *cancelPort = home->findChild<QPushButton *>("cancelPort");
+    CHECK(input && savePort && cancelPort && !input->isVisible());
+    badge->click();
+    QCoreApplication::processEvents();
+    CHECK(input->isVisible() && input->selectedText() == "49124");
+    if (auto path = qEnvironmentVariable("TEST_PORT_PNG"); !path.isEmpty())
+      CHECK(launcher->grab().save(path));
+    for (auto value : {"", "0", "65536", "-1", "49abc", "491240"}) {
+      input->setText(value);
+      CHECK(!savePort->isEnabled());
+      QTest::keyClick(input, Qt::Key_Return);
+      CHECK(input->isVisible());
+    }
+    input->setText("65535");
+    CHECK(savePort->isEnabled());
+    launcher->connectionChanged();
+    CHECK(input->text() == "65535");
+    cancelPort->click();
+    CHECK(badge->isVisible() && badge->text().contains("49124"));
+    badge->click();
+    CHECK(input->text() == "49124");
+    input->setText("1");
+    CHECK(savePort->isEnabled());
+    QTest::keyClick(input, Qt::Key_Escape);
+    CHECK(badge->isVisible() && badge->text().contains("49124"));
+    const auto args = qApp->arguments();
+    const int layoutArg = args.indexOf("--layout-file");
+    CHECK(layoutArg >= 0);
+    const auto prefs = QFileInfo(args.at(layoutArg + 1)).absolutePath() + "/game.json";
+    badge->click();
+    input->setText("49211");
+    QTest::keyClick(input, Qt::Key_Return);
+    CHECK(badge->isVisible() && badge->text().contains("49211"));
+    CHECK(GameSetup::load(prefs).port == 49211);
+    badge->click();
+    input->setText("49124");
+    savePort->click();
+    CHECK(GameSetup::load(prefs).port == 49124);
+    badge->click();
+    input->setText("49213");
     auto *manage = launcher->findChild<QPushButton *>("settingsButton");
     CHECK(manage);
     manage->click();
+    CHECK(!badge->isChecked());
     CHECK(pulse->state() == QTimeLine::NotRunning);
     auto *options = launcher->options;
     CHECK(options && options->isVisible() && options->window() == launcher);
@@ -811,7 +857,7 @@ void Focus::watch(QObject &owner, Gate &gate) {
     auto *save = options->findChild<QPushButton *>("saveConnection");
     port->setText("49212");
     save->click();
-    CHECK(launcher->findChild<QLabel *>("port")->text().contains("49212"));
+    CHECK(badge->text().contains("49212"));
     port->setText("49124");
     save->click();
 #endif

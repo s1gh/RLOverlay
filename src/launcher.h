@@ -7,6 +7,7 @@
 
 class Overlay;
 class Settings;
+class QHBoxLayout;
 class QLabel;
 class QPushButton;
 struct Theme;
@@ -23,6 +24,7 @@ public:
   Settings *options = nullptr;
 
 protected:
+  bool eventFilter(QObject *object, QEvent *event) override;
   void closeEvent(QCloseEvent *event) override;
   void changeEvent(QEvent *event) override;
   void showEvent(QShowEvent *event) override;
@@ -37,12 +39,14 @@ private:
   class ConnectionDot;
   ConnectionDot *pulse;
   QWidget *card;
-  QLabel *status, *detail, *port;
+  QLabel *status, *detail;
+  QPushButton *port;
   QLabel *plugins, *preset, *profile;
   QLabel *keys[3];
   QPushButton *updates, *minimize;
   const Theme *theme = nullptr;
   void refreshStatus();
+  void addPortEditor(QHBoxLayout *line);
   QWidget *dashboard();
   void applyTheme();
 };

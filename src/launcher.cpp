@@ -7,7 +7,9 @@
 #include <QLocalSocket>
 #include <QPainter>
 #include <QProcess>
+#include <QRegularExpression>
 #include <QScreen>
+#include <QShortcut>
 #include <QStandardPaths>
 #include <QTimeLine>
 #ifdef Q_OS_WIN
@@ -125,6 +127,76 @@ public:
   }
 };
 
+void Launcher::addPortEditor(QHBoxLayout *line) {
+  port = button({}, "port", {});
+  port->setCheckable(true);
+  port->setToolTip("Edit the Stats API WebPort");
+  line->addWidget(port);
+  auto *editor = new QWidget;
+  editor->setObjectName("portEditor");
+  auto *controls = new QHBoxLayout(editor);
+  controls->setContentsMargins(0, 0, 0, 0);
+  controls->setSpacing(6);
+  auto *input = new QLineEdit;
+  input->setObjectName("homePort");
+  input->setAccessibleName("Stats API WebPort");
+  input->setInputMethodHints(Qt::ImhDigitsOnly);
+  input->setFixedWidth(86);
+  controls->addWidget(label("Port", "hint"));
+  controls->addWidget(input);
+  auto *save = button("Save", "savePort", {}, "primary");
+  controls->addWidget(save);
+  auto cancel = [this] {
+    port->setChecked(false);
+    port->setFocus();
+  };
+  controls->addWidget(button("Cancel", "cancelPort", cancel, "quiet"));
+  line->addWidget(editor);
+  editor->hide();
+  new QShortcut(QKeySequence(Qt::Key_Escape), editor, cancel);
+  auto validate = [this, input, save] {
+    static const QRegularExpression digits("^[0-9]{1,5}$");
+    const int number = input->text().toInt();
+    const bool valid = digits.match(input->text()).hasMatch() &&
+                       number >= 1 && number <= 65535;
+    save->setEnabled(valid);
+    detail->setText(valid ? "Match WebPort in Rocket League. Only RLOverlay will change."
+                          : "Enter a port from 1 to 65535.");
+  };
+  connect(input, &QLineEdit::textChanged, this, validate);
+  connect(port, &QPushButton::toggled, this, [=, this](bool editing) {
+    port->setVisible(!editing);
+    editor->setVisible(editing);
+    if (editing) {
+      input->setText(QString::number(app.connection.port));
+      validate();
+      input->setFocus();
+      input->selectAll();
+    } else {
+      refreshStatus();
+    }
+  });
+  connect(input, &QLineEdit::returnPressed, save, &QPushButton::click);
+  connect(save, &QPushButton::clicked, this, [this, input, cancel] {
+    auto &connection = app.connection;
+    if (!GameSetup::save(app.configDir + "/game.json", connection,
+                         connection.path, input->text().toInt())) {
+      detail->setText("Could not save the port. Check your settings folder.");
+      return;
+    }
+    app.feed.setPort(connection.port);
+    cancel();
+  });
+  card->installEventFilter(this);
+}
+
+bool Launcher::eventFilter(QObject *object, QEvent *event) {
+  // A draft must not outlive the page and overwrite a change in Game setup.
+  if (object == card && event->type() == QEvent::Hide)
+    port->setChecked(false);
+  return QWidget::eventFilter(object, event);
+}
+
 QWidget *Launcher::dashboard() {
   auto *home = new QWidget;
   home->setObjectName("dashboard");
@@ -144,9 +216,7 @@ QWidget *Launcher::dashboard() {
   pulse = new ConnectionDot;
   line->addWidget(pulse);
   line->addWidget(label("STATS API", "section"));
-  port = label({}, "port");
-  port->setWordWrap(false);
-  line->addWidget(port);
+  addPortEditor(line);
   line->addStretch();
   status = label({}, "status");
   content->addWidget(status);
@@ -293,11 +363,12 @@ void Launcher::refreshStatus() {
     applyTheme();
   const bool online = app.feed.connected();
   const auto progress = app.feed.progress();
-  port->setText(QString("Port %1").arg(app.connection.port));
+  port->setText(QString("Port %1  ·  Edit").arg(app.connection.port));
   status->setText(online ? "Connected to Rocket League"
                          : "Connecting to the Stats API");
-  detail->setText(online ? app.rate.description(app.metrics.elapsed())
-                         : "Make sure the Stats API is enabled in Rocket League.");
+  if (!port->isChecked())
+    detail->setText(online ? app.rate.description(app.metrics.elapsed())
+                           : "Make sure the Stats API is enabled in Rocket League.");
   pulse->setState(QColor(online ? theme->accent : theme->warning),
                   !online && !app.noMotion);
   const auto count = app.manager.active.size();
