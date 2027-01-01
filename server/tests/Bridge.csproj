@@ -7,6 +7,7 @@
   </PropertyGroup>
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
-    <Compile Include="../Board.cs;../Hub.cs" />
+    <Compile Include="../Board.cs;../Hub.cs;../TileCatalog.cs" />
+    <Content Include="../config/tiles.json" Link="config/tiles.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

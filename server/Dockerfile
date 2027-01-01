@@ -3,6 +3,7 @@ WORKDIR /src
 COPY Server.csproj ./
 RUN dotnet restore Server.csproj
 COPY *.cs ./
+COPY config/tiles.json ./config/tiles.json
 RUN dotnet publish Server.csproj -c Release --no-restore -o /out
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0

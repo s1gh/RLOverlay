@@ -1,4 +1,17 @@
 using Microsoft.AspNetCore.RateLimiting;
+// dotnet run should read edits from the project, not a stale build output.
+if (Environment.GetEnvironmentVariable("BINGO_TILES") == null && File.Exists("config/tiles.json"))
+    Environment.SetEnvironmentVariable("BINGO_TILES", Path.GetFullPath("config/tiles.json"));
+if (args is ["--check-tiles"] or ["--check-tiles", _]) {
+    var path = args.Length == 2 ? args[1] : TileCatalog.PathName;
+    try {
+        Console.WriteLine($"{TileCatalog.Load(path).Length} enabled tiles in {path}");
+    } catch (Exception e) {
+        Console.Error.WriteLine($"{path}: {e.Message}");
+        Environment.ExitCode = 1;
+    }
+    return;
+}
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddRateLimiter(options => options.AddFixedWindowLimiter("connect", limit => {
     limit.PermitLimit = 120;

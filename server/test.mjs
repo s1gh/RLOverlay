@@ -1,7 +1,7 @@
 // Run after dotnet build. Uses Node 24's built-in WebSocket client.
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, rm, writeFile, readFile } from 'node:fs/promises'
 
 import { join } from 'node:path'
 import assert from 'node:assert/strict'
@@ -10,6 +10,10 @@ const memory = process.argv.includes('--memory')
 const peers = new Map()
 
 const data = await mkdtemp(join(process.cwd(), 'bingo-'))
+const catalog = join(data, 'tiles.json')
+const defaults = JSON.parse(await readFile('config/tiles.json', 'utf8'))
+const saveTiles = tiles => writeFile(catalog, JSON.stringify(tiles))
+process.env.BINGO_TILES = catalog
 let server, url
 const sockets = []
 async function start() {
@@ -69,7 +73,7 @@ async function client() {
     }
   }
 }
-async function game(mode, trio = false) {
+async function game(mode, trio = false, beforeStart = null) {
   const a = await client(), b = await client()
   a.send({type:'create', mode, name:'Alex'})
   const session = await a.read('session')
@@ -96,6 +100,7 @@ async function game(mode, trio = false) {
     assert(!JSON.stringify(state).includes('keyHash'))
     return state
   }
+  if (beforeStart) await beforeStart(a)
   const state = await move(a,{type:'start', seq:1})
   assert.equal(state.card.length,25)
   const index = state.card.findIndex(s => s.stat === 'manual')
@@ -104,7 +109,35 @@ async function game(mode, trio = false) {
 const manual = (seq,index,checked=true) => ({type:'manual',seq,index,checked})
 const stats = (seq,goals) => ({type:'stats',seq,match:'same',stats:{goals,won:true}})
 try {
+  await saveTiles(defaults)
   await start()
+  {
+    const custom = Array.from({length:25}, (_,i) =>
+      ({ label:'Custom tile '+i, shortLabel:'Pick '+i, stat:'manual', target:1 }))
+    custom.push({label:'Skipped',stat:'manual',target:1,enabled:false})
+    const first = await game('lockout', false, async host => {
+      for (const bad of [
+        custom.slice(0,24), [...custom,custom[0]],
+        [...custom,{label:'Unknown',stat:'ghost',target:2}],
+        [...custom,{label:'Bad target',stat:'goals',target:0}],
+        [...custom,{label:'Typo',stat:'goals',target:1,singleMtch:true}]
+      ]) {
+        await saveTiles(bad)
+        host.send({type:'start',seq:1})
+        assert.equal((await host.read('error')).error,'invalid_tile_configuration')
+      }
+      await saveTiles(custom)
+    })
+    assert(first.state.card.every(s => s.shortLabel.startsWith('Pick ')))
+    await saveTiles([...defaults,...custom])
+    const next = await game('versus')
+    assert.equal(next.state.card[12].stat,'free')
+    assert.equal(new Set(next.state.card.map(t => t.label)).size,25)
+    await saveTiles(defaults)
+    const unchanged = await first.move(first.a,manual(2,0))
+    assert.deepEqual(unchanged.card,first.state.card)
+    console.log('PASS edited catalog, validation, sampling, disabled tiles and active card isolation')
+  }
   {
     const { a,b,session,move,index } = await game('coop',true)
     await move(a,manual(2,index))

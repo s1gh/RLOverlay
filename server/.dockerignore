@@ -2,3 +2,6 @@
 !Server.csproj
 !*.cs
 !Dockerfile
+!config/
+config/*
+!config/tiles.json

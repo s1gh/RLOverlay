@@ -1,6 +1,5 @@
-using System.Security.Cryptography;
-
-record Square(string Label, string Stat, int Target, bool SingleMatch = false);
+record Square(string Label, string Stat, int Target, bool SingleMatch = false,
+              string? ShortLabel = null, bool Enabled = true);
 record Stats(int Goals, int Assists, int Saves, int Shots, int Demos, int Score, bool Won, bool Overtime)
 {
     public int Value(string stat) => stat switch {
@@ -36,28 +35,6 @@ class Room
     public DateTime Updated { get; set; }
     public string? Winner { get; set; }
 
-    static Square[] Deal(bool lockout)
-    {
-        Square[] pool = [
-            new("Score 3 goals", "goals", 3), new("Hat trick", "goals", 3, true),
-            new("Score 10 goals", "goals", 10), new("Get an assist", "assists", 1),
-            new("2 assists in a match", "assists", 2, true), new("5 assists", "assists", 5),
-            new("3 saves in a match", "saves", 3, true), new("Make 7 saves", "saves", 7),
-            new("Take 12 shots", "shots", 12), new("5 shots in a match", "shots", 5, true),
-            new("Get a demo", "demos", 1), new("2 demos in a match", "demos", 2, true),
-            new("Get 5 demos", "demos", 5), new("500 points in a match", "score", 500, true),
-            new("Earn 1500 points", "score", 1500), new("Win twice", "wins", 2),
-            new("Win in overtime", "otWins", 1),
-            new("Rule 1", "manual", 1), new("Double tap", "manual", 1),
-            new("Fake an opponent", "manual", 1), new("Bump goal", "manual", 1),
-            new("Spot matching cars", "manual", 1), new("See a triple commit", "manual", 1),
-            new("See an open net miss", "manual", 1), new("Score from the wall", "manual", 1)
-        ];
-        RandomNumberGenerator.Shuffle(pool.AsSpan());
-        if (!lockout) pool[12] = new("Free", "free", 1);
-        return pool;
-    }
-
     int Progress(int player, int index)
     {
         var square = Card[index];
@@ -91,7 +68,7 @@ class Room
         if (r.Type == "start") {
             if (player != 0 || Card.Length != 0 || Players.Count < 2)
                 throw new InvalidOperationException("cannot_start");
-            Card = Deal(Mode == "lockout");
+            Card = TileCatalog.Deal(Mode == "lockout");
             return;
         }
         if (Card.Length == 0) throw new InvalidOperationException("waiting");

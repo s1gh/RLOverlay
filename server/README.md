@@ -12,6 +12,31 @@ A standalone .NET 10 service for private games between friends. The [Bingo clien
 
 The named volume at /data stores one file per room. Each accepted change replaces the previous snapshot before acknowledgement. Back up the volume and avoid overlapping replicas during deployment. Disconnected rooms expire 24 hours after the last saved change, checked every 15 minutes. Allow the container's app user to write the volume.
 
+## Edit Bingo tiles
+
+Edit [config/tiles.json](config/tiles.json) and rebuild to change the bundled defaults. For live editing in Dokploy, create a persistent file mount containing your custom `tiles.json` at `/app/config/tiles.json`. Keep that file outside the disposable Git checkout. For a different location set `BINGO_TILES` to the path inside the server.
+
+Each press of **Start game** reloads the file. Rooms already in play keep their saved tiles, including after a server restart. Invalid configuration prevents new deals until corrected. The host can retry Start in the same lobby. Check server logs for the tile number or JSON location.
+
+Run `dotnet run -- --check-tiles config/tiles.json` from this directory, or `dotnet Server.dll --check-tiles` in the container. A nonzero exit means the file needs attention.
+
+These example entries illustrate the format. Keep at least 25 enabled entries in the complete file.
+
+```json
+[
+  { "label": "Make four saves in one game", "stat": "saves", "target": 4, "singleMatch": true, "shortLabel": "Saves" },
+  { "label": "Score after a fake", "stat": "manual", "target": 1, "shortLabel": "Fake\\ngoal" }
+]
+```
+
+- **label** is the full tooltip. Use a unique name of up to 80 characters.
+- **shortLabel** controls the HUD caption. Use up to 10 characters per line. Manual tiles allow two lines separated by `\n`. Automatic tiles reserve the second line for progress and default to the stat name. Use short words because glyph widths vary.
+- **stat** accepts `goals`, `assists`, `saves`, `shots`, `demos`, `score`, `wins`, `otWins` or `manual`. New kinds of automatic detection still require game data and code.
+- **target** is a positive integer. Manual tiles always use 1. Set **singleMatch** to true for an individual performance in one game. It defaults to false and cannot be used with wins or manual claims.
+- Set **enabled** to false to exclude an entry. Avoid duplicate automatic rules with the same stat, target and scope. The server samples without replacement. It supplies the free center for Versus and Co-op. Lockout uses all 25 slots.
+
+See the [Bingo roadmap](../docs/bingo-roadmap.md) for planned editing and balancing tools.
+
 ## Local checks
 
 Run from server/ with .NET 10 and Node 24. Node is only used for tests.

@@ -1,5 +1,9 @@
 # RLOverlay roadmap
 
+## Multiplayer Bingo
+
+See the [Bingo roadmap](docs/bingo-roadmap.md) for the implementation checklist, live multiplayer test plan and future modes. Next up is a private Dokploy deployment behind Cloudflare Tunnel, followed by a two-PC game and a three-player co-op session.
+
 ## Design principles
 
 Keep the native event API tied to game packets and observable state changes. Put widget-specific rules, streaks and other interpretations in Lua. Add shared helpers when multiple real plugins need them.
@@ -26,7 +30,7 @@ Keep the native event API tied to game packets and observable state changes. Put
 - Event-driven game focus on Windows, native X11, Hyprland, wlroots and optionally KDE Plasma, with on-demand Wayland input and resumable layout drafts.
 - Windows, X11 and Wayland shortcut registrations follow game focus during normal play. Offscreen session tests cover focus loss during console animation, background shortcuts, repeated focus events and interrupted editing.
 - Persistent console-configurable shortcuts and automatic restoration after Hyprland configuration reloads during game tracking.
-- All six bundled widgets use responsive layouts. Drag a side or Shift-drag a corner to resize freely. The starter demonstrates a row and a portrait column using the same label IDs.
+- Six bundled widgets use responsive layouts. Drag a side or Shift-drag a corner to resize freely. Bingo keeps its grid proportional. The starter demonstrates a row and a portrait column using the same label IDs.
 - Layout errors identify the affected variant. Lua update errors identify the callback and unknown label. The host formats whole-number counters automatically.
 - Optional [Lua visibility rules](docs/plugins/visibility.md#widget-visibility) based on match state, including replay-only widgets. Hidden widgets keep their subscriptions and remain available in the editor.
 - [Data inspection and resets](docs/overlay.md#inspect-and-reset-local-data) with player records separated from all-account plugin storage. Lua reset commands supply the individual actions and optional button labels. Local factory reset also requires confirmation.
