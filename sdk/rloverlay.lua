@@ -39,7 +39,7 @@
 ---@field touches? number
 ---@field demos? number
 ---@field score? number
----@field boost? number Boost percentage when reported.
+---@field boost? number Boost percentage. A local 1 followed by omitted values can imply zero.
 ---@field shortcut? integer Spectator slot.
 ---@field speed? number Vehicle speed from the last spectator snapshot.
 ---@field isSupersonic? boolean
@@ -185,8 +185,8 @@
 ---@field amount? number
 ---@field type? string BoostType_Pad or BoostType_Pill.
 
----@class RL.BoostUse: RL.PlayerEvent
----@field amount number
+---@class RL.BoostChange: RL.PlayerEvent
+---@field amount number Positive net change between samples.
 
 ---@class RL.Possession: RL.Event
 ---@field team RL.Team
@@ -244,7 +244,7 @@ function rl.error(...) end
 ---@overload fun(name: "BallTouch", callback: fun(event: RL.BallTouch): RL.View?)
 ---@overload fun(name: "BallHit"|"FirstTouch", callback: fun(event: RL.BallHit): RL.View?)
 ---@overload fun(name: "BoostPickedUp", callback: fun(event: RL.BoostPickup): RL.View?)
----@overload fun(name: "BoostConsumed", callback: fun(event: RL.BoostUse): RL.View?)
+---@overload fun(name: "BoostGained"|"BoostConsumed", callback: fun(event: RL.BoostChange): RL.View?)
 ---@overload fun(name: "PossessionChanged", callback: fun(event: RL.Possession): RL.View?)
 ---@overload fun(name: "CrossbarHit"|"CrossbarContact", callback: fun(event: RL.Crossbar): RL.View?)
 ---@overload fun(name: "ReplayCreated", callback: fun(event: RL.Replay): RL.View?)

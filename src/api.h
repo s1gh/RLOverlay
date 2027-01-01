@@ -13,6 +13,7 @@ struct Api {
   QString player, phase = "none", mode = "unknown";
   bool historyReplay = false;
   bool spectating = false, onTeam = false;
+  bool inferredZeroBoost = false; // Only for normalized local player data.
   QString finishedId;
   bool finishedSpectating = false;
   std::function<bool(const QByteArray &)> transmit;

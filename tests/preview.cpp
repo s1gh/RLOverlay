@@ -1,5 +1,6 @@
 #include "check.h"
 #include "console.h"
+#include "events.h"
 #include "focus.h"
 #include "platform.h"
 #include "plugin.h"
@@ -99,6 +100,148 @@ static void testPreview() {
     CHECK(info.contains("TimeSeconds 0 bOvertime missing bReplay false"));
     CHECK(!info.contains("PrivateName") && !info.contains("Steam|321|0") &&
           !info.contains("private-guid"));
+    enter("events.emit MatchDestroyed");
+    enter("clear");
+    enter("events.list all");
+    for (const auto &name : Events::names())
+      CHECK(log->toPlainText().contains(name));
+    enter("boost.info start");
+    auto boostTick = [&](int value, bool replay = false) {
+      QJsonObject me{
+          {"PrimaryId", "Steam|123|0"}, {"TeamNum", 0}, {"bBoosting", false}};
+      if (value >= 0)
+        me["Boost"] = value;
+      QJsonArray players{
+          me,
+          QJsonObject{
+              {"PrimaryId", "Steam|456|0"}, {"TeamNum", 0}, {"Boost", 0}},
+          QJsonObject{{"PrimaryId", "Steam|789|0"}, {"TeamNum", 1}}};
+      QJsonObject game{{"PlaylistId", 9}, {"bReplay", replay}};
+      QJsonObject packet{
+          {"Players", players}, {"Game", game}, {"MatchGuid", "boost-test"}};
+      enter("events.emit UpdateState " +
+            QString::fromUtf8(
+                QJsonDocument(packet).toJson(QJsonDocument::Compact)));
+    };
+    boostTick(0);
+    boostTick(100);
+    boostTick(0);
+    boostTick(-1);
+    boostTick(40);
+    enter("events.emit BoostPickup");
+    enter("events.emit GoalReplayStart");
+    boostTick(10, true);
+    enter("events.emit BoostPickup");
+    enter("events.emit GoalReplayEnd");
+    boostTick(80);
+    enter("events.emit RoundStarted");
+    boostTick(33);
+    enter("clear");
+    enter("boost.info stop");
+    const auto report = log->toPlainText().simplified();
+    CHECK(report.contains("Stopped Snapshots 7 · BoostPickup packets 1"));
+    CHECK(report.contains("You Boost 6/7 · bBoosting 7/7 · range 0–100"));
+    CHECK(
+        report.contains("Pairs 2 · Rises 1 · Drops 1 · To zero 1 · To full 1"));
+    CHECK(report.contains("Your Boost Zero 2 · Missing 1 · Invalid 0"));
+    CHECK(report.contains(
+        "Your bBoosting True 0 · False 7 · Missing 0 · Invalid 0"));
+    CHECK(report.contains("Recent gaps 0 → 1 missing → 40"));
+    CHECK(report.contains("Teammates Boost 7/7 · bBoosting 0/7 · range 0–0"));
+    CHECK(report.contains("Opponents Boost 0/7"));
+    CHECK(!report.contains("Steam|") && !report.contains("boost-test"));
+    boostTick(90);
+    enter("boost.info");
+    CHECK(log->toPlainText().simplified().count("Stopped Snapshots 7") == 2);
+    enter("boost.info start");
+    enter("boost.info");
+    CHECK(log->toPlainText().simplified().contains(
+        "Recording Snapshots 0 · BoostPickup packets 0"));
+    enter("boost.info stop");
+    CHECK(log->toPlainText().contains("No boost samples received"));
+    enter("boost.info start");
+    boostTick(1);
+    boostTick(-1);
+    boostTick(-1);
+    boostTick(12);
+    boostTick(-1);
+    enter("events.emit RoundStarted");
+    boostTick(33);
+    enter(
+        R"(events.emit UpdateState {"MatchGuid":"boost-test","Game":{"PlaylistId":9},"Players":[{"PrimaryId":"Steam|123|0","TeamNum":0,"Boost":null,"bBoosting":true}]})");
+    enter(
+        R"(events.emit UpdateState {"MatchGuid":"boost-test","Game":{"PlaylistId":9},"Players":[{"PrimaryId":"Steam|123|0","TeamNum":0,"Boost":100}]})");
+    enter("clear");
+    enter("boost.info stop");
+    const auto gaps = log->toPlainText().simplified();
+    CHECK(gaps.contains("Your Boost Zero 0 · Missing 3 · Invalid 1"));
+    CHECK(gaps.contains(
+        "Your bBoosting True 1 · False 6 · Missing 1 · Invalid 0"));
+    CHECK(gaps.contains("1 → 2 missing → 12 · 12 → 1 missing → ?"));
+    CHECK(gaps.contains("Pairs 0 · Rises 0 · Drops 0 · To zero 0 · To full 0"));
+    enter("events.emit MatchDestroyed");
+    enter("events.emit RoundStarted");
+    enter("boost.info start");
+    for (auto boost : {"1", "", "", "100", "100"}) {
+      QJsonObject local{{"TeamNum", 0}, {"PrimaryId", "Steam|123|0"}};
+      if (*boost)
+        local["Boost"] = QString(boost).toInt();
+      QJsonObject live{{"MatchGuid", "observed"},
+                       {"Players", QJsonArray{local}},
+                       {"Game", QJsonObject{{"PlaylistId", 6}}}};
+      enter("events.emit UpdateState " +
+            QString::fromUtf8(
+                QJsonDocument(live).toJson(QJsonDocument::Compact)));
+    }
+    enter("clear");
+    enter("boost.info stop");
+    const auto normalized = log->toPlainText().simplified();
+    CHECK(normalized.contains(
+        "Your events Gained 1 · Consumed 1 · Depleted 1 · Full 1"));
+    CHECK(normalized.contains("1 → 2 missing → 100"));
+
+    // Named bots share a placeholder ID, sometimes without bBot or Touches.
+    enter("boost.info start");
+    enter("events.watch BoostGained");
+    auto botTick = [&](int value, bool duplicate = false) {
+      QJsonObject bot{{"Name", "BotName"},
+                      {"TeamNum", 0},
+                      {"PrimaryId", "Unknown|0|0"},
+                      {"Boost", value}};
+      QJsonArray roster{
+          QJsonObject{{"TeamNum", 0}, {"PrimaryId", "Steam|123|0"}}, bot};
+      if (duplicate) {
+        bot.remove("Boost");
+        roster.append(bot);
+      }
+      bot["TeamNum"] = 1;
+      bot.remove("Boost");
+      roster.append(bot);
+      QJsonObject packet{{"MatchGuid", "observed"}, {"Players", roster}};
+      enter("events.emit UpdateState " +
+            QString::fromUtf8(
+                QJsonDocument(packet).toJson(QJsonDocument::Compact)));
+    };
+    botTick(33);
+    botTick(45);
+    botTick(90, true);
+    botTick(100);
+    botTick(91);
+    const auto gain =
+        log->toPlainText().section("BoostGained {", -1).section('\n', 0, 0);
+    CHECK(log->toPlainText().count("BoostGained {") == 1);
+    CHECK(gain.contains("\"amount\":12") && gain.contains("\"isBot\":true") &&
+          gain.contains("\"isTeammate\":true") && !gain.contains("\"id\":"));
+    enter("events.stop");
+    enter("clear");
+    enter("boost.info stop");
+    const auto botReport = log->toPlainText().simplified();
+    CHECK(botReport.contains("Teammates Boost 5/6"));
+    CHECK(botReport.contains("Pairs 2 · Rises 1 · Drops 1"));
+    CHECK(botReport.contains(
+        "Bot pairs 2 · Unidentified readings 0 · Duplicate keys 1"));
+    CHECK(botReport.contains("Opponents Boost 0/5"));
+    CHECK(!botReport.contains("BotName"));
     enter("events.emit MatchDestroyed");
     enter(
         R"(events.emit UpdateState {"MatchGuid":"","Players":[{"TeamNum":0}]})");

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(RLOverlay VERSION 0.1.13 LANGUAGES CXX)
+project(RLOverlay VERSION 0.1.14 LANGUAGES CXX)
 find_package(ZLIB REQUIRED)
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -24,7 +24,7 @@ qt_add_resources(overlay_widgets hudassets PREFIX "/" FILES
   fonts/FiraSansCondensed-HeavyItalic.ttf fonts/FiraSans-SemiBold.ttf assets/player-field.svg assets/player-stadium.png assets/night-match.png
   assets/platforms/steam.svg assets/platforms/epic.svg assets/platforms/switch.svg
   assets/platforms/xbox.svg assets/platforms/playstation.svg)
-add_library(overlay_app OBJECT src/main.cpp src/overlay.cpp src/launcher.cpp src/dispatch.cpp src/eventtrace.cpp src/commands.cpp
+add_library(overlay_app OBJECT src/main.cpp src/overlay.cpp src/launcher.cpp src/dispatch.cpp src/boostmonitor.cpp src/eventtrace.cpp src/commands.cpp
   src/monitors.cpp src/settings.cpp src/settingscontrols.cpp src/settingsplayer.cpp
   src/settingsplugins.cpp src/overviewform.cpp src/updates.cpp src/settingsupdates.cpp src/settingsinput.cpp src/widgetpreview.cpp src/shortcutrecorder.cpp
   src/feed.cpp src/preview.cpp src/scenarios.cpp src/bingo.cpp src/settingsbingo.cpp)

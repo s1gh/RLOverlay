@@ -30,6 +30,7 @@ public:
   void dismiss();
   bool isOpen() const { return isVisible() && !closing; }
   void write(QString message, Level level = Info);
+  void showEvents(const QString &filter);
   void setConnection(QString text, bool warning = false);
   void setProfile(QString name, bool locked = false);
   void setPlugins(int count);

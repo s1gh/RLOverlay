@@ -45,7 +45,12 @@ QStringList Binding::parts() const {
   return result;
 }
 QString Binding::text() const {
-  return key.isEmpty() ? "off" : parts().join('+');
+  if (key.isEmpty())
+    return "off";
+  auto tokens = parts();
+  if (key == "Bar")
+    tokens.last() = "Pipe";
+  return tokens.join('+');
 }
 QString Binding::trigger() const {
   auto tokens = parts();
@@ -160,12 +165,11 @@ ShortcutSettings::arguments(const QStringList &words) const {
         values[""] = "F1–F24";
         return values;
       }
-      values["|"] = "Vertical bar (Pipe)";
+      values["Pipe"] = "Vertical bar (|)";
       values["Grave"] = "Backtick";
       values[""] = "F1–F24 or a combination such as Alt+K";
       if (!binding.key.isEmpty())
-        values[binding.text() == "Bar" ? "|" : binding.text()] =
-            "Current shortcut";
+        values[binding.text()] = "Current shortcut";
     }
   }
   return values;
@@ -182,7 +186,7 @@ QString ShortcutSettings::change(const QString &args) {
       return "Use bind console, bind overlay, bind edit, bind chat1–chat3 or "
              "bind reset.";
     if (!it->parse(args.section(' ', 1)))
-      return "Use a combination like Alt+K, Alt+1, F2, Grave, | or off.";
+      return "Use Alt+K, Alt+1, F2, Grave, Pipe (|) or off.";
   }
   auto error = validate(next, args.section(' ', 0, 0));
   if (!error.isEmpty())

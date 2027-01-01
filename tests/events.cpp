@@ -3,8 +3,107 @@
 #include <QCoreApplication>
 #include <QThread>
 
+static void testBoostChanges() {
+  Api api;
+  Events events;
+  api.player = "Steam|123|0";
+  auto send = [&](QString name, QJsonObject packet = {}) {
+    packet["MatchGuid"] = "boost";
+    return events.process(api, name, packet);
+  };
+  send("RoundStarted");
+  QJsonObject me{{"PrimaryId", api.player}, {"TeamNum", 0}};
+  QJsonObject other{{"PrimaryId", "Epic|321|0"}, {"TeamNum", 1}};
+  QStringList changes;
+  auto tick = [&](int value, int opponent = -1) {
+    auto set = [](QJsonObject &p, int n) {
+      if (n < 0)
+        p.remove("Boost");
+      else
+        p["Boost"] = n;
+    };
+    set(me, value);
+    set(other, opponent);
+    api.me = me;
+    api.state = {{"Game", QJsonObject{{"PlaylistId", 6}}},
+                 {"Players", QJsonArray{me, other}},
+                 {"MatchGuid", "boost"}};
+    changes.clear();
+    for (const auto &e : send("UpdateState", api.state)) {
+      if (!e.name.startsWith("Boost"))
+        continue;
+      const auto player = e.data.value("player").toObject();
+      CHECK(player.value("isMe").toBool());
+      CHECK(player.value("boost") == (value < 0 ? 0 : value));
+      changes << e.name + (e.data.contains("amount")
+                               ? QString::number(e.data.value("amount").toInt())
+                               : QString());
+    }
+    return changes.join(",");
+  };
+  CHECK(tick(33).isEmpty());
+  CHECK(tick(21) == "BoostConsumed12");
+  CHECK(tick(33) == "BoostGained12"); // A small pad can also leave 33.
+  CHECK(tick(95) == "BoostGained62");
+  CHECK(tick(100) == "BoostGained5,BoostFull");
+  CHECK(tick(100).isEmpty());
+  for (auto [length, next] : {std::pair{97, 12},
+                              {26, 12},
+                              {107, 100},
+                              {2, 11},
+                              {143, 12},
+                              {280, -1}}) {
+    tick(1, 1);
+    CHECK(tick(-1) == "BoostConsumed1,BoostDepleted");
+    CHECK(!api.me.contains("Boost"));
+    CHECK(!api.state.value("Players").toArray().first().toObject().contains(
+        "Boost"));
+    CHECK(Events::player(api, me)["boost"] == 0);
+    CHECK(!Events::player(api, other).contains("boost"));
+    for (int i = 1; i < length; ++i)
+      CHECK(tick(-1).isEmpty());
+    if (next >= 0)
+      CHECK(tick(next) == (next == 100
+                               ? "BoostGained100,BoostFull"
+                               : "BoostGained" + QString::number(next)));
+  }
+  send("CountdownBegin");
+  CHECK(tick(33).isEmpty());
+  send("RoundStarted");
+  CHECK(tick(33).isEmpty());
+  CHECK(tick(21) == "BoostConsumed12");
+  send("StatfeedEvent", {{"EventName", "Demolish"},
+                         {"MainTarget", other},
+                         {"SecondaryTarget", me}});
+  CHECK(tick(21).isEmpty());
+  CHECK(tick(33).isEmpty());
+  CHECK(tick(45) == "BoostGained12");
+  CHECK(tick(-1).isEmpty());
+  CHECK(!Events::player(api, me).contains("boost"));
+  CHECK(tick(1).isEmpty());
+  me["bDemolished"] = true;
+  CHECK(tick(-1).isEmpty());
+  me.remove("bDemolished");
+  CHECK(tick(33).isEmpty());
+  tick(1);
+  send("GoalReplayStart");
+  CHECK(tick(-1).isEmpty());
+  send("GoalReplayEnd");
+  CHECK(tick(33).isEmpty());
+  tick(1);
+  send("IdentityChanged");
+  CHECK(tick(-1).isEmpty());
+  CHECK(!Events::player(api, me).contains("boost"));
+  tick(1);
+  CHECK(tick(101).isEmpty());
+  CHECK(!Events::player(api, me).contains("boost"));
+  CHECK(tick(-1).isEmpty());
+  CHECK(tick(12).isEmpty());
+}
+
 int main(int argc, char **argv) {
   QCoreApplication app(argc, argv);
+  testBoostChanges();
   Profile profile(":memory:");
   auto &api = profile.api;
   api.player = "Steam|123|0";
@@ -110,7 +209,7 @@ int main(int argc, char **argv) {
         "StateUpdated,TeamShotsChanged,PossessionChanged,PlayerStatsChanged,"
         "BoostConsumed,BoostDepleted");
   me["Boost"] = 100;
-  CHECK(tick(0, 0) == "StateUpdated,BoostFull");
+  CHECK(tick(0, 0) == "StateUpdated,BoostGained,BoostFull");
   me["bDemolished"] = true;
   CHECK(tick(0, 0) == "StateUpdated");
   me["bDemolished"] = false;

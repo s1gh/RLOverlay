@@ -66,8 +66,8 @@ void ShortcutRecorder::keyPressEvent(QKeyEvent *event) {
     draft.key = QChar(key);
   if (draft.key.isEmpty() || mods.testFlag(Qt::KeypadModifier) ||
       !draft.parse(draft.text())) {
-    message->setText(
-        "Use F1–F24, Grave, | or a letter or digit with Ctrl, Alt or Super.");
+    message->setText("Use F1–F24, Grave, Pipe (|) or a letter or digit with "
+                     "Ctrl, Alt or Super.");
     return;
   }
   finish(draft.text());

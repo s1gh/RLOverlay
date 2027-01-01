@@ -30,7 +30,9 @@ Use `MatchChanged` for scores and whole seconds. It excludes ball speed to avoid
 
 Callbacks run in registration order. The plugin receives `Loaded` once on load or reload, even outside a match. If a snapshot exists, the host then sends the current values for subscribed `StateUpdated`, `MatchChanged`, `TeamShotsChanged` and the live roster handlers `RosterChanged` and `OpponentsChanged`. Historical goals and encounters are never replayed. Use `fadeMs: 0` for a steady clock.
 
-Use [`rl.debug("Event:", event)`](getting-started.md#log-to-the-console) inside a handler to inspect its values. Try `events.list`, `events.watch GoalScored` and `events.stop` in the console. Watching prints one event type with its JSON fields while the console is visible. Watch `StateUpdated` in demo mode for a quick test.
+Use `events.list` for topics or `events.list all` for every watchable event. Filter by name, topic or requirement with `events.list boost` or `events.list spectator`.
+
+Run `events.watch GoalScored` to see one event’s JSON while the console is visible. Stop with `events.stop`. Inside a handler, use [`rl.debug("Event:", event)`](getting-started.md#log-to-the-console).
 
 ```lua
 rl.on("GoalScored", function(event)
@@ -53,7 +55,7 @@ end)
 - `rl.players()`, `rl.teammates()` and `rl.opponents()` return one-based lists. Team filters require a selected player in the roster. `rl.me()` returns that player or nil. `rl.player_id()` returns the selected account ID even outside a match.
 - Player fields include `shortcut`, `id`, `platform` (the account ID prefix, such as `Steam`), `name`, `team` (0 blue, 1 orange), `isMe`, `isTeammate`, `isOpponent`, `isBot`, `previousMatches`, `score`, `goals`, `shots`, `assists`, `saves`, `touches`, `demos` and `boost`. Unknown fields are nil. Identity uses the full account ID or a unique roster match using the available name, team and shortcut. Ambiguous names stay unresolved. Only identified opponents have encounter history. Other valid IDs report zero. The optional `isBot` field uses `bBot` when present. When the flag is missing, a named player with the shared `Unknown|0|0` ID is treated as a bot. This fallback comes from observed behavior and does not create a persistent account.
 
-Player snapshots can also include `speed`, `isSupersonic`, `isBoosting`, `isOnGround`, `isOnWall` and `isDemolished` when spectating. Missing values are nil.
+Player snapshots can also include `speed`, `isSupersonic`, `isBoosting`, `isOnGround`, `isOnWall` and `isDemolished`. Availability depends on your role. A missing flag is nil.
 
 ### Match phases
 
@@ -131,7 +133,8 @@ Events carry `matchId` when known. Use `MatchChanged` for the score. Goal notifi
 | PlayerStatsChanged | `player` and `delta` with only changed score, goals, assists, shots, saves, touches or demos |
 | PlayerRespawned | `player` when the observed demolition flag changes from true to false |
 | BoostPickedUp | Spectator only. `player`, `amount`, `type` (`BoostType_Pad` or `BoostType_Pill`) and `location` |
-| BoostConsumed, BoostDepleted, BoostFull | `player` on a visible boost decrease, reaching zero or reaching 100. Consumption reports the observed net decrease as `amount` |
+| BoostGained, BoostConsumed | `player` and positive `amount` for the net increase or decrease between samples |
+| BoostDepleted, BoostFull | `player` once on reaching 0 or 100 respectively |
 | PossessionChanged | `previousTeam` and `team` when the last touch changes sides. Optional `touch.player` and `touch.ball` from a matching hit within 250 ms |
 | BallHit, FirstTouch | `players`, `ball.speed`, `ball.previousSpeed`, `ball.location`. First touch fires once after each round start |
 | BallTouch | `player` and `amount` when the game credits one or more touches |
@@ -149,7 +152,38 @@ Events carry `matchId` when known. Use `MatchChanged` for the score. Goal notifi
 | GoalReplayStarted, GoalReplayWillEnd, GoalReplayEnded | GoalReplayStarted includes the previous `goal` if observed within 10 seconds in the same play |
 | ReplayCreated | `fileName`, `date` when a Match History replay loads. This does not report a file save |
 
-Speeds pass through unchanged. The [Stats API](https://www.rocketleague.com/developer/stats-api) lists Unreal units per second for snapshot and goal speeds. Velocity and Scoreboard treat those numbers as km/h based on observed gameplay. Snapshot comparisons require consecutive visible values. Replay and disconnect boundaries reset player comparisons. Some values such as boost and demolition state may only be visible to spectators. A net boost decrease is an estimate of usage between samples.
+Speeds pass through unchanged. The [Stats API](https://www.rocketleague.com/developer/stats-api) lists Unreal units per second for snapshot and goal speeds. Velocity and Scoreboard treat those numbers as km/h based on observed gameplay. Replay and disconnect boundaries reset player comparisons.
+
+### Boost changes
+
+For a meter, read `rl.me().boost` on `StateUpdated` so the display follows kickoffs, respawns and mid-match joins. This example uses a text label named `value` and a [fill bar](manifest.md) named `meter`.
+
+```lua
+rl.on("StateUpdated", function()
+    local me = rl.me()
+    local boost = me and me.boost
+    return {
+        value = boost or "—",
+        meter = {visible = boost ~= nil, fill = (boost or 0) / 100}
+    }
+end)
+```
+
+Use `BoostGained` and `BoostConsumed` for changes. A rise from 95 to 100 fires `BoostGained` with `amount = 5` and `BoostFull` once. Either pad can cause that change. Only `BoostPickedUp` identifies the pad. Kickoff and detected respawn refills to 33 are excluded.
+
+In a live match, a reading of 1 followed by an omitted `Boost` field is treated as zero for your selected player. This estimate can differ briefly from the game HUD. Other missing readings stay nil. Raw packets are unchanged.
+
+### Check boost visibility
+
+1. Select your account, join a match and run `boost.info start` in the F2 console.
+2. Close the console, spend boost down to zero, then collect a full pad.
+3. Run `boost.info` for a live summary or `boost.info stop` to finish. Starting again clears the counts.
+
+`Boost 300/300` means all 300 player samples had a valid value, including zero. `Raw changes` compares consecutive readings. `Your events` includes inferred depletion. `Bot pairs` counts comparisons using a unique bot name on the same team. Duplicate names break the comparison.
+
+For your car, `1 → 30 missing → 12` means 30 consecutive samples omitted `Boost` between readings of 1 and 12. A `?` means there was no adjacent reading. The last six gaps are shown. Explicit zero and `false` values count separately from missing fields.
+
+The [Stats API](https://www.rocketleague.com/developer/stats-api) marks the `BoostPickup` packet and the `Boost` and `bBoosting` player fields as spectator-only. In live tests, the selected player and a bot teammate had boost readings. Opponents had none. Check visibility in your own match before relying on teammate data.
 
 ### Award names and verification
 

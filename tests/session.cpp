@@ -630,7 +630,7 @@ static void testSettings(Focus::Gate &gate, Console *console) {
   CHECK(panel->isVisible() && draft->text() == assigned[0].text());
   click("record-overlay");
   QTest::keyClick(record, Qt::Key_Bar);
-  CHECK(draft->text() == "Bar");
+  CHECK(draft->text() == "Pipe");
   click("record-overlay");
   QTest::keyClick(record, Qt::Key_Delete);
   CHECK(draft->text() == "off");
@@ -1753,7 +1753,32 @@ void Focus::watch(QObject &owner, Gate &gate) {
     CHECK(
         log->toPlainText().simplified().contains("2 total, 1 blue, 1 orange"));
     enter("events.list");
-    CHECK(log->toPlainText().contains("PlayerDemolished"));
+    const auto index =
+        log->toPlainText().section("events.list", 1).simplified();
+    CHECK(index.contains("boost 5 Pad pickups"));
+    CHECK(!index.contains("PlayerDemolished"));
+    CHECK(log->toPlainText().contains("events.list all"));
+    enter("events.list BoOsT");
+    const auto boostList =
+        log->toPlainText().section("events.list BoOsT", -1).simplified();
+    CHECK(boostList.contains("BoostPickedUp Spectator only"));
+    for (const auto &event :
+         {"BoostGained", "BoostConsumed", "BoostDepleted", "BoostFull"})
+      CHECK(boostList.contains(QString(event) + " Needs boost data"));
+    CHECK(!boostList.contains("PlayerDemolished"));
+    enter("events.list spectator");
+    const auto limited =
+        log->toPlainText().section("events.list spectator", -1);
+    CHECK(limited.contains("BoostPickedUp") && !limited.contains("BoostFull"));
+    enter("events.list nonexistent");
+    CHECK(log->toPlainText().contains("No matching events"));
+    enter("events.watch BoostPickedUp");
+    CHECK(
+        log->toPlainText().contains("Watching BoostPickedUp · Spectator only"));
+    enter("events.watch BoostFull");
+    CHECK(log->toPlainText().contains("Watching BoostFull · Needs boost data"));
+    enter("events.watch Shot");
+    CHECK(log->toPlainText().contains("Watching Shot · Stat award"));
     enter("events.watch GoalScored");
     CHECK(log->toPlainText().contains("Watching GoalScored"));
     enter("events.stop");
@@ -1790,6 +1815,8 @@ void Focus::watch(QObject &owner, Gate &gate) {
     CHECK(input->text() == "plugin.set rivals showNotes true");
     tab("profile");
     CHECK(menu->count() == 3);
+    tab("events.list boo");
+    CHECK(input->text() == "events.list boost");
     tab("events.watch goaLsco");
     CHECK(input->text() == "events.watch GoalScored");
     tab("bind");

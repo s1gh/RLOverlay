@@ -1,5 +1,6 @@
 #pragma once
 #include "bingo.h"
+#include "boostmonitor.h"
 #include "chat.h"
 #include "console.h"
 #include "events.h"
@@ -69,6 +70,7 @@ private:
   Feed feed;
   GameSetup::Connection connection;
   SnapshotRate rate;
+  BoostMonitor boostMonitor;
   Metrics metrics;
   qint64 packets = 0, invalid = 0;
   QString watched;

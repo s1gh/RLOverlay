@@ -1,5 +1,6 @@
 #include "console.h"
 #include "animationprofiles.h"
+#include "events.h"
 #include "platform.h"
 #include <QBoxLayout>
 #include <QFontDatabase>
@@ -639,6 +640,86 @@ void Console::unknownCommand(const QString &name) {
           Error);
   else
     write("Unknown command. Type “help” to see available commands.", Error);
+}
+
+void Console::showEvents(const QString &filter) {
+  const bool index = filter.isEmpty();
+  const bool all = filter.compare("all", Qt::CaseInsensitive) == 0;
+  QList<Events::Description> rows;
+  for (const auto &group : Events::groups()) {
+    if (index) {
+      rows.append(
+          {group.title, group.summary, QString::number(group.events.size())});
+      continue;
+    }
+    for (const auto &event : group.events)
+      if (all || group.title.contains(filter, Qt::CaseInsensitive) ||
+          event.name.contains(filter, Qt::CaseInsensitive) ||
+          event.condition.contains(filter, Qt::CaseInsensitive))
+        rows.append(event);
+  }
+  if (rows.isEmpty()) {
+    write("No matching events. Try events.list", Warning);
+    return;
+  }
+  auto body = uiFont();
+  body.setPixelSize(pixels);
+  const QFontMetricsF prose(body);
+  const auto space = QFontMetricsF(log->font()).horizontalAdvance(' ');
+  const auto available =
+      log->viewport()->width() - 2 * log->document()->documentMargin();
+  int width = 0;
+  qreal requirement = 0, description = 0;
+  for (const auto &row : rows) {
+    width = qMax(width, int(row.name.size()));
+    requirement = qMax(requirement, prose.horizontalAdvance(row.condition));
+    description = qMax(description, prose.horizontalAdvance(row.detail));
+  }
+  const bool stacked =
+      (width + 8) * space + requirement + description > available;
+  QTextCursor cursor(log->document());
+  cursor.movePosition(QTextCursor::End);
+  QTextCharFormat name, detail, note, padding;
+  name.setForeground(QColor(look.theme->accent));
+  detail.setFontFamilies(body.families());
+  detail.setForeground(QColor(look.theme->text));
+  padding.setForeground(QColor(look.theme->muted));
+  note = padding;
+  note.setFontFamilies(body.families());
+  cursor.beginEditBlock();
+  for (const auto &row : rows) {
+    cursor.insertText("\n  " + row.name.leftJustified(width + 3), name);
+    if (index)
+      cursor.insertText(row.condition.rightJustified(2), padding);
+    else if (!row.condition.isEmpty())
+      cursor.insertText(row.condition, note);
+    if (stacked)
+      cursor.insertText("\u2028    ", padding);
+    else if (index || requirement > 0) {
+      const int extra =
+          index
+              ? 0
+              : qRound((requirement - prose.horizontalAdvance(row.condition)) /
+                       space);
+      cursor.insertText(QString(3 + extra, ' '), padding);
+    }
+    cursor.insertText(row.detail, detail);
+  }
+  cursor.insertText("\n\n  ", padding);
+  if (index) {
+    cursor.insertText("events.list boost", name);
+    cursor.insertText("  Browse a topic      ", note);
+    cursor.insertText("events.list all", name);
+    cursor.insertText("  Full catalog", note);
+  } else if (filter.compare("boost", Qt::CaseInsensitive) == 0) {
+    cursor.insertText("boost.info start", name);
+    cursor.insertText("  Check which boost data reaches you during play", note);
+  } else {
+    cursor.insertText("events.watch " + rows.first().name, name);
+    cursor.insertText("  Inspect while the console is open", note);
+  }
+  cursor.endEditBlock();
+  log->verticalScrollBar()->setValue(log->verticalScrollBar()->maximum());
 }
 
 void Console::showHelp(const QString &name) {

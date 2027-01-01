@@ -2,51 +2,172 @@
 #include <algorithm>
 #include <cmath>
 
-static const QStringList stats = {
-    "Shot",       "Save",           "EpicSave",
-    "Assist",     "Center",         "Clear",
-    "BicycleHit", "FlipReset",      "HatTrick",
-    "AerialGoal", "BackwardsGoal",  "BicycleGoal",
-    "LongGoal",   "TurtleGoal",     "OvertimeGoal",
-    "PoolShot",   "HoopsSwishGoal", "OwnGoal",
-    "MVP",        "Playmaker",      "Savior",
-    "HighFive",   "LowFive",        "Goal",
-    "Win"};
+// Local callbacks belong to a single plugin and never enter events.watch.
+const QStringList Events::localEvents = {"Loaded", "SettingsChanged",
+                                         "MatchReset", "Preview", "BingoState"};
+const QStringList Events::playerEvents = {
+    "PlayerStatsChanged", "PlayerRespawned", "BoostGained", "BoostConsumed",
+    "BoostDepleted",      "BoostFull",       "BallTouch"};
+
+static const QStringList goalAwards = {
+    "AerialGoal", "BackwardsGoal", "BicycleGoal", "LongGoal",
+    "TurtleGoal", "OvertimeGoal",  "PoolShot",    "HoopsSwishGoal"};
+
+const QList<Events::Group> &Events::groups() {
+  auto award = [](QString name, QString detail) {
+    return Description{name, detail, "Stat award", true};
+  };
+  static const QList<Group> catalog{
+      {"match",
+       "Kickoff, clock, match phases and results",
+       {
+           {"MatchCreated", "A new lobby opens"},
+           {"MatchStarted", "First initialization or round start"},
+           {"CountdownStarted", "Kickoff countdown begins"},
+           {"RoundStarted", "Play begins after a countdown"},
+           {"ClockUpdated", "The game sends a clock tick"},
+           {"OvertimeStarted", "First live overtime snapshot"},
+           {"MatchPaused", "The match pauses"},
+           {"MatchResumed", "Play resumes after a pause"},
+           {"MatchPhaseChanged", "The match enters a different phase"},
+           {"MatchEnded", "The game reports the end of the match"},
+           {"MatchResult", "Your win or loss is known",
+            "Selected player + match ID"},
+           {"PodiumStarted", "The podium appears"},
+           {"MatchAbandoned", "A started match closes without a known result"},
+           {"MatchDestroyed", "The match closes"},
+       }},
+      {"score",
+       "Goals, score changes and leads",
+       {
+           {"GoalScored", "A goal is scored, with ball details and modifiers"},
+           {"FirstGoal", "Opening goal of an observed match"},
+           {"TeamScoreChanged", "Either team's score changes"},
+           {"ScoreEqualized", "The score becomes tied"},
+           {"LeadChanged", "A team takes the lead"},
+       }},
+      {"ball",
+       "Hits, touches, possession and crossbar",
+       {
+           {"BallHit", "The game reports a ball collision"},
+           {"FirstTouch", "First ball hit after kickoff"},
+           {"BallTouch", "A player's credited touch count increases"},
+           {"PossessionChanged", "The last touch changes teams"},
+           {"CrossbarHit", "First crossbar contact in a group"},
+           {"CrossbarContact", "Every live crossbar contact"},
+       }},
+      {"boost",
+       "Pad pickups and changes to player boost",
+       {
+           {"BoostPickedUp", "A player collects a boost pad", "Spectator only"},
+           {"BoostGained", "Boost increases between snapshots",
+            "Needs boost data"},
+           {"BoostConsumed", "Boost decreases between snapshots",
+            "Needs boost data"},
+           {"BoostDepleted", "Boost reaches zero", "Needs boost data"},
+           {"BoostFull", "Boost reaches 100", "Needs boost data"},
+       }},
+      {"players",
+       "Roster, opponents, demos and respawns",
+       {
+           {"PlayerJoined", "A player joins"},
+           {"PlayerLeft", "A player leaves"},
+           {"RosterChanged", "Initial roster or a change in team membership"},
+           {"PlayerStatsChanged", "A player's match totals change"},
+           {"OpponentsChanged",
+            "Initial opponent list or a change in encounters"},
+           {"OpponentEncountered", "First meeting with an opponent this match",
+            "Selected player + match ID"},
+           {"PlayerDemolished", "A vehicle is demolished", "Stat award"},
+           {"PlayerRespawned", "A demolished player returns",
+            "Needs demolition data"},
+       }},
+      {"plays",
+       "Shots, saves, assists and mechanics",
+       {
+           award("Shot", "A shot is credited"),
+           award("Save", "A save is credited"),
+           award("EpicSave", "An epic save is credited"),
+           award("Assist", "An assist is credited"),
+           award("Center", "A player centers the ball"),
+           award("Clear", "A player clears the ball"),
+           award("BicycleHit", "A player makes a bicycle hit"),
+           award("FlipReset", "A player earns a flip reset"),
+       }},
+      {"modifiers",
+       "Goal types such as aerials and long goals",
+       {
+           award("AerialGoal", "Aerial goal"),
+           award("BackwardsGoal", "Backwards goal"),
+           award("BicycleGoal", "Bicycle goal"),
+           award("LongGoal", "Long goal"),
+           award("TurtleGoal", "Turtle goal"),
+           award("OvertimeGoal", "Overtime goal"),
+           award("PoolShot", "Pool shot"),
+           award("HoopsSwishGoal", "Swish in Hoops"),
+       }},
+      {"awards",
+       "Goal credit, wins and milestones",
+       {
+           award("Goal", "A player receives goal credit"),
+           award("OwnGoal", "A player receives an own goal award"),
+           award("Win", "A player receives win credit"),
+           award("HatTrick", "Hat trick"),
+           award("MVP", "Most valuable player"),
+           award("Playmaker", "Playmaker"),
+           award("Savior", "Savior"),
+           award("HighFive", "High five"),
+           award("LowFive", "Low five"),
+           {"StatAwarded", "An award has no dedicated event", "Stat award"},
+       }},
+      {"replay",
+       "Goal replays and saved replays",
+       {
+           {"GoalReplayStarted", "A goal replay begins"},
+           {"GoalReplayWillEnd", "A goal replay is about to finish"},
+           {"GoalReplayEnded", "A goal replay finishes"},
+           {"ReplayCreated", "A replay loads from Match History",
+            "Saved replay"},
+       }},
+      {"state",
+       "Snapshots, team shots and connection",
+       {
+           {"StateUpdated", "Every game snapshot, including ball speed"},
+           {"MatchChanged", "Match details or the whole-second clock change"},
+           {"TeamShotsChanged",
+            "Initial shot totals or a change for either team"},
+           {"Connected", "Stats API connection opens"},
+           {"Disconnected", "Stats API connection closes"},
+           {"IdentityChanged", "Selected account changes"},
+           {"HistoryReset", "Encounter history is cleared"},
+       }},
+  };
+  return catalog;
+}
+
+const QStringList &Events::names() {
+  static const QStringList names = [] {
+    QStringList all;
+    for (const auto &group : groups())
+      for (const auto &event : group.events)
+        all.append(event.name);
+    return all;
+  }();
+  return names;
+}
 
 QString Events::awardName(const QString &stat) {
   if (stat == "Demolish")
     return "PlayerDemolished";
+  static const QSet<QString> stats = [] {
+    QSet<QString> result;
+    for (const auto &group : groups())
+      for (const auto &event : group.events)
+        if (event.stat)
+          result.insert(event.name);
+    return result;
+  }();
   return stats.contains(stat) ? stat : "StatAwarded";
-}
-
-// Lifecycle callbacks belong to a single plugin and never enter events.watch.
-const QStringList Events::localEvents = {"Loaded", "SettingsChanged",
-                                         "MatchReset", "Preview", "BingoState"};
-
-const QStringList Events::playerEvents = {
-    "PlayerStatsChanged", "PlayerRespawned", "BoostConsumed",
-    "BoostDepleted",      "BoostFull",       "BallTouch"};
-
-const QStringList &Events::names() {
-  static const QStringList names =
-      stats + playerEvents +
-      QStringList{
-          "Connected",        "Disconnected",      "IdentityChanged",
-          "StateUpdated",     "MatchChanged",      "TeamShotsChanged",
-          "OpponentsChanged", "RosterChanged",     "ClockUpdated",
-          "MatchCreated",     "MatchStarted",      "MatchEnded",
-          "MatchResult",      "MatchDestroyed",    "MatchPaused",
-          "MatchResumed",     "CountdownStarted",  "RoundStarted",
-          "OvertimeStarted",  "GoalReplayStarted", "GoalReplayWillEnd",
-          "GoalReplayEnded",  "ReplayCreated",     "PodiumStarted",
-          "PlayerJoined",     "PlayerLeft",        "OpponentEncountered",
-          "PlayerDemolished", "BoostPickedUp",     "BallHit",
-          "FirstTouch",       "CrossbarHit",       "CrossbarContact",
-          "GoalScored",       "TeamScoreChanged",  "LeadChanged",
-          "ScoreEqualized",   "StatAwarded",       "PossessionChanged",
-          "FirstGoal",        "MatchPhaseChanged", "MatchAbandoned",
-          "HistoryReset"};
-  return names;
 }
 
 static QJsonValue botFlag(const QJsonObject &player) {
@@ -56,6 +177,22 @@ static QJsonValue botFlag(const QJsonObject &player) {
       !player.value("Name").toString().isEmpty())
     return true;
   return flag;
+}
+
+static QString botKey(int team, const QString &name) {
+  if ((team != 0 && team != 1) || name.trimmed().isEmpty())
+    return {};
+  return "bot|" + QString::number(team) + "|" + name;
+}
+
+QString Events::comparisonKey(const QJsonObject &player) {
+  const auto id = player.value("PrimaryId").toString();
+  if (Profile::valid(id))
+    return id;
+  if (!botFlag(player).toBool())
+    return {};
+  return botKey(player.value("TeamNum").toInt(-1),
+                player.value("Name").toString());
 }
 
 static QJsonObject describe(const Api &api, const QJsonObject &p) {
@@ -71,7 +208,6 @@ static QJsonObject describe(const Api &api, const QJsonObject &p) {
                   {"touches", p["Touches"]},
                   {"demos", p["Demos"]},
                   {"score", p["Score"]},
-                  {"boost", p["Boost"]},
                   {"shortcut", p["Shortcut"]},
                   {"speed", p["Speed"]},
                   {"isSupersonic", p["bSupersonic"]},
@@ -80,17 +216,23 @@ static QJsonObject describe(const Api &api, const QJsonObject &p) {
                   {"isOnWall", p["bOnWall"]},
                   {"isDemolished", p["bDemolished"]},
                   {"isBot", botFlag(p)}};
+  const int boost = p["Boost"].toInt(-1);
+  if (boost >= 0 && boost <= 100)
+    out["boost"] = boost;
   if (Profile::valid(id)) {
+    if (api.inferredZeroBoost && id == api.player && !p.contains("Boost"))
+      out["boost"] = 0;
     out["id"] = id;
     out["platform"] = id.section('|', 0, 0);
     out["previousMatches"] = api.opponents.value(id);
-    if (!api.player.isEmpty()) {
+    if (!api.player.isEmpty())
       out["isMe"] = id == api.player;
-      if ((mine == 0 || mine == 1) && (team == 0 || team == 1)) {
-        out["isTeammate"] = team == mine && id != api.player;
-        out["isOpponent"] = team != mine && id != api.player;
-      }
-    }
+  }
+  if (!api.player.isEmpty() &&
+      (out.contains("id") || out.value("isBot").toBool()) &&
+      (mine == 0 || mine == 1) && (team == 0 || team == 1)) {
+    out["isTeammate"] = team == mine && id != api.player;
+    out["isOpponent"] = team != mine && id != api.player;
   }
   return out;
 }
@@ -165,10 +307,6 @@ static QJsonObject ballData(const Api &api, const QJsonValue &speed,
     ball["lastTouch"] = touch;
   return ball;
 }
-
-static const QStringList goalAwards = {
-    "AerialGoal", "BackwardsGoal", "BicycleGoal", "LongGoal",
-    "TurtleGoal", "OvertimeGoal",  "PoolShot",    "HoopsSwishGoal"};
 
 void Events::completeGoal(Event &event) const {
   if (goal.data.isEmpty())
@@ -306,6 +444,7 @@ QList<Event> Events::processPacket(Api &api, const QString &name,
   if (name == "HistoryReset")
     return {{name, {{"id", api.player}}}};
   if (name == "IdentityChanged") {
+    resetBoost(api);
     hit = shot = goal = {};
     modifiers.clear();
     const int team = api.me.value("TeamNum").toInt(-1);
@@ -345,8 +484,14 @@ QList<Event> Events::processPacket(Api &api, const QString &name,
     guid = id;
   }
   if (changedId || name == "MatchCreated" || name == "MatchDestroyed" ||
-      name == "Disconnected" || name == "ReplayCreated")
+      name == "Disconnected" || name == "ReplayCreated") {
     api.spectating = api.onTeam = false;
+    resetBoost(api);
+  }
+  if (name == "CountdownBegin" || name == "RoundStarted" ||
+      name == "MatchInitialized" || name == "GoalReplayStart" ||
+      name == "GoalReplayEnd" || name == "MatchEnded" || name == "PodiumStart")
+    resetBoost(api);
   if (name == "Disconnected" || name == "MatchCreated" ||
       name == "CountdownBegin" || name == "RoundStarted" ||
       name == "GoalReplayStart" || name == "GoalReplayEnd")
@@ -424,6 +569,7 @@ QList<Event> Events::processPacket(Api &api, const QString &name,
       else if (changedId || api.phase == "none" || api.phase == "replay")
         phase("unknown");
     }
+    updateBoost(api);
     out.append(snapshot(api, trackPlayers, trackRoster));
     return out;
   }
@@ -636,6 +782,19 @@ QList<Event> Events::processPacket(Api &api, const QString &name,
           if (main.contains("team") && other.contains("team"))
             demo["isTeamDemo"] = !self && main["team"] == other["team"];
         }
+        if (other.value("isMe").toBool()) {
+          lowBoostTeam = -1;
+          api.inferredZeroBoost = false;
+        }
+        auto victim = other.value("id").toString();
+        if (victim.isEmpty() && other.value("isBot").toBool())
+          victim = botKey(other.value("team").toInt(-1),
+                          other.value("name").toString());
+        // The statfeed can precede the respawn snapshot by several seconds.
+        // Hold the baseline while the feed still shows the pre-demo amount.
+        const int prior = previous.value(victim).value("Boost").toInt(-1);
+        if (prior >= 0 && prior <= 100 && prior != 33)
+          demoVictims.insert(victim);
         add("PlayerDemolished", demo);
       } else {
         QJsonObject award{{"stat", stat}, {"player", main}};
@@ -777,6 +936,7 @@ QList<Event> Events::snapshot(const Api &api, bool trackPlayers,
   const auto game = api.state.value("Game").toObject();
 
   if (replay || goalReplay || ended) {
+    demoVictims.clear();
     hit = shot = {};
     modifiers.clear();
     crossbar.invalidate();
@@ -827,24 +987,51 @@ QList<Event> Events::snapshot(const Api &api, bool trackPlayers,
   possession = side;
   if (trackPlayers)
     playerChanges(api, out);
-  else
+  else {
     previous.clear();
+    demoVictims.clear();
+  }
   return out;
+}
+
+void Events::resetBoost(Api &api) {
+  demoVictims.clear();
+  lowBoostTeam = -1;
+  api.inferredZeroBoost = false;
+  // Preserve other stats when a kickoff resets boost.
+  for (auto &player : previous)
+    player.remove("Boost");
+}
+
+void Events::updateBoost(Api &api) {
+  // Live matches can omit Boost throughout an empty tank. Only extend a
+  // local reading of 1 across consecutive omissions on the same team.
+  const auto &me = api.me;
+  const int team = me.value("TeamNum").toInt(-1);
+  const bool playing = api.mode == "match" && api.onTeam && !replay &&
+                       !demoVictims.contains(api.player) && !goalReplay &&
+                       !ended && (team == 0 || team == 1) &&
+                       (api.phase == "live" || api.phase == "unknown") &&
+                       !me.value("bDemolished").toBool() &&
+                       me.value("bHasCar").toBool(true);
+  api.inferredZeroBoost =
+      playing && lowBoostTeam == team && !me.contains("Boost");
+  lowBoostTeam =
+      playing && (me.value("Boost").toInt(-1) == 1 || api.inferredZeroBoost)
+          ? team
+          : -1;
 }
 
 void Events::playerChanges(const Api &api, QList<Event> &out) {
   QHash<QString, QJsonObject> current;
   for (auto entry : api.state["Players"].toArray()) {
-    const auto p = entry.toObject();
-    auto id = p["PrimaryId"].toString();
-    if (!Profile::valid(id)) {
-      // Bots can share a placeholder ID. Only compare unambiguous teammates.
-      const auto name = p.value("Name").toString();
-      if (!botFlag(p).toBool() || name.isEmpty() ||
-          !p.value("Touches").isDouble())
-        continue;
-      id = "bot:" + QString::number(p.value("TeamNum").toInt(-1)) + ":" + name;
-    }
+    auto p = entry.toObject();
+    const auto id = comparisonKey(p);
+    if (id.isEmpty())
+      continue;
+    if (api.inferredZeroBoost && id == api.player)
+      p["Boost"] = 0;
+    // A duplicate invalidates the whole key, even if only one row has boost.
     if (current.contains(id))
       current[id] = {};
     else
@@ -853,7 +1040,11 @@ void Events::playerChanges(const Api &api, QList<Event> &out) {
   for (auto it = current.cbegin(); it != current.cend(); ++it) {
     const auto before = previous.value(it.key());
     const auto &now = it.value();
-    if (before.isEmpty() || now.isEmpty() || before == now)
+    if (before.isEmpty() || now.isEmpty()) {
+      demoVictims.remove(it.key());
+      continue;
+    }
+    if (before == now)
       continue;
     auto add = [&](QString name, QJsonObject data = {}) {
       data["player"] = describe(api, now);
@@ -865,29 +1056,41 @@ void Events::playerChanges(const Api &api, QList<Event> &out) {
     const int touches = now.value("Touches").toInt(-1);
     if (oldTouches >= 0 && touches > oldTouches)
       add("BallTouch", {{"amount", touches - oldTouches}});
-    if (!Profile::valid(now.value("PrimaryId").toString()))
-      continue;
-    QJsonObject delta;
-    for (QString field :
-         {"Score", "Goals", "Assists", "Shots", "Saves", "Touches", "Demos"}) {
-      auto old = before[field], value = now[field];
-      if (!old.isDouble() || !value.isDouble() || old == value)
-        continue;
-      field[0] = field[0].toLower();
-      delta[field] = value.toInt() - old.toInt();
+    if (Profile::valid(now.value("PrimaryId").toString())) {
+      QJsonObject delta;
+      for (QString field : {"Score", "Goals", "Assists", "Shots", "Saves",
+                            "Touches", "Demos"}) {
+        auto old = before[field], value = now[field];
+        if (!old.isDouble() || !value.isDouble() || old == value)
+          continue;
+        field[0] = field[0].toLower();
+        delta[field] = value.toInt() - old.toInt();
+      }
+      if (!delta.isEmpty())
+        add("PlayerStatsChanged", {{"delta", delta}});
+      if (before["bDemolished"].toBool() && now["bDemolished"].isBool() &&
+          !now["bDemolished"].toBool())
+        add("PlayerRespawned");
     }
-    if (!delta.isEmpty())
-      add("PlayerStatsChanged", {{"delta", delta}});
-    if (before["bDemolished"].toBool() && now["bDemolished"].isBool() &&
-        !now["bDemolished"].toBool())
-      add("PlayerRespawned");
-    if (before["bDemolished"].toBool() || now["bDemolished"].toBool())
+    if (demoVictims.contains(it.key())) {
+      if (before["Boost"] != now["Boost"] || now["bDemolished"].toBool() ||
+          !now["bHasCar"].toBool(true))
+        demoVictims.remove(it.key());
+      continue;
+    }
+    if (api.phase == "countdown" || api.phase == "lobby" ||
+        before["bDemolished"].toBool() || now["bDemolished"].toBool())
+      continue;
+    if (before["TeamNum"] != now["TeamNum"] ||
+        !before["bHasCar"].toBool(true) || !now["bHasCar"].toBool(true))
       continue;
     int was = before["Boost"].toInt(-1), boost = now["Boost"].toInt(-1);
     if (was < 0 || boost < 0 || was > 100 || boost > 100 || was == boost)
       continue;
     if (boost < was)
       add("BoostConsumed", {{"amount", was - boost}});
+    else
+      add("BoostGained", {{"amount", boost - was}});
     if (boost == 0)
       add("BoostDepleted");
     if (boost == 100)

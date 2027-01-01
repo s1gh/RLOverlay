@@ -6,6 +6,9 @@
 QMap<QString, QString> Overlay::arguments(const QStringList &words) {
   QMap<QString, QString> values;
   const auto &cmd = words.first();
+  if (cmd == "boost.info" && words.size() == 1)
+    return {{"start", "Reset counters and collect boost samples"},
+            {"stop", "Stop collecting and show the results"}};
   if (dev && cmd == "scenario" && words.size() == 1)
     return Preview::scenarios;
   if (dev && cmd == "events.emit" && words.size() == 1) {
@@ -14,9 +17,18 @@ QMap<QString, QString> Overlay::arguments(const QStringList &words) {
   } else if (cmd == "profile" && words.size() == 1) {
     for (const auto &name : animationProfiles)
       values[name] = name == rendering ? "Active" : "Animation profile";
+  } else if (cmd == "events.list" && words.size() == 1) {
+    for (const auto &group : Events::groups())
+      values[group.title] = group.summary;
+    values["all"] = "Show every watchable event";
+    values["spectator"] = "Events limited to spectators";
   } else if (cmd == "events.watch" && words.size() == 1) {
-    for (const auto &name : Events::names())
-      values[name] = name == watched ? "Watching" : "Inspect event data";
+    for (const auto &group : Events::groups())
+      for (const auto &event : group.events)
+        values[event.name] = (event.name == watched ? "Watching · " : "") +
+                             (event.condition.isEmpty()
+                                  ? event.detail
+                                  : event.condition + " · " + event.detail);
   } else if (cmd == "player.select" && words.size() == 1) {
     return profile.playerChoices();
   } else if (cmd == "bind") {
@@ -252,6 +264,8 @@ void Overlay::execute(const QString &cmd) {
           "Encounter history cleared. Current opponents count as new.");
     } else
       console.write("Could not clear encounter history", Console::Error);
+  } else if (command == "boost.info") {
+    console.write(boostMonitor.command(args));
   } else if (cmd == "game.info") {
     console.write(gameInfo());
   } else if (cmd == "status") {
@@ -284,9 +298,9 @@ void Overlay::execute(const QString &cmd) {
       console.write(error, Console::Warning);
     else
       console.write("Animation profile is " + rendering);
-  } else if (cmd == "events.list")
-    console.write(Events::names().join(", "));
-  else if (command == "events.watch" || cmd == "events.stop") {
+  } else if (command == "events.list") {
+    console.showEvents(args);
+  } else if (command == "events.watch" || cmd == "events.stop") {
     auto next = cmd == "events.stop" ? QString() : args.trimmed();
     if (cmd != "events.stop" && !Events::names().contains(next)) {
       console.write("Unknown event. Try events.list", Console::Warning);
@@ -294,8 +308,13 @@ void Overlay::execute(const QString &cmd) {
     }
     watched = next;
     updateSubscriptions();
-    console.write(watched.isEmpty() ? "Stopped watching events"
-                                    : "Watching " + watched);
+    QString message =
+        watched.isEmpty() ? "Stopped watching events" : "Watching " + watched;
+    for (const auto &group : Events::groups())
+      for (const auto &event : group.events)
+        if (event.name == watched && !event.condition.isEmpty())
+          message += " · " + event.condition;
+    console.write(message);
   } else if (cmd == "bind")
     console.write(shortcuts.list());
   else if (cmd.startsWith("bind ")) {

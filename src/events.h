@@ -8,12 +8,25 @@
 
 class Events {
 public:
+  struct Description {
+    QString name, detail;
+    QString condition = {};
+    bool stat = false;
+  };
+  struct Group {
+    QString title, summary;
+    QList<Description> events;
+  };
+  static const QList<Group> &groups();
   static const QStringList &names();
   static constexpr int goalWindowMs = 100;
   void completeGoal(Event &event) const;
   static QString awardName(const QString &stat);
   static const QStringList localEvents;
   static const QStringList playerEvents;
+  // Ephemeral key for adjacent snapshots only. Never expose it as an account
+  // ID.
+  static QString comparisonKey(const QJsonObject &player);
   static QJsonObject player(const Api &api, QJsonObject ref);
   static QJsonArray players(const Api &api);
   static QJsonObject match(const Api &api);
@@ -32,6 +45,10 @@ private:
   };
   std::optional<QList<Member>> lastRoster;
   void playerChanges(const Api &api, QList<Event> &out);
+  int lowBoostTeam = -1;
+  QSet<QString> demoVictims;
+  void resetBoost(Api &api);
+  void updateBoost(Api &api);
   QHash<QString, QJsonObject> previous;
   struct Recent {
     QJsonObject data;

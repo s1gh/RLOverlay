@@ -26,7 +26,8 @@ QList<Event> Overlay::observe(const QString &event, const QJsonObject &data) {
   profile.observe(event, data);
   const auto &api = profile.api;
   auto batch =
-      events.process(profile.api, event, data, trackPlayers, trackRoster);
+      events.process(profile.api, event, data,
+                     trackPlayers || boostMonitor.active(), trackRoster);
   if (api.state.isEmpty())
     gameReady = false;
   else if (!gameReady)
@@ -75,6 +76,7 @@ void Overlay::send(const QString &event, const QJsonObject &data) {
   const auto previousMatch = profile.matchId();
   const bool wasPlaying = wasReady && oldMode == "match" && profile.api.onTeam;
   auto batch = observe(event, data);
+  boostMonitor.observe(profile.api, event, data, batch);
   if (trace)
     trace->record(event, data, batch, profile.api);
   const auto &api = profile.api;

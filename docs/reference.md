@@ -8,7 +8,7 @@ Press **F2** for console commands. Launch flags beginning with `--` go after the
 
 Type `bind` to list keys. Try `bind console F2`, `bind overlay Ctrl+Alt+O` or `bind edit off`. Restore defaults with `bind reset`. If F2 is unavailable, start RLOverlay with `--console`.
 
-Function keys F1–F24, Grave and Bar (also Pipe or `|`) work alone. Letters and numbers require Ctrl, Alt or Super. Shift is optional.
+Function keys F1–F24, Grave and Pipe (`|`) work alone. Letters and numbers require Ctrl, Alt or Super. Shift is optional.
 
 Shortcuts register while the game or overlay has focus. Hyprland uses temporary bindings and leaves conflicting keys alone. Other Wayland desktops may prompt for permission. Check `status` for conflicts. Use `--no-shortcuts` to opt out.
 
@@ -34,7 +34,10 @@ Live profiles use `profile.sqlite` in Qt’s AppDataLocation, usually `~/.local/
 | --- | --- |
 | Check connection, packet rate or shortcuts | `status` |
 | Check playlist, arena, roster and match phase | `game.info` |
-| Inspect game events | `events.list`, then `events.watch GoalScored` |
+| Browse topics or all events | `events.list`, `events.list all` |
+| Filter by topic, name or requirement | `events.list boost`, `events.list spectator` |
+| [Check boost visibility](plugins/events.md#check-boost-visibility) during play | `boost.info start`, `boost.info`, `boost.info stop` |
+| Inspect an event while the console is open | `events.watch GoalScored`, `events.stop` |
 | Get help for a command | `help player.select` |
 | Quit completely | `quit` |
 
