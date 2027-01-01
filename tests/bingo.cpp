@@ -60,6 +60,26 @@ struct BingoTest {
     auto *label = widget.findChild<QLabel *>("cell" + QString::number(i));
     b.render(widget);
     CHECK(label && label->property("state") == "manual");
+    int counter = 0;
+    while (counter < card.size() &&
+           card.at(counter).toObject()["stat"] != "score")
+      ++counter;
+    CHECK(counter < card.size());
+    auto *points =
+        widget.findChild<QLabel *>("cell" + QString::number(counter));
+    CHECK(points && points->toolTip().contains("Middle-click"));
+    QTest::mouseClick(points, Qt::LeftButton);
+    QTest::mouseClick(label, Qt::MiddleButton);
+    CHECK(b.pending.isEmpty());
+    QTest::mouseClick(points, Qt::MiddleButton);
+    pump(3);
+    b.render(widget);
+    CHECK(points->property("state") == "done" &&
+          points->toolTip().contains("undo"));
+    QTest::mouseClick(points, Qt::RightButton);
+    pump(3);
+    b.render(widget);
+    CHECK(points->property("state") == "open" && a.board == b.board);
     QTest::mouseClick(label, Qt::LeftButton);
     pump(3);
     a.render(widget);
@@ -119,10 +139,21 @@ struct BingoTest {
   }
   static void run() {
     Bingo b;
-    b.enter("ws://example.com", "A", "coop", {});
-    CHECK(!b.active());
+    // Stop at name validation so no network connection is made.
+    b.enter("  bingo.example.com  ", {}, "coop", {});
+    CHECK(b.url == QUrl("wss://bingo.example.com/v1/ws"));
+    b.enter("bingo.example.com:8443/custom", {}, "coop", {});
+    CHECK(b.url == QUrl("wss://bingo.example.com:8443/custom"));
+    b.enter("ws://127.0.0.1:3000", {}, "coop", {});
+    CHECK(b.url == QUrl("ws://127.0.0.1:3000/v1/ws"));
+    for (const auto *address : {"", "ws://example.com", "http://example.com",
+                                "user@example.com", "example.com?token=value",
+                                "example.com#fragment"}) {
+      b.enter(address, "A", "coop", {});
+      CHECK(!b.active());
+    }
     b.enter("wss://example.com", "A", "join", "123");
-    CHECK(!b.active());
+    CHECK(!b.active() && b.url == QUrl("wss://example.com/v1/ws"));
     b.opening = {{"type", "create"}, {"password", "test-bingo-password"}};
     QJsonObject session{{"type", "session"},
                         {"id", 0},
@@ -202,6 +233,7 @@ struct BingoTest {
     b.render(plugin);
     CHECK(plugin.findChild<QLabel *>("footer")->text().contains("Sam won"));
     CHECK(!plugin.findChild<QLabel *>("victory")->isHidden());
+    CHECK(b.celebration.isActive() && b.celebration.interval() == 8000);
     CHECK(cell->cursor().shape() == Qt::ArrowCursor);
     QTest::mouseClick(cell, Qt::RightButton);
     CHECK(b.pending.isEmpty());
@@ -232,20 +264,72 @@ struct BingoTest {
     opponent["progress"] = almost;
     duel["players"] = QJsonArray{me, opponent};
     b.receive(duel);
+    plugin.place(plugin.original);
     b.render(plugin, false);
     auto *title = plugin.findChild<QLabel *>("title");
     auto *footer = plugin.findChild<QLabel *>("footer");
-    CHECK(title->text() == "RIVAL MATCH POINT");
-    CHECK(footer->text() == "Alex claimed 3 squares");
+    auto label = [&](QString id) { return plugin.findChild<QLabel *>(id); };
+    auto *diamond = label("markRival1_2");
+    auto *banner = label("claimTitle");
+    CHECK(plugin.error.isEmpty() && title->isHidden() && footer->isHidden());
+    CHECK(!label("duel")->isHidden() && label("rivalName")->text() == "Alex");
+    CHECK(label("yourScore")->text() == "1" &&
+          label("rivalScore")->text() == "4");
+    CHECK(!banner->isHidden() && banner->text() == "Alex claimed 3 squares");
+    CHECK(label("claimDetail")->text().contains("Rule 1 wins diagonal"));
+    CHECK(b.activity.interval() == 5000);
+    CHECK(label("cell24")->property("state") == "threat");
+    CHECK(label("cell6")->property("state") == "recent");
+    CHECK(!diamond->isHidden() && label("markYou1_2")->isHidden());
+    CHECK(diamond->parentWidget()->childAt(diamond->geometry().center()) ==
+          label("cell6"));
+    CHECK(label("cell6")->cursor().shape() == Qt::PointingHandCursor);
+    b.claimAlerts = false;
+    b.render(plugin, false);
+    CHECK(banner->isHidden() && !diamond->isHidden());
+    CHECK(label("cell6")->property("state") == "theirs");
+    CHECK(label("rivalScore")->text() == "4");
+    b.claimAlerts = true;
     b.showActivity = false;
     b.render(plugin);
-    CHECK(!footer->text().contains("claimed"));
+    CHECK(banner->isHidden() && diamond->isHidden());
+    CHECK(!label("keyHelp")->isHidden() && label("keyRival")->isHidden());
     b.showActivity = true;
+    b.activity.stop();
+    b.render(plugin, false);
+    CHECK(banner->isHidden() && !diamond->isHidden());
+    CHECK(label("cell6")->property("state") == "theirs");
+    CHECK(!label("keyYou")->isHidden() && !label("keyRival")->isHidden());
+    CHECK(label("keyHelp")->text().contains("Alex") &&
+          label("keyHelp")->text().contains("diagonal"));
+    // The guest sees the same card from the opposite side.
+    Bingo guest;
+    guest.opening = {{"type", "join"}};
+    auto guestSession = session;
+    guestSession["id"] = 1;
+    guest.receive(guestSession);
+    guest.receive(duel);
+    guest.render(plugin, false);
+    CHECK(label("yourScore")->text() == "4" &&
+          label("rivalName")->text() == "Sam");
+    CHECK(diamond->isHidden() && !label("markYou1_2")->isHidden());
+    auto undone = almost;
+    undone[6] = 0;
+    opponent["progress"] = undone;
+    duel["players"] = QJsonArray{me, opponent};
+    b.receive(duel);
+    b.render(plugin, false);
+    CHECK(diamond->isHidden() && label("rivalScore")->text() == "3");
+    opponent["progress"] = almost;
+    duel["players"] = QJsonArray{me, opponent};
+    b.receive(duel);
+    b.render(plugin, false);
+    CHECK(!banner->isHidden() && banner->text() == "Alex claimed Rule 1");
     opponent["connected"] = false;
     duel["players"] = QJsonArray{me, opponent};
     b.receive(duel);
     b.render(plugin);
-    CHECK(footer->text() == "Alex disconnected");
+    CHECK(banner->isHidden() && footer->text() == "Alex disconnected");
     opponent["connected"] = true;
     auto local = me;
     local["progress"] = almost;
@@ -253,7 +337,7 @@ struct BingoTest {
     b.receive(duel);
     b.render(plugin);
     CHECK(footer->text() == "Alex reconnected");
-    CHECK(title->text() == "MATCH POINT");
+    CHECK(!diamond->isHidden() && !label("markYou1_2")->isHidden());
     auto *last = plugin.findChild<QLabel *>("cell24");
     CHECK(last->property("state") == "claimPoint");
     CHECK(last->cursor().shape() == Qt::PointingHandCursor);
@@ -264,7 +348,9 @@ struct BingoTest {
     duel["owners"] = tied;
     b.receive(duel);
     b.render(plugin, false);
-    CHECK(title->text() == "SUDDEN DEATH");
+    CHECK(!title->isHidden() && title->text() == "SUDDEN DEATH");
+    CHECK(diamond->isHidden() && label("markYou1_2")->isHidden());
+    CHECK(label("duel")->isHidden());
     CHECK(last->property("state") == "claimPoint");
     CHECK(!b.activity.isActive());
     auto loss = solo;
@@ -279,6 +365,8 @@ struct BingoTest {
     CHECK(plugin.findChild<QLabel *>("footer")->text().contains("Alex won"));
     CHECK(cell->property("state") == "rival");
     CHECK(b.impact.isActive());
+    CHECK(b.celebration.isActive() &&
+          b.celebration.interval() - b.impact.interval() == 8000);
     b.impact.stop();
     b.render(plugin);
     auto *defeat = plugin.findChild<QLabel *>("defeat");

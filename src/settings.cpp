@@ -12,6 +12,7 @@
 #include <QPainter>
 #include <QPainterPath>
 #include <QRegularExpression>
+#include <QScopedValueRollback>
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QShortcut>
@@ -47,6 +48,18 @@ void Settings::applyStyle() {
     QPushButton[kind="removePreset"] {background:transparent;border-color:transparent;color:@error;padding:8px 6px;}
     QPushButton[kind="removePreset"]:hover {background:@hover;color:@text;border-color:@error;}
     #overviewPanel, #bingoResult {background:@surface;border:1px solid @border;border-radius:12px;}
+    #bingoGame {font-size:21px;font-weight:700;color:@text;}
+    #bingoWins {font-size:18px;font-weight:700;color:@text;}
+    #bingoLobby, #bingoInfo {background:@base;border:1px solid @border;border-radius:12px;}
+    #bingoRoomName {font-size:23px;font-weight:700;color:@text;}
+    #bingoSeat {background:@surface;border:1px solid @border;border-radius:9px;}
+    #bingoSeat[seat="self"] {background:@selected;border-color:@accent;}
+    #bingoSeat[seat="open"] {background:transparent;border:1px dashed @border;}
+    #bingoSeat[seat="offline"] {border-color:@warning;}
+    #bingoInitial {background:@hover;color:@text;font-size:17px;font-weight:700;border-radius:17px;}
+    #bingoSeat[seat="self"] #bingoInitial {background:@accent;color:@base;}
+    #bingoSeat[seat="open"] #rowTitle {color:@muted;}
+    #bingoSeat[seat="offline"] #hint {color:@warning;}
     #bingoTotal, #bingoCount {font-size:20px;font-weight:700;color:@text;}
     #bingoTotal {color:@accent;}
     #overviewEyebrow {font-size:12px;font-weight:700;letter-spacing:1px;color:@accent;}
@@ -149,7 +162,9 @@ void Settings::applyStyle() {
   if (desktop && spacious)
     style += R"(
       #pluginLibrary #rowTitle, #updateGroup #rowTitle, #releaseInspector #hint, #shortcutSummary {font-size:16px;}
-      #releaseHeading {font-size:26px;}
+      #releaseHeading, #bingoRoomName {font-size:26px;}
+      #bingoLobby #rowTitle {font-size:16px;}
+      #bingoLobby #hint {font-size:14px;}
       #installedHeading {font-size:19px;}
       #waitingTitle {font-size:28px;}
       #waitingText {font-size:17px;}
@@ -374,7 +389,10 @@ void Settings::open() {
   waitingForPlayer = false;
   playerNotice.reset();
   fit();
-  refresh();
+  if (keepBingoSetup())
+    resizePluginPage(scroll->widget());
+  else
+    refresh();
   if (desktop)
     return;
   panelInput.open(
@@ -391,12 +409,21 @@ void Settings::fit() {
   tabs->setStyleSheet(width() < 900
                           ? "QPushButton[kind=nav] {padding:12px 5px;}"
                           : "QPushButton[kind=nav] {padding:12px 10px;}");
+  // Moving the panel to another output can temporarily unmap its window.
+  QScopedValueRollback moving(suspending, true);
   panelInput.place(
       size, {(size.width() - width()) / 2, (size.height() - height()) / 2});
 }
 
+void Settings::suspend() {
+  QScopedValueRollback temporary(suspending, true);
+  hide();
+}
+
 void Settings::releaseInput() {
   panelInput.release();
+  if (maskBingo)
+    maskBingo();
   if (pending)
     cancel->click();
   if (auto *recorder = dynamic_cast<ShortcutRecorder *>(focusWidget());
@@ -453,13 +480,22 @@ void Settings::hideEvent(QHideEvent *) {
   if (app.cli.isSet("updates"))
     QCoreApplication::quit();
   pending = {};
+  // Keep the draft in its controls only until the user closes the panel.
+  if (suspending && keepBingoSetup())
+    return;
   clearPage();
+}
+
+bool Settings::keepBingoSetup() const {
+  return !desktop && bingoUpdate && !app.bingo.active() &&
+         app.manager.find(selected);
 }
 
 void Settings::clearPage() {
   if (bingoUpdate && desktop)
     done->setStyleSheet({});
   bingoUpdate = {};
+  maskBingo = {};
   refreshPlayer = {};
   switchingAccount = false;
   shortcutUpdates = {};

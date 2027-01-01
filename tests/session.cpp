@@ -34,6 +34,7 @@ static void isolateProfile() {
 Q_COREAPP_STARTUP_FUNCTION(isolateProfile)
 #include <QScrollArea>
 #include <QScrollBar>
+#include <QSettings>
 #include <QSignalSpy>
 #include <QSlider>
 #include <QtTest/QTest>
@@ -125,6 +126,7 @@ static void testDisplays(Focus::Gate &gate, Plugin *hud, Console *console) {
   console->findChild<QPushButton *>("openSettings")->click();
   auto *settings = window<Settings>();
   CHECK(settings && settings->isVisible() && settings->screen() == expected);
+  CHECK(settings->size() == Settings::preferredSize.boundedTo(expected->size()));
   gate.update(Window::Game, main);
   CHECK(settings->isVisible() && settings->screen() == main);
   gate.update(Window::Game, side);
@@ -134,6 +136,7 @@ static void testDisplays(Focus::Gate &gate, Plugin *hud, Console *console) {
   client = QRect(97, 131, 1280, 720);
   gate.update(Window::WindowedGame, expected, client);
   const auto desktop = client.translated(expected->geometry().topLeft());
+  CHECK(settings->size() == Settings::preferredSize.boundedTo(client.size()));
   CHECK(settings->geometry().center() == desktop.center());
   CHECK(desktop.contains(hud->geometry()));
   gate.update(Window::Game, expected);
@@ -167,6 +170,98 @@ static void testDisplays(Focus::Gate &gate, Plugin *hud, Console *console) {
   gate.update(Window::Game, side);
   CHECK(settings->isVisible() && settings->screen() == expected);
   CHECK(!settings->findChild<QPushButton *>("replayPreview"));
+  // Copy each connection field from another window before ever connecting.
+  auto button = [settings](QString id) {
+    auto *item = settings->findChild<QPushButton *>(id);
+    CHECK(item);
+    return item;
+  };
+  auto field = [settings](QString id) {
+    auto *input = settings->findChild<QLineEdit *>(id);
+    CHECK(input && input->isVisible());
+    return input;
+  };
+  button("plugin-bingo")->click();
+  const bool wasEnabled = button("togglePlugin")->isChecked();
+  if (!wasEnabled)
+    button("togglePlugin")->click();
+  button("bingo-versus")->click();
+  if (!button("editBingo")->isChecked())
+    button("editBingo")->click();
+  field("bingoName")->setText("Alex");
+  field("bingoUrl")->setText("wss://test.invalid");
+  button("bingoUrlReveal")->click();
+  gate.update(Window::Other);
+  CHECK(!settings->isVisible());
+  gate.update(Window::Game, side);
+  CHECK(field("bingoUrl")->text() == "wss://test.invalid");
+  CHECK(field("bingoUrl")->echoMode() == QLineEdit::Password);
+  CHECK(field("bingoName")->text() == "Alex");
+  CHECK(button("bingo-versus")->isChecked());
+  field("bingoPassword")->setText("test-only-secret");
+  button("bingoPasswordReveal")->click();
+  gate.update(Window::Passive);
+  CHECK(field("bingoPassword")->echoMode() == QLineEdit::Password);
+  gate.update(Window::Game, main);
+  CHECK(field("bingoPassword")->text() == "test-only-secret");
+  button("bingo-join")->click();
+  field("bingoCode")->setText("ABC234");
+  button("bingoCodeReveal")->click();
+  gate.update(Window::Other);
+  gate.update(Window::Game, side);
+  CHECK(field("bingoCode")->text() == "ABC234");
+  CHECK(field("bingoCode")->echoMode() == QLineEdit::Password);
+  CHECK(field("bingoPassword")->text() == "test-only-secret");
+  field("bingoUrl")->setText("wss://another.invalid");
+  CHECK(field("bingoPassword")->text().isEmpty());
+  field("bingoPassword")->setText("discard-on-close");
+  button("done")->click();
+  CHECK(!settings->isVisible());
+  settings->open();
+  if (!button("editBingo")->isChecked())
+    button("editBingo")->click();
+  CHECK(field("bingoPassword")->text().isEmpty());
+  CHECK(field("bingoUrl")->text() != "wss://another.invalid");
+  CHECK(!button("bingo-join")->isChecked());
+  button("bingo-join")->click();
+  CHECK(field("bingoCode")->text().isEmpty());
+  field("bingoName")->setText("Alex");
+  // A user can paste the password first, then type the address in stages.
+  field("bingoUrl")->clear();
+  field("bingoPassword")->insert("  demo @ password,=  ");
+  gate.update(Window::Other);
+  gate.update(Window::Game, side);
+  QTest::keyClicks(field("bingoUrl"), "saved.invalid");
+  CHECK(field("bingoPassword")->text() == "  demo @ password,=  ");
+  button("editBingo")->click();
+  button("done")->click();
+  settings->open();
+  button("editBingo")->click();
+  CHECK(field("bingoUrl")->text() == "saved.invalid");
+  CHECK(field("bingoPassword")->echoMode() == QLineEdit::Password);
+  CHECK(field("bingoPassword")->text() == "  demo @ password,=  ");
+  button("bingoPasswordReveal")->click();
+  CHECK(field("bingoPassword")->echoMode() == QLineEdit::Normal);
+  button("bingoPasswordReveal")->click();
+  field("bingoUrl")->setText("wss://saved.invalid/v1/ws");
+  CHECK(field("bingoPassword")->text() == "  demo @ password,=  ");
+  field("bingoUrl")->setText("other.invalid");
+  CHECK(field("bingoPassword")->text().isEmpty());
+  const auto args = qApp->arguments();
+  const auto layout = args.at(args.indexOf("--layout-file") + 1);
+  const auto file = QFileInfo(layout).absolutePath() + "/bingo.ini";
+#ifdef Q_OS_UNIX
+  CHECK(!(QFile::permissions(file) & (QFile::ReadGroup | QFile::ReadOther)));
+#endif
+  QSettings(file, QSettings::IniFormat).setValue("url", "wss://changed.invalid");
+  button("plugin-bingo")->click();
+  button("editBingo")->click();
+  CHECK(field("bingoUrl")->text() == "wss://changed.invalid");
+  CHECK(field("bingoPassword")->text().isEmpty());
+  button("editBingo")->click();
+  CHECK(!QSettings(file, QSettings::IniFormat).contains("password"));
+  if (!wasEnabled)
+    button("togglePlugin")->click();
   settings->findChild<QPushButton *>("page-1")->click();
   CHECK(!settings->findChild<QPushButton *>("motion-quality")->isEnabled());
   shortcut(3);
@@ -735,11 +830,15 @@ static void testSettings(Focus::Gate &gate, Console *console) {
   // Moving without resizing should also survive a layout switch.
   editor = openEditor();
   QTest::keyClick(editor, Qt::Key_Right);
-  editor->finish(true);
+  editor->setProfile("quality");
+  editor->findChild<QPushButton *>("save")->click();
   const auto moved = saved.translated(1, 0);
   CHECK(shots->geometry() == moved);
 
   shortcut(1);
+  const auto messages = console->findChild<QPlainTextEdit *>("log")->toPlainText();
+  CHECK(messages.contains("Layout saved.\n"));
+  CHECK(messages.contains("Layout saved. Animation profile set to quality."));
   console->findChild<QPushButton *>("openSettings")->click();
   click("page-1");
   click("layout-default");
@@ -888,14 +987,115 @@ static void testBingoCard(Launcher *launcher) {
     CHECK(!label->text().contains("ABC234"));
     CHECK(!label->toolTip().contains("127.0.0.1"));
   }
-  update(false);
+  auto *lobby = panel->findChild<QFrame *>("bingoLobby");
+  CHECK(lobby && lobby->isVisible() && !button("startBingo")->isEnabled());
+  auto *count = lobby->findChild<QLabel *>("overviewEyebrow");
+  CHECK(count->text() == "1 OF 2 BINGO PLAYERS");
+  auto lobbyState = [&](QString mode, QJsonArray players) {
+    send({{"type", "state"},
+          {"code", "ABC234"},
+          {"mode", mode},
+          {"teamSize", 2},
+          {"difficulty", "casual"},
+          {"players", players},
+          {"card", QJsonArray{}}});
+  };
+  QJsonArray members{QJsonObject{{"name", "Alex"}, {"connected", true}},
+                     QJsonObject{{"name", "Player 2"}, {"connected", true}}};
+  lobbyState("versus", members);
+  CHECK(QTest::qWaitFor([&] { return button("startBingo")->isEnabled(); }));
+  CHECK(count->text() == "2 OF 2 BINGO PLAYERS");
+  auto captureLobby = [&](QString file) {
+    const auto dir = qEnvironmentVariable("TEST_BINGO_LOBBY_DIR");
+    if (dir.isEmpty())
+      return;
+    const auto previous = launcher->size();
+    for (auto size : {QSize(936, 660), QSize(1280, 800), QSize(1920, 1080)}) {
+      launcher->resize(size);
+      QCoreApplication::processEvents();
+      CHECK(launcher->grab().save(dir + "/" + file +
+                                  QString::number(launcher->width()) + ".png"));
+    }
+    launcher->resize(previous);
+  };
+  captureLobby("versus");
+  lobbyState("coop", members);
+  CHECK(
+      QTest::qWaitFor([&] { return count->text() == "2 OF 3 BINGO PLAYERS"; }));
+  CHECK(button("startBingo")->isEnabled());
+  captureLobby("coop");
+  members.append(
+      QJsonObject{{"name", "Another long player name"}, {"connected", false}});
+  lobbyState("coop", members);
+  CHECK(
+      QTest::qWaitFor([&] { return count->text() == "3 OF 3 BINGO PLAYERS"; }));
+  captureLobby("offline");
   auto *stage = panel->findChild<QWidget *>("bingoCard");
+  auto *info = panel->findChild<QFrame *>("bingoInfo");
+  QJsonArray duelCard = card, start;
+  for (int i = 0; i < 25; ++i)
+    start.append(i == 12 ? 1 : 0);
+  duelCard[23] = card.at(0);
+  auto play = [&](QString name, bool claimed) {
+    auto other = start;
+    other[23] = int(claimed);
+    auto left = QJsonObject{{"name", "Alex"},
+                            {"id", 0},
+                            {"connected", true},
+                            {"progress", start},
+                            {"wins", 1}};
+    auto right = QJsonObject{{"name", name},
+                             {"id", 1},
+                             {"connected", true},
+                             {"progress", other},
+                             {"wins", 0}};
+    send({{"type", "state"},
+          {"code", "ABC234"},
+          {"mode", "versus"},
+          {"round", 2},
+          {"teamSize", 2},
+          {"difficulty", "casual"},
+          {"canCorrect", true},
+          {"players", QJsonArray{left, right}},
+          {"card", duelCard},
+          {"owners", QJsonObject{}}});
+  };
+  play("Player 2", false);
+  CHECK(
+      QTest::qWaitFor([&] { return stage->isVisible() && info->isVisible(); }));
+  CHECK(!button("copyBingo")->isVisible());
+  CHECK(info->findChild<QLabel *>("bingoGame")->text() == "Game 2");
+  play("Player 2", true);
+  CHECK(QTest::qWaitFor(
+      [&] { return stage->findChild<QLabel *>("claimTitle")->isVisible(); }));
+  captureLobby("active");
+  auto *alerts = button("bingoClaimAlerts");
+  CHECK(alerts && alerts->isVisible() && alerts->isChecked());
+  alerts->click();
+  CHECK(!stage->findChild<QLabel *>("claimTitle")->isVisible());
+  CHECK(stage->findChild<QLabel *>("markRival3_5")->isVisible());
+  captureLobby("quiet");
+  const auto before = launcher->size();
+  launcher->resize(1280, 800);
+  QCoreApplication::processEvents();
+  CHECK(info->x() >= stage->x() + stage->width());
+  auto *late = stage->findChild<QLabel *>("cell23");
+  QEnterEvent enter({1, 1}, {1, 1}, late->mapToGlobal(QPoint(1, 1)));
+  QApplication::sendEvent(late, &enter);
+  CHECK(info->findChild<QLabel *>("overviewEyebrow")->text() ==
+        "SQUARE DETAILS");
+  QEvent leave(QEvent::Leave);
+  QApplication::sendEvent(late, &leave);
+  launcher->resize(before);
+  alerts->click();
+  update(false);
   auto *tile = stage->findChild<QLabel *>("cell4");
   CHECK(QTest::qWaitFor(
       [&] {
         return tile->isVisible() && tile->property("state") == "claimPoint";
       },
       1500));
+  CHECK(!lobby->isVisible());
   auto *area = panel->findChild<QScrollArea *>();
   area->ensureWidgetVisible(tile);
   auto *hit = launcher->childAt(tile->mapTo(launcher, tile->rect().center()));
@@ -972,6 +1172,15 @@ static void testBingoCard(Launcher *launcher) {
   button("bingoAgain")->click();
   CHECK(QTest::qWaitFor([&] { return connections == 2; }, 1500));
   button("leaveBingo")->click();
+  // Starting a game saves the connection even without clicking Done first.
+  button("plugin-bingo")->click();
+  auto *savedPassword = panel->findChild<QLineEdit *>("bingoPassword");
+  CHECK(savedPassword && savedPassword->text() == "test-bingo-password");
+  button("editBingo")->click();
+  savedPassword->clear();
+  button("editBingo")->click();
+  button("plugin-bingo")->click();
+  CHECK(panel->findChild<QLineEdit *>("bingoPassword")->text().isEmpty());
 }
 
 static void testUpdates(Launcher *launcher) {
@@ -1091,7 +1300,7 @@ void Focus::watch(QObject &owner, Gate &gate) {
       CHECK(launcher->findChild<QWidget *>("gameSetup")->isVisible());
       launcher->options->openHome();
     }
-    const auto initialSize = Settings::preferredSize.boundedTo(
+    const auto initialSize = QSize(1280, 800).boundedTo(
         launcher->screen()->availableGeometry().size() - QSize(20, 50));
     CHECK(launcher->minimumSize() == initialSize);
     launcher->resize(initialSize - QSize(100, 100));
@@ -1234,12 +1443,12 @@ void Focus::watch(QObject &owner, Gate &gate) {
     auto *inspector = options->findChild<QWidget *>("pluginInspector");
     CHECK(toggle && toggle->isCheckable() && inspector && inspector->isAncestorOf(toggle));
     auto *description = library->findChild<QLabel *>("pluginDescription");
-    CHECK(description && !description->isVisible());
+    CHECK(description && description->isVisible() == (library->width() >= 340));
     auto *area = options->findChild<QScrollArea *>();
     for (auto size : {QSize(1746, 956), QSize(2530, 1384), initialSize}) {
       launcher->resize(size);
       QCoreApplication::processEvents();
-      CHECK(description->isVisible() == (size != initialSize));
+      CHECK(description->isVisible() == (library->width() >= 340));
       CHECK(library->geometry().right() < inspector->geometry().left());
       CHECK(library->y() == inspector->y());
       CHECK(area->horizontalScrollBar()->maximum() == 0);
@@ -1250,7 +1459,7 @@ void Focus::watch(QObject &owner, Gate &gate) {
     }
     // Plugin-specific controls must never move or restyle the shared header.
     const auto dir = qEnvironmentVariable("TEST_ACCOUNT_DIR");
-    for (auto size : {QSize(1746, 956), initialSize}) {
+    for (auto size : {QSize(1746, 956), QSize(1280, 800), initialSize}) {
       launcher->resize(size);
       QList<QPoint> reference;
       for (auto id : {"scoreboard", "@chat", "session", "velocity", "demos",
@@ -1275,7 +1484,12 @@ void Focus::watch(QObject &owner, Gate &gate) {
           reference = positions;
         CHECK(positions == reference);
         CHECK(area->horizontalScrollBar()->maximum() == 0);
-        if (!dir.isEmpty() && size != initialSize)
+        if (size == QSize(1280, 800) && QString(id) == "@chat") {
+          CHECK(area->verticalScrollBar()->maximum() == 0);
+          if (!dir.isEmpty())
+            CHECK(launcher->grab().save(dir + "/chat-minimum.png"));
+        }
+        if (!dir.isEmpty() && size == QSize(1746, 956))
           CHECK(launcher->grab().save(dir + "/inspector-" + id + ".png"));
       }
     }
@@ -1405,8 +1619,8 @@ void Focus::watch(QObject &owner, Gate &gate) {
     CHECK(options->size() == resized && launcher->size() == resized);
     launcher->resize(initialSize);
     testUpdates(launcher);
-    for (int w : {initialSize.width(), 1280}) {
-      launcher->resize(w, w == 1280 ? 800 : initialSize.height());
+    for (auto size : {initialSize, QSize(1280, 800)}) {
+      launcher->resize(size);
       for (int index : {7, 0, 1, 2, 3, 4, 5, 6}) {
         options->findChild<QPushButton *>("page-" + QString::number(index))
             ->click();
@@ -1417,10 +1631,10 @@ void Focus::watch(QObject &owner, Gate &gate) {
           CHECK(options
                     ->findChild<QWidget *>(index == 2 ? "keyMap"
                                                       : "appearancePreview")
-                    ->isVisible() == (w == 1280));
+                    ->isVisible() == (area->viewport()->width() >= 1100));
         if (!dir.isEmpty())
           CHECK(launcher->grab().save(dir +
-                                      QString("/%1-%2.png").arg(w).arg(index)));
+                                      QString("/%1-%2.png").arg(size.width()).arg(index)));
       }
     }
     launcher->resize(2520, 1220);
@@ -1473,7 +1687,7 @@ void Focus::watch(QObject &owner, Gate &gate) {
           CHECK(launcher->grab().save(path));
         if (auto dir = qEnvironmentVariable("TEST_ACCOUNT_DIR"); !dir.isEmpty()) {
           const auto previous = launcher->size();
-          for (auto size : {QSize(936, 660), QSize(2530, 1384)}) {
+          for (auto size : {initialSize, QSize(2530, 1384)}) {
             launcher->resize(size);
             QCoreApplication::processEvents();
             CHECK(launcher->grab().save(dir + "/night-" +

@@ -32,7 +32,7 @@ Launcher::Launcher(Overlay &session) : app(session) {
   options = new Settings(session, this, dashboard());
   box->addWidget(options);
   const auto available = screen()->availableGeometry().size() - QSize(20, 50);
-  const auto initialSize = Settings::preferredSize.boundedTo(available);
+  const auto initialSize = QSize(1280, 800).boundedTo(available);
   setMinimumSize(initialSize);
   resize(initialSize);
 

@@ -13,7 +13,7 @@ local function highlights(room, winner)
             if (winner.progress[i] or 0) >= room.card[i].target then complete = complete + 1 else missing = i end
         end
         best = math.max(best, complete)
-        if complete == 4 and missing then chances[missing] = true end
+        if complete == 4 and missing then chances[missing] = title end
         if complete < 5 then return end
         lines[#lines + 1] = title
         for offset = 0, 4 do marked[first + offset * step] = offset end
@@ -42,6 +42,15 @@ local function highlights(room, winner)
     return marked, #lines > 1 and (#lines .. " lines") or lines[1] or "Game complete", best, chances
 end
 
+local function winningMove(card, chances)
+    for i, square in ipairs(card) do
+        if chances[i] then
+            local name = square.shortLabel or names[square.stat] or square.label
+            return name:gsub("\n", " ") .. " wins " .. string.lower(chances[i])
+        end
+    end
+end
+
 local function render(room)
     local me = room.players[room.me + 1]
     local rival = (room.mode == "versus" or room.mode == "lockout") and room.players[2 - room.me]
@@ -54,11 +63,41 @@ local function render(room)
     local _, _, best, chances = highlights(room, me)
     local threshold = room.mode == "lockout" and 12 or 4
     local point, danger = best == threshold, false
+    local duel = room.mode == "versus" and rival ~= nil and not room.winner
+    local showRival = duel and room.showActivity ~= false
+    local threats, recent = {}, {}
     if rival and not room.winner then
-        local _, _, rivalBest = highlights(room, rival)
+        local _, _, rivalBest, moves = highlights(room, rival)
         danger = rivalBest == threshold
+        if showRival then threats = moves end
     end
-    local view, count = {}, 0
+    for _, index in ipairs(room.noticeSquares or {}) do recent[index + 1] = true end
+    local view, count, singleMatch = {}, 0, false
+
+    -- Both corner marks can be present. Neither changes who can claim the square.
+    local function decorate(i, square, n, cell)
+        local key = (i - 1) % 5 .. "_" .. ((i - 1) // 5 + 1)
+        local mine = duel and n >= square.target
+        local theirs = showRival and rival.progress[i] >= square.target
+        local partial = duel and n > 0 and n < square.target
+        view["markYou" .. key] = { visible = mine, state = "mark" }
+        view["markRival" .. key] = { visible = theirs, state = "mark", animation = room.claimAlerts and "pop" }
+        view["markProgress" .. key] = { visible = partial, state = "progress",
+            fill = partial and n / square.target or nil }
+        if not duel or chances[i] then return end
+        if mine then
+            cell.state = square.stat == "free" and "duelFree" or "duelDone"
+        elseif recent[i] then
+            cell.state = "recent"
+        elseif threats[i] then
+            cell.state = "threat"
+        elseif theirs then
+            cell.state = "theirs"
+        else
+            cell.state = square.stat == "manual" and "duelManual" or "duelAuto"
+        end
+    end
+
     for i, square in ipairs(room.card) do
         local n = me.progress[i] or 0
         local owner = room.owners[tostring(i - 1)]
@@ -70,8 +109,12 @@ local function render(room)
             if not room.winner and room.online then state = "manual" end
         else
             local title = square.shortLabel or names[square.stat] or square.stat
-            if square.singleMatch then title = title .. " *" end
-            text = title .. "\n" .. string.format("%d/%d", n, square.target)
+            if square.singleMatch then
+                title = title .. " *"
+                singleMatch = true
+            end
+            text = duel and n >= square.target and title
+                or title .. "\n" .. string.format("%d/%d", n, square.target)
         end
         local cell = { text = text, state = state }
         if owner ~= nil and owner ~= room.me then
@@ -94,18 +137,20 @@ local function render(room)
                 cell.durationMs = 380
             end
         end
+        decorate(i, square, n, cell)
         view["cell" .. (i - 1)] = cell
     end
     local mode = modes[room.mode]
     local title, style = "BINGO   /   " .. mode, "live"
-    local footer = room.launcher and "Click blue to claim    ·    Right-click to undo    ·    * One match"
-        or "Blue outline: claim after the match    ·    * One match"
+    local limit = singleMatch and "    ·    * In one match" or ""
+    local footer = (room.launcher and "Click blue to claim    ·    Right-click to undo"
+        or "Claim blue squares after the match") .. limit
     local score = 0
     if rival then
         for i, square in ipairs(room.card) do
             if rival.progress[i] >= square.target then score = score + 1 end
         end
-        footer = rival.name .. "   " .. score .. "/25    ·    * One match"
+        footer = rival.name .. "   " .. score .. "/25" .. limit
     end
     if room.winner then
         title = won and (room.mode == "coop" and "BINGO!   TEAM WIN" or "BINGO!   YOU WIN") or "DEFEAT"
@@ -121,34 +166,68 @@ local function render(room)
     elseif not room.online then
         footer = "Reconnecting…"
     end
-    local alert = false
+    local alert = not room.winner and room.online and (point or danger)
+    local banner = showRival and room.online and #(room.noticeSquares or {}) > 0
+    local claim = room.notice or ""
+    -- Keep the square readable even when the player's name fills the header.
+    if banner and #claim > 32 then
+        local square = room.card[room.noticeSquares[1] + 1]
+        local name = square.shortLabel or names[square.stat] or square.label
+        claim = #room.noticeSquares == 1 and ("Rival claimed " .. name:gsub("\n", " "))
+            or ("Rival claimed " .. #room.noticeSquares .. " squares")
+    end
+    local detail = ""
     if not room.winner and room.online then
-        if point or danger then
-            alert = true
+        if alert then
             style = point and "point" or "danger"
             title = point and "MATCH POINT" or "RIVAL MATCH POINT"
+        end
+        if duel then
+            if point then
+                local prefix = danger and "Both one away" or "Your match point"
+                detail = prefix .. "   ·   " .. winningMove(room.card, chances)
+                footer = detail
+            elseif danger then
+                local move = winningMove(room.card, threats)
+                detail = move and ("Match point   ·   " .. move) or "Rival match point"
+                footer = move and (rival.name .. "   ·   " .. move) or detail
+            else
+                detail = "Both players can claim the same square."
+                footer = room.launcher and "Counters update automatically. Click to claim the rest."
+                    or "Counters update automatically. Claim the rest after play."
+            end
+        elseif alert then
             if point and danger and room.mode == "lockout" then
                 title, style = "SUDDEN DEATH", "sudden"
             end
             if rival then
-                local detail = danger and "One away" or "Match point"
-                if point and danger then detail = room.mode == "lockout" and "Last square wins" or "Both one away" end
-                footer = footer:gsub("%* One match", detail)
+                local status = point and danger and "Last square wins" or danger and "One away" or "Match point"
+                footer = rival.name .. "   " .. score .. "/25    ·    " .. status
             else
-                footer = "One square away    ·    * One match"
+                footer = "One square away" .. limit
             end
-        end
-        if rival and (room.round or 0) > 1 and not alert then
-            footer = rival.name .. "   " .. score .. "/25" ..
-                "    ·    Series   " .. me.wins .. " – " .. rival.wins
         end
         if room.notice then footer = room.notice
         elseif rival and rival.connected == false then footer = rival.name .. " disconnected" end
     end
-    view.title = { text = title, state = style, animation = alert and "slam" or "slideIn", durationMs = 330 }
-    view.rush = { visible = alert, animation = "slideIn", durationMs = 280 }
-    view.count = count .. "  /  25"
-    view.footer = { text = footer, state = room.notice and "notice" or style,
+    for _, id in ipairs({"duel", "you", "duelTitle", "duelMode"}) do view[id] = { visible = duel } end
+    view.yourScore = { visible = duel, text = count, animation = "pop" }
+    view.rivalScore = { visible = duel, text = score, animation = "pop" }
+    view.rivalName = { visible = duel, text = duel and rival.name or "" }
+    local key = duel and room.online and not room.notice and rival.connected ~= false
+    view.keyYou = { visible = key }
+    view.keyRival = { visible = key and showRival }
+    view.keyRule = { visible = key and (singleMatch or showRival),
+        text = singleMatch and "*  In one match" or "Both can claim" }
+    view.claimBand = { visible = banner }
+    view.claimTitle = { visible = banner, text = claim, animation = "slideIn", durationMs = 180 }
+    view.claimDetail = { visible = banner, text = detail }
+    view.title = { visible = not duel, text = title, state = style,
+        animation = alert and "slam" or "slideIn", durationMs = 330 }
+    view.rush = { visible = alert and not duel, animation = "slideIn", durationMs = 280 }
+    view.count = { visible = not duel, text = count .. "  /  25" }
+    view.keyHelp = { visible = key, text = footer, state = style }
+    view.footer = { visible = not (banner or key), text = footer, state = room.notice and "notice" or style,
         animation = room.notice and "slideIn" or "fade", durationMs = 200 }
     view.victory = { visible = reveal, animation = "fade", durationMs = 160 }
     view.cup = { visible = reveal, animation = "burst", durationMs = 780, delayMs = 100 }

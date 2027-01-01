@@ -55,6 +55,13 @@ QButtonGroup *segments(QWidget *parent,
 }
 } // namespace
 
+QPixmap OverviewForm::modeArtwork(const QString &mode) const {
+  for (const auto &choice : spec.modes)
+    if (choice.value == mode && !choice.card.artwork.isEmpty())
+      return artwork(choice.card.artwork);
+  return {};
+}
+
 OverviewForm::OverviewForm(const Plugin &plugin, const Theme &theme,
                            QScrollArea *scroll, QJsonObject initial,
                            Change change, std::function<void(QString)> run)

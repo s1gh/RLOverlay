@@ -5,6 +5,7 @@
 #include <QApplication>
 #include <QButtonGroup>
 #include <QClipboard>
+#include <QFile>
 #include <QGridLayout>
 #include <QJsonArray>
 #include <QPainter>
@@ -12,10 +13,326 @@
 #include <QScrollBar>
 #include <QSettings>
 #include <QTimeLine>
+#include <QStyle>
 
 using namespace SettingsControls;
 
 namespace {
+class BingoLobby final : public QFrame {
+  struct Seat {
+    QFrame *tile;
+    QLabel *badge, *name, *role;
+  };
+  QList<Seat> seats;
+  QLabel *count, *heading, *rules, *art, *instruction;
+  QPushButton *start;
+  QString currentMode;
+
+public:
+  explicit BingoLobby(Bingo &client) {
+    setObjectName("bingoLobby");
+    auto *panel = new QVBoxLayout(this);
+    panel->setContentsMargins(18, 16, 18, 16);
+    panel->setSpacing(14);
+    auto *head = row(panel);
+    auto *copy = new QVBoxLayout;
+    copy->setSpacing(5);
+    count = label({}, "overviewEyebrow");
+    heading = label({}, "bingoRoomName");
+    rules = label({}, "hint");
+    copy->addWidget(count);
+    copy->addWidget(heading);
+    copy->addWidget(rules);
+    head->addLayout(copy, 1);
+    art = label({});
+    art->setFixedSize(82, 82);
+    head->addWidget(art);
+
+    auto *players = row(panel);
+    players->setSpacing(8);
+    for (int i = 0; i < 3; ++i) {
+      auto *tile = new QFrame;
+      tile->setObjectName("bingoSeat");
+      auto *line = new QHBoxLayout(tile);
+      line->setContentsMargins(10, 10, 10, 10);
+      line->setSpacing(9);
+      auto *badge = label({}, "bingoInitial");
+      badge->setFixedSize(34, 34);
+      badge->setAlignment(Qt::AlignCenter);
+      line->addWidget(badge);
+      auto *identity = new QVBoxLayout;
+      identity->setSpacing(2);
+      auto *name = elidedLabel({}, "rowTitle");
+      auto *role = label({}, "hint");
+      identity->addWidget(name);
+      identity->addWidget(role);
+      line->addLayout(identity, 1);
+      players->addWidget(tile, 1);
+      seats.append({tile, badge, name, role});
+    }
+    separator(panel);
+    auto *footer = row(panel);
+    instruction = label({}, "hint");
+    footer->addWidget(instruction, 1);
+    start = button(
+        "Start game", "startBingo", [&client] { client.start(); }, "primary");
+    start->setMinimumWidth(138);
+    footer->addWidget(start);
+  }
+
+  void present(const Bingo &client, const OverviewForm &form,
+               const QString &title, const QString &playlist,
+               const QString &level) {
+    const auto &state = client.state();
+    const auto mode = state.value("mode").toString();
+    const auto roster = state.value("players").toArray();
+    const int capacity = mode == "coop" ? 3 : 2;
+    count->setText(
+        QString("%1 OF %2 BINGO PLAYERS").arg(roster.size()).arg(capacity));
+    heading->setText(title);
+    QStringList settings;
+    if (!playlist.isEmpty())
+      settings << playlist + " playlist";
+    if (!level.isEmpty())
+      settings << level + " difficulty";
+    rules->setText(settings.join("   ·   "));
+    rules->setVisible(!settings.isEmpty());
+    if (currentMode != mode) {
+      currentMode = mode;
+      const auto image = form.modeArtwork(mode);
+      art->setVisible(!image.isNull());
+      if (!image.isNull())
+        art->setPixmap(image.scaled(art->size() * 2, Qt::KeepAspectRatio,
+                                    Qt::SmoothTransformation));
+    }
+    bool hasOffline = false;
+    for (int i = 0; i < seats.size(); ++i) {
+      const auto &seat = seats[i];
+      seat.tile->setVisible(i < capacity);
+      const bool open = i >= roster.size();
+      const auto player = roster.at(i).toObject();
+      const auto name =
+          open ? QString("Open slot") : player.value("name").toString();
+      const bool online = player.value("connected").toBool(true);
+      hasOffline |= !open && !online;
+      const bool you = !open && i == client.playerIndex();
+      seat.badge->setText(
+          open || name.isEmpty()
+              ? "+"
+              : name.left(name.at(0).isHighSurrogate() ? 2 : 1).toUpper());
+      seat.name->setAccessibleName(name);
+      seat.name->setText(seat.name->fontMetrics().elidedText(
+          name, Qt::ElideRight, seat.name->width()));
+      seat.name->setToolTip(seat.name->text() == name ? QString() : name);
+      QStringList role;
+      if (open)
+        role << (i == 2 ? "Optional" : "Waiting to join");
+      else {
+        if (you)
+          role << "You";
+        if (i == 0)
+          role << "Host";
+        if (!online)
+          role << "Offline";
+        else if (role.isEmpty())
+          role << "Joined";
+      }
+      seat.role->setText(role.join(" · "));
+      const QString kind = open      ? "open"
+                           : !online ? "offline"
+                           : you     ? "self"
+                                     : "joined";
+      if (seat.tile->property("seat").toString() != kind) {
+        seat.tile->setProperty("seat", kind);
+        for (QWidget *part :
+             QList<QWidget *>{seat.tile, seat.badge, seat.name, seat.role}) {
+          part->style()->unpolish(part);
+          part->style()->polish(part);
+          part->update();
+        }
+      }
+    }
+    start->setVisible(client.host());
+    start->setEnabled(client.canStart());
+    instruction->setText(
+        !client.host() ? "Waiting for the host to start the game."
+        : hasOffline   ? "A player is offline. Give them time to reconnect."
+        : roster.size() < 2
+            ? "Share the room code with a friend to get started."
+        : roster.size() < capacity
+            ? "Start with two or invite a third player now."
+            : "Start when everyone is ready.");
+  }
+};
+
+// The launcher uses the live HUD widget so both views share the same claims.
+class BingoPlay final : public QWidget {
+  WidgetPreview *card;
+  QBoxLayout *split, *info;
+  QWidget *guide, *divider;
+  QLabel *game, *rules, *art, *section, *action, *description;
+  QList<QLabel *> names, values;
+  QString currentMode, instructions;
+  bool wide = false;
+
+  void explain(const QString &tip = {}) {
+    action->setText(tip.isEmpty() ? "YOUR CARD" : "SQUARE DETAILS");
+    description->setText(tip.isEmpty() ? instructions : tip);
+  }
+
+  bool eventFilter(QObject *target, QEvent *event) override {
+    if (wide && !guide->isHidden()) {
+      auto *cell = static_cast<QLabel *>(target);
+      if (event->type() == QEvent::ToolTip)
+        return true;
+      if (event->type() == QEvent::Enter ||
+          (event->type() == QEvent::ToolTipChange && cell->underMouse()))
+        explain(cell->toolTip());
+      else if (event->type() == QEvent::Leave)
+        explain();
+    }
+    return false;
+  }
+
+  void resizeEvent(QResizeEvent *) override {
+    const auto size = card->sample().original.size();
+    const int gap = 16;
+    wide = width() >= size.width() + gap + 192;
+    split->setDirection(wide ? QBoxLayout::LeftToRight
+                             : QBoxLayout::BottomToTop);
+    info->setDirection(wide ? QBoxLayout::TopToBottom
+                            : QBoxLayout::LeftToRight);
+    info->setContentsMargins(16, wide ? 16 : 10, 16, wide ? 16 : 10);
+    divider->setVisible(wide);
+    guide->setVisible(wide);
+    art->setVisible(wide && !art->pixmap().isNull());
+    const int w =
+        wide ? qBound(size.width(), width() * 64 / 100, width() - gap - 192)
+             : qMin(width(), size.width());
+    card->setMaximumWidth(wide ? w : QWIDGETSIZE_MAX);
+    card->setFixedHeight(qRound(double(w) * size.height() / size.width()));
+  }
+
+public:
+  explicit BingoPlay(WidgetPreview *preview) : card(preview) {
+    setObjectName("bingoPlay");
+    setMaximumWidth(900);
+    setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    split = new QBoxLayout(QBoxLayout::LeftToRight, this);
+    split->setContentsMargins(0, 0, 0, 0);
+    split->setSpacing(16);
+    split->addWidget(card, 2, Qt::AlignTop);
+    auto *panel = new QFrame;
+    panel->setObjectName("bingoInfo");
+    split->addWidget(panel, 1);
+    info = new QBoxLayout(QBoxLayout::TopToBottom, panel);
+    info->setSpacing(12);
+    auto *heading = row(info);
+    auto *copy = new QVBoxLayout;
+    copy->setSpacing(4);
+    game = label({}, "bingoGame");
+    rules = label({}, "hint");
+    game->setWordWrap(false);
+    rules->setWordWrap(false);
+    copy->addWidget(game);
+    copy->addWidget(rules);
+    heading->addLayout(copy, 1);
+    art = label({});
+    art->setFixedSize(42, 42);
+    heading->addWidget(art);
+    divider = new QWidget;
+    divider->setObjectName("separator");
+    divider->setFixedHeight(1);
+    info->addWidget(divider);
+    auto *scores = new QGridLayout;
+    scores->setVerticalSpacing(6);
+    scores->setHorizontalSpacing(8);
+    scores->setColumnStretch(0, 1);
+    section = label({}, "section");
+    scores->addWidget(section, 0, 0, 1, 2);
+    for (int i = 0; i < 3; ++i) {
+      names << elidedLabel({}, "rowTitle");
+      values << label({}, "bingoWins");
+      values.last()->setWordWrap(false);
+      scores->addWidget(names.last(), i + 1, 0);
+      scores->addWidget(values.last(), i + 1, 1, Qt::AlignRight);
+    }
+    info->addLayout(scores, 1);
+    guide = new QWidget;
+    auto *help = new QVBoxLayout(guide);
+    help->setContentsMargins(0, 0, 0, 0);
+    help->setSpacing(8);
+    separator(help);
+    action = label({}, "overviewEyebrow");
+    description = label({}, "hint");
+    help->addWidget(action);
+    help->addWidget(description, 1, Qt::AlignTop);
+    guide->setMinimumHeight(100);
+    info->addWidget(guide);
+    explain();
+    for (auto *cell : card->findChildren<QLabel *>())
+      if (cell->objectName().startsWith("cell"))
+        cell->installEventFilter(this);
+  }
+
+  void present(const Bingo &client, const OverviewForm &form,
+               const QString &playlist, const QString &level) {
+    const auto &state = client.state();
+    const auto mode = state.value("mode").toString();
+    const auto roster = state.value("players").toArray();
+    const int round = state.value("round").toInt();
+    QString help;
+    if (client.finished())
+      help = "This is the final card. Hover over a square to review it.";
+    else if (!client.interactive())
+      help = "Reconnecting to the room…";
+    else if (state.value("canCorrect").toBool())
+      help = "Click to claim. Right-click to undo. If a counter missed a play, "
+             "middle-click to complete it.";
+    else
+      help = "Click to claim. Right-click to undo. Update the server to "
+             "correct counters.";
+    if (instructions != help) {
+      instructions = help;
+      explain();
+    }
+    game->setText(round ? QString("Game %1").arg(round) : "Bingo");
+    rules->setText(level.isEmpty() ? playlist : playlist + "   ·   " + level);
+    rules->setVisible(!playlist.isEmpty());
+    if (currentMode != mode) {
+      currentMode = mode;
+      auto icon = form.modeArtwork(mode);
+      art->setPixmap(icon.isNull() ? icon
+                                   : icon.scaled(84, 84, Qt::KeepAspectRatio,
+                                                 Qt::SmoothTransformation));
+      art->setVisible(wide && !icon.isNull());
+    }
+    const bool series = mode == "versus" || mode == "lockout";
+    section->setText(series ? "SERIES WINS" : "SQUARES CLAIMED");
+    for (int i = 0; i < names.size(); ++i) {
+      names[i]->setVisible(i < roster.size());
+      values[i]->setVisible(i < roster.size());
+      if (i >= roster.size())
+        continue;
+      const int index = (i + client.playerIndex()) % roster.size();
+      const auto player = roster.at(index).toObject();
+      auto name = player.value("name").toString();
+      if (!player.value("connected").toBool(true))
+        name.prepend("Offline · ");
+      else if (i == 0)
+        name += "  (you)";
+      names[i]->setAccessibleName(name);
+      names[i]->setText(names[i]->fontMetrics().elidedText(name, Qt::ElideRight,
+                                                           names[i]->width()));
+      names[i]->setToolTip(names[i]->text() == name ? QString() : name);
+      const int count = series ? player.value("wins").toInt()
+                               : player.value("automatic").toInt() +
+                                     player.value("manual").toInt();
+      values[i]->setText(QString::number(count));
+    }
+  }
+};
+
 class ResultBanner final : public QWidget {
   QTimeLine intro{470};
   QPixmap badge;
@@ -105,6 +422,7 @@ void Settings::bingoPage(QVBoxLayout *body, QHBoxLayout *actions,
   // Preserve the original INI indices independently of display order.
   const QStringList levels{"casual", "standard", "challenging"};
   client.showActivity = saved.value("activity", true).toBool();
+  client.claimAlerts = saved.value("claimAlerts", true).toBool();
   auto initial = plugin.settings;
   initial["room.playlist"] =
       QString::number(qBound(0, saved.value("playlist", 1).toInt(), 2) + 1);
@@ -213,12 +531,31 @@ void Settings::bingoPage(QVBoxLayout *body, QHBoxLayout *actions,
       saved.value("url", qEnvironmentVariable("RLO_BINGO_URL")).toString(),
       "bingoUrl");
   auto *showAddress = mask(addressLine, address);
-  address->setPlaceholderText("wss://your-server/v1/ws");
-  auto [password, passwordLine] = input("Password", {}, "bingoPassword");
+  address->setPlaceholderText("bingo.example.com (wss:// by default)");
+  // Never reuse the password if the URL changed outside the form.
+  const auto server = Bingo::serverUrl(address->text());
+  const bool sameServer = !server.isEmpty() &&
+                          server == Bingo::serverUrl(saved.value("passwordUrl").toString());
+  auto [password, passwordLine] = input(
+      "Password", sameServer ? saved.value("password").toString() : QString(),
+      "bingoPassword");
   auto *showPassword = mask(passwordLine, password);
+  maskBingo = [showAddress, showPassword, showCode] {
+    showAddress->setChecked(false);
+    showPassword->setChecked(false);
+    showCode->setChecked(false);
+  };
   password->setMaxLength(128);
-  password->setPlaceholderText("Server password · kept in memory only");
-  connect(address, &QLineEdit::textChanged, password, &QLineEdit::clear);
+  password->setPlaceholderText("Server password · saved on this device");
+  connect(address, &QLineEdit::textChanged, password,
+          [password, previous = server](const QString &text) mutable {
+            const auto next = Bingo::serverUrl(text);
+            // A freshly typed or pasted password belongs to the form being
+            // filled in. Only a recalled password is tied to the old server.
+            if (!password->isModified() && previous != next)
+              password->clear();
+            previous = next;
+          });
   inputs->addWidget(label("All modes use a server. Only connect to one you "
                           "trust with your name, match totals and claims.",
                           "hint"));
@@ -240,12 +577,32 @@ void Settings::bingoPage(QVBoxLayout *body, QHBoxLayout *actions,
   edit->setChecked(name->text().trimmed().isEmpty() ||
                    address->text().trimmed().isEmpty());
   updateConnection();
-  connect(edit, &QPushButton::clicked, setup, [=] {
-    if (!edit->isChecked()) {
-      QSettings config(file, QSettings::IniFormat);
-      config.setValue("url", address->text().trimmed());
-      config.setValue("name", name->text().trimmed());
+  auto saveConnection = [=] {
+    QSettings config(file, QSettings::IniFormat);
+    const auto url = address->text().trimmed();
+    config.setValue("url", url);
+    config.setValue("name", name->text().trimmed());
+    if (url.isEmpty() || password->text().isEmpty()) {
+      config.remove("password");
+      config.remove("passwordUrl");
+      return;
     }
+#ifdef Q_OS_UNIX
+    // Restrict existing INI files before writing the first password.
+    if (!QFile::exists(file))
+      config.sync();
+    if (!QFile::setPermissions(file, QFile::ReadOwner | QFile::WriteOwner)) {
+      qWarning("Could not make bingo.ini private. Password was not saved.");
+      return;
+    }
+#endif
+    config.setValue("passwordUrl", url);
+    config.setValue("password", password->text());
+    password->setModified(false);
+  };
+  connect(edit, &QPushButton::clicked, setup, [=] {
+    if (!edit->isChecked())
+      saveConnection();
     updateConnection();
   });
   auto enter = [=, &client](QString mode) {
@@ -254,9 +611,7 @@ void Settings::bingoPage(QVBoxLayout *body, QHBoxLayout *actions,
                  setup->value("room.difficulty"), password->text());
     if (client.active()) {
       showCode->setChecked(false);
-      QSettings config(file, QSettings::IniFormat);
-      config.setValue("url", address->text().trimmed());
-      config.setValue("name", name->text().trimmed());
+      saveConnection();
       edit->setChecked(false);
       updateConnection();
     } else if (mode != "join" || code->text().trimmed().size() == 6) {
@@ -293,9 +648,8 @@ void Settings::bingoPage(QVBoxLayout *body, QHBoxLayout *actions,
   auto *room = new QWidget;
   auto *layout = new QVBoxLayout(room);
   layout->setContentsMargins(0, 0, 0, 0);
-  auto *line = row(layout);
-  auto *title = label({}, "stepTitle");
-  line->addWidget(title, 1);
+  auto *lobby = new BingoLobby(client);
+  layout->addWidget(lobby);
   auto *copy = button(
       "Copy code", "copyBingo",
       [&client] {
@@ -303,24 +657,37 @@ void Settings::bingoPage(QVBoxLayout *body, QHBoxLayout *actions,
             client.state().value("code").toString());
       },
       "quiet");
-  line->addWidget(copy);
+  actions->addWidget(copy);
+  auto *alerts = button(" Claim alerts", "bingoClaimAlerts", {}, "switch");
+  alerts->setCheckable(true);
+  alerts->setIcon(switchIcon(theme));
+  alerts->setIconSize({36, 20});
+  alerts->setToolTip("Show a banner when someone claims a square. Turning it "
+                     "off keeps the markers.");
+  actions->addWidget(alerts);
+  connect(alerts, &QPushButton::clicked, alerts, [file, &client](bool on) {
+    client.claimAlerts = on;
+    QSettings(file, QSettings::IniFormat).setValue("claimAlerts", on);
+    if (client.changed)
+      client.changed();
+  });
+  auto *copied = new QTimer(copy);
+  copied->setSingleShot(true);
+  connect(copy, &QPushButton::clicked, copy, [copy, copied] {
+    copy->setText("Copied ✓");
+    copied->start(1800);
+  });
+  connect(copied, &QTimer::timeout, copy,
+          [copy] { copy->setText("Copy code"); });
   auto *leave =
       button("Leave", "leaveBingo", [&client] { client.leave(); }, "quiet");
-  auto *rulesLabel = label({}, "hint");
-  layout->addWidget(rulesLabel);
-  auto *players = label({});
-  layout->addWidget(players);
-  auto *start =
-      button("Start game", "startBingo", [&client] { client.start(); });
-  layout->addWidget(start);
   auto *card =
       new WidgetPreview(app.manager, "bingo", app.profile.api.display,
                         app.rendering, app.console.appearance(), false);
   card->setObjectName("bingoCard");
   card->setAccessibleName("Bingo card");
-  card->setFixedHeight(card->sample().original.height());
-  layout->addWidget(card);
-  auto *hint = label({}, "hint");
+  auto *play = new BingoPlay(card);
+  layout->addWidget(play);
   auto *again = button(
       "Play again", "bingoAgain",
       [=, &client] {
@@ -335,7 +702,6 @@ void Settings::bingoPage(QVBoxLayout *body, QHBoxLayout *actions,
   review->setCheckable(true);
   actions->addWidget(review);
   actions->addWidget(leave);
-  layout->addWidget(hint);
   auto *summary = new QFrame;
   summary->setObjectName("bingoResult");
   auto *stack = new QVBoxLayout(summary);
@@ -399,7 +765,7 @@ void Settings::bingoPage(QVBoxLayout *body, QHBoxLayout *actions,
   replay->addWidget(series, 1);
   connect(review, &QPushButton::toggled, room, [=, &client](bool show) {
     review->setText(show ? "Results" : "Final card");
-    card->setVisible(show || client.interactive());
+    play->setVisible(show || (client.playing() && !client.finished()));
     summary->setVisible(!show && client.finished());
     if (show)
       client.render(card->sample(), false);
@@ -422,9 +788,12 @@ void Settings::bingoPage(QVBoxLayout *body, QHBoxLayout *actions,
     const int mode = ids.indexOf(state.value("mode").toString());
     const bool solo = state.value("mode") == "solo";
 
-    title->setVisible(!solo && !client.finished());
-    title->setText(mode < 0 ? "Bingo" : titles[mode] + " room");
-    copy->setVisible(!solo && !state.isEmpty() && !client.finished());
+    const bool waiting = !solo && !state.isEmpty() && !client.playing();
+    lobby->setVisible(waiting);
+    const auto roomName = mode < 0 ? QString("Bingo") : titles[mode] + " room";
+    copy->setVisible(waiting);
+    alerts->setChecked(client.claimAlerts);
+    alerts->setVisible(!solo && client.playing() && !client.finished() && client.showActivity);
     const auto roster = state.value("players").toArray();
     const bool coop = state.value("mode") == "coop";
     const auto roundNumber = state.value("round").toInt();
@@ -433,12 +802,17 @@ void Settings::bingoPage(QVBoxLayout *body, QHBoxLayout *actions,
     if (!level.isEmpty())
       level[0] = level.at(0).toUpper();
     QStringList details;
-    if (side > 0)
-      details << QString("%1v%1").arg(side) << level;
+    const auto playlist = side > 0 ? QString("%1v%1").arg(side) : QString();
+    if (!playlist.isEmpty())
+      details << playlist;
+    if (!level.isEmpty())
+      details << level;
     if (roundNumber > 0)
       details << QString("Game %1").arg(roundNumber);
-    rulesLabel->setText(details.join("   ·   "));
-    rulesLabel->setVisible(!details.isEmpty() && !client.finished());
+    if (client.playing())
+      play->present(client, *setup, playlist, level);
+    if (waiting)
+      lobby->present(client, *setup, roomName, playlist, level);
     QStringList names, wins;
     for (const auto p : roster) {
       const auto entry = p.toObject();
@@ -452,8 +826,6 @@ void Settings::bingoPage(QVBoxLayout *body, QHBoxLayout *actions,
             ? QString("Series    %1   %2 – %3   %4")
                   .arg(names.first(), wins.first(), wins.last(), names.last())
             : QString();
-    players->setVisible(!solo && !client.finished());
-    players->setText(score.isEmpty() ? names.join("   ·   ") : score);
     if (desktop && complete != client.finished())
       done->setStyleSheet(
           client.finished()
@@ -524,9 +896,7 @@ void Settings::bingoPage(QVBoxLayout *body, QHBoxLayout *actions,
         }
       }
     }
-    start->setVisible(client.host() && !client.playing() && !state.isEmpty());
-    start->setEnabled(names.size() >= 2);
-    card->setVisible(client.playing() &&
+    play->setVisible(client.playing() &&
                      (!client.finished() || review->isChecked()));
     again->setVisible((solo && client.finished()) || client.supportsRematch());
     again->setEnabled(client.supportsRematch() ? client.canRematch() : solo);
@@ -544,12 +914,6 @@ void Settings::bingoPage(QVBoxLayout *body, QHBoxLayout *actions,
       series->setText(client.requestedRematch()
                           ? "Waiting for your opponent to accept…"
                           : names.value(invite) + " wants a rematch.");
-    hint->setText(
-        side == 0
-            ? "Update the Bingo server to use playlist and difficulty settings."
-            : "Click a blue square to claim it. Right-click to undo. Tracking "
-              "starts next match.");
-    hint->setVisible(client.interactive() && (!solo || side == 0));
     // Keep the result visible without moving the page on every stats update.
     if (client.playing() && (!showingCard || complete != client.finished())) {
       QTimer::singleShot(0, room, [this, room, &client] {
@@ -563,13 +927,9 @@ void Settings::bingoPage(QVBoxLayout *body, QHBoxLayout *actions,
     }
     showingCard = client.playing();
     complete = client.finished();
-    if (client.playing() && !card->isHidden())
+    if (client.playing() && !play->isHidden())
       client.render(card->sample(), app.motion && !client.finished());
-    QString text = client.status();
-    if (text.isEmpty() && client.active() && !client.playing())
-      text = client.host() ? "Share the code before starting. Starting closes "
-                             "the room to new players."
-                           : "Waiting for the host to start.";
+    const auto text = client.status();
     status->setTextFormat(Qt::PlainText);
     status->setText(text);
     status->setVisible(!text.isEmpty());

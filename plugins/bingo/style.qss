@@ -29,3 +29,31 @@ QLabel[state="inactive"] { color: #afc0d6; background: #18273c; }
 QLabel[state="winPoint"] { background: #392f23; color: #ffe6a5; border: 2px solid #ffce64; }
 QLabel[state="claimPoint"] { background: #193954; color: #d2efff; border: 1px solid #7dcbff; border-bottom: 3px solid #ffce64; }
 QLabel[state="claimPoint"]:hover { background: #275578; color: white; }
+
+/* Versus */
+#duel, #you, #yourScore, #rivalName, #rivalScore, #duelTitle, #duelMode,
+#claimBand, #claimTitle, #claimDetail, QLabel[state="mark"] { background: transparent; }
+#you, #rivalName { font: 600 14px "Fira Sans"; color: #77e4c3; }
+#yourScore, #rivalScore { font: italic 900 25px "Fira Sans Condensed"; color: #77e4c3; }
+#rivalName, #rivalScore { color: #ffb479; }
+#duelTitle { font: italic 900 19px "Fira Sans Condensed"; color: #f2f8ff; }
+#duelMode { font: 600 10px "Fira Sans"; letter-spacing: 2px; color: #acc0da; }
+QLabel[state="duelAuto"] { background: #1c2c41; color: #b8e6ff; }
+QLabel[state="duelManual"] { background: #1c2c41; }
+QLabel[state="duelDone"] { background: #77e4c3; color: #082f29; padding-top: 3px; }
+QLabel[state="duelFree"] { background: #347560; color: #e0fff4; }
+QLabel[state="theirs"] { background: #302c36; padding-top: 3px; }
+QLabel[state="recent"] { background: #4a342c; color: #ffe3cd; padding-top: 3px; border: 2px solid #ffb479; }
+QLabel[state="threat"] { background: #352c38; color: #ffcca5; border: 1px dashed #ffb479; }
+QLabel[state="duelManual"]:hover, QLabel[state="theirs"]:hover,
+QLabel[state="recent"]:hover, QLabel[state="threat"]:hover { background: #235279; color: white; }
+QLabel[state="progress"] { background: #84ccff; border-radius: 1px; }
+#claimTitle { font: italic 900 19px "Fira Sans Condensed"; color: #29190f; }
+#claimDetail { font: 600 13px "Fira Sans"; color: #29190f; }
+#keyHelp[state="danger"] { color: #ffb479; }
+#keyHelp[state="point"] { color: #ffdc85; }
+
+#keyYou, #keyRival, #keyRule { background: transparent; font: 600 13px "Fira Sans"; }
+#keyYou { color: #77e4c3; }
+#keyRival { color: #ffb479; }
+#keyHelp { background: transparent; color: #c1d3ea; }

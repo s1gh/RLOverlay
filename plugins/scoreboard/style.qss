@@ -1,22 +1,24 @@
 QLabel { color: #c1cfe4; font: 600 13px "Fira Sans"; }
-#blue, #orange { color: #fff; font: italic 900 60px "Fira Sans Condensed"; }
-#clock { color: #fff; font: italic 900 52px "Fira Sans Condensed"; }
+#blue, #orange { color: #fff; font: italic 900 56px "Fira Sans Condensed"; }
+#clock { color: #fff; font: italic 900 49px "Fira Sans Condensed"; }
 #phase { font-size: 11px; letter-spacing: 1px; }
 #phase[state="overtime"], #clock[state="overtime"] { color: #ffdc76; }
-#blueShots, #blueSaves, #orangeShots, #orangeSaves { font: italic 900 32px "Fira Sans Condensed"; }
+#blueShots, #blueSaves, #orangeShots, #orangeSaves { font: italic 900 30px "Fira Sans Condensed"; }
 #blueShots, #blueSaves, QLabel[state="blue"] { color: #63d1ff; }
 #orangeShots, #orangeSaves, QLabel[state="orange"] { color: #ffa55d; }
-#scorer, #speed { font-size: 21px; }
-#speed { color: white; }
+#scorer { font-size: 19px; }
+#lastTitle, #unit, #shotLeft, #shotRight, #saveLeft, #saveRight { font-size: 12px; }
+#divider { background: #45566d; }
+#speed { color: white; font-size: 22px; }
 #rail { background: #394962; }
-#elapsed { background: #dceaff; }
+#elapsed { background: #a3bbd9; }
 /* Give the line the same travel as the 16px goal markers. */
 #cursor { background: white; margin: 0 6px; border-radius: 2px; }
 #latest { border: 2px solid white; border-radius: 8px; }
 QLabel[state="blueDot"], QLabel[state="orangeDot"] { font: 15px "Fira Sans"; }
 QLabel[state="blueDot"] { color: #63d1ff; }
 QLabel[state="orangeDot"] { color: #ffa55d; font-size: 19px; }
-#stamp { font-size: 14px; }
+#stamp { font-size: 15px; }
 #start, #end { color: #afbed4; font-size: 12px; }
 
 /* Retain the short and vertical score-only views in the layout editor. */

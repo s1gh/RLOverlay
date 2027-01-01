@@ -72,10 +72,12 @@ class Room
         var square = Card[index];
         IEnumerable<Member> team = Mode == "coop" ? Players : new[] { Players[player] };
         if (square.Stat == "free") return 1;
+        // A correction completes just this square. Keep the match reports intact.
+        if (team.Any(m => m.Claims.Contains(index))) return square.Target;
         if (square.Stat == "manual") {
             bool detected = Detected.TryGetValue(index, out var ids) &&
                 (Mode == "coop" || ids.Contains(player));
-            return detected || team.Any(m => m.Claims.Contains(index)) ? 1 : 0;
+            return detected ? 1 : 0;
         }
         // Merge reports of the same win, but sum personal stats from different teammates.
         var matches = team.SelectMany(m => m.Matches);
@@ -91,7 +93,7 @@ class Room
         Owners.TryGetValue(i, out int owner) && owner != player ? 0 : Progress(player, i)).ToArray();
 
     public object Snapshot(HashSet<int> online) => new {
-        type = "state", Code, Mode, Revision, Card, Owners, Winner, Round, TeamSize, Difficulty,
+        type = "state", canCorrect = true, Code, Mode, Revision, Card, Owners, Winner, Round, TeamSize, Difficulty,
         RematchVotes, rematchBy = RematchVotes.FirstOrDefault(-1),
         result = Winner == null ? null : new {
             ElapsedSeconds, WinningTiles,
@@ -129,15 +131,22 @@ class Room
         if (Card.Length == 0) throw new InvalidOperationException("waiting");
         var previous = Board(player);
         if (r.Type == "manual" && r.Index is int i && i >= 0 && i < Card.Length &&
-            Card[i].Stat == "manual" && r.Checked is bool mark) {
+            Card[i].Stat != "free" && r.Checked is bool mark) {
             if (mark) {
-                if (Owners.ContainsKey(i) || Progress(player, i) != 0)
+                if (Owners.ContainsKey(i) || previous[i] >= Card[i].Target)
                     throw new InvalidOperationException("claimed");
                 member.Claims.Add(i);
             } else {
                 if (!member.Claims.Remove(i)) throw new InvalidOperationException("not_yours");
-                Owners.Remove(i);
+                // A real completion since the correction still counts.
+                if (Progress(player, i) >= Card[i].Target) return;
                 Contributions.Remove(i);
+                if (Mode != "lockout") return;
+                // Recheck the rival's real totals when a locked square is released.
+                player = 1 - player;
+                member = Players[player];
+                previous = Board(player);
+                Owners.Remove(i);
             }
         } else if (r.Type == "stats" && r.Match is { Length: > 0 and <= 80 } match &&
                    r.Stats is Stats stats && stats.Valid()) {

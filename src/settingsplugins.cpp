@@ -93,8 +93,9 @@ void Settings::resizePluginPage(QWidget *content) {
   auto *library = content->findChild<QWidget *>("pluginLibrary");
   if (!library)
     return;
-  // Keep room for custom forms at the launcher's minimum size.
-  const int listWidth = qMax(176, qMin(width() * 35 / 100, width() - 715));
+  // Keep the in-game list compact so the extra space goes to the controls.
+  const int share = desktop ? 35 : 25;
+  const int listWidth = qMax(176, qMin(width() * share / 100, width() - 715));
   library->setFixedWidth(listWidth);
   const bool descriptions = listWidth >= 340;
   const int itemHeight = descriptions ? qBound(62, height() / 12, 98) : 42;

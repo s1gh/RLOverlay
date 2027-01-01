@@ -13,13 +13,14 @@ class Bingo : public QObject {
 public:
   Bingo();
   ~Bingo() override;
+  static QUrl serverUrl(QString address);
   void enter(QString address, QString name, QString mode, QString code,
              int teamSize = 2, QString difficulty = "standard",
              QString password = {});
   void leave();
   void start();
   void rematch();
-  bool showActivity = true;
+  bool showActivity = true, claimAlerts = true;
   bool supportsRematch() const {
     return finished() && (board.value("rematchVotes").isArray() ||
                           (board.value("rematchBy").isDouble() &&
@@ -34,7 +35,6 @@ public:
   bool canRematch() const {
     return ready && supportsRematch() && pending.isEmpty();
   }
-  void claim(int index, bool mark);
   void observe(const Profile &profile, const QList<Event> &batch);
   bool active() const { return !opening.isEmpty(); }
   bool playing() const;
@@ -47,6 +47,11 @@ public:
                 board.value("players").toArray().at(player).toObject().value(
                     "name"));
   }
+  int playerIndex() const { return player; }
+  bool canStart() const {
+    return ready && host() && !playing() && pending.isEmpty() &&
+           board.value("players").toArray().size() >= 2;
+  }
   bool host() const { return player == 0; }
   const QJsonObject &state() const { return board; }
   QString status() const { return message; }
@@ -58,12 +63,13 @@ private:
   QWebSocket socket;
   std::function<void(QString)> write;
   QTimer retry, deadline, heartbeat, celebration, impact, activity;
-  enum class Action { None, Claim, Undo };
+  enum class Action { None, Claim, Correct, Undo };
   Action actionFor(int index) const;
   bool waitingPong = false;
   QUrl url;
   QJsonObject opening, board;
   QString message, match, account, notice;
+  QJsonArray noticeSquares;
   void updateActivity(const QJsonObject &next);
   QJsonObject totals;
   QHash<QString, int> detectors;

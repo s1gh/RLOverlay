@@ -313,9 +313,12 @@ void Overlay::edit() {
     const bool changed = selected != store.profile();
     if (!store.save(items, selected))
       return false;
-    if (changed)
+    if (changed) {
       configureMotion(selected);
-    console.write("Layout saved. Animation profile is " + rendering);
+      console.write("Layout saved. Animation profile set to " + selected + ".");
+    } else {
+      console.write("Layout saved.");
+    }
     return true;
   };
   editor->done = [this] {
@@ -651,7 +654,7 @@ int Overlay::run() {
       }
       if (!focus.hudVisible && settings && settings->isVisible()) {
         pendingAction = openSettings;
-        settings->hide();
+        settings->suspend();
       }
       if (focus.autoOpenPanels && pendingAction) {
         int id = pendingAction;

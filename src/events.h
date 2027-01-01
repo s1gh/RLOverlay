@@ -76,6 +76,8 @@ private:
   void appendResult(const Api &api, QList<Event> &batch);
   bool overtime = false;
   QJsonObject score, lastMatch;
+  QJsonArray disconnectedGoals;
+  QJsonObject disconnectedScore;
   std::optional<QJsonObject> lastOpponents;
   qint64 blueShots = 0, orangeShots = 0;
   QSet<QString> encountered;

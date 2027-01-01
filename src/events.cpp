@@ -485,6 +485,17 @@ QList<Event> Events::processPacket(Api &api, const QString &name,
   }
   if (changedId || name == "MatchCreated" || name == "MatchDestroyed" ||
       name == "Disconnected" || name == "ReplayCreated") {
+    // A reconnect can resume the same match. Keep the history private until
+    // both the match ID and score confirm we did not miss another goal.
+    if (name == "Disconnected" && !guid.isEmpty() &&
+        !api.recentGoals.isEmpty()) {
+      disconnectedGoals = api.recentGoals;
+      disconnectedScore = lastMatch.value("score").toObject();
+    } else if (name != "Disconnected") {
+      disconnectedGoals = {};
+      disconnectedScore = {};
+    }
+    api.recentGoals = {};
     api.spectating = api.onTeam = false;
     resetBoost(api);
   }
@@ -537,6 +548,13 @@ QList<Event> Events::processPacket(Api &api, const QString &name,
   }
   if (name == "UpdateState") {
     const auto game = d["Game"].toObject();
+    if (!disconnectedGoals.isEmpty()) {
+      if (!id.isEmpty() && id == guid && !disconnectedScore.isEmpty() &&
+          disconnectedScore == match(api).value("score").toObject())
+        api.recentGoals = disconnectedGoals;
+      disconnectedGoals = {};
+      disconnectedScore = {};
+    }
     // Another packet may have supplied the ID before the first snapshot.
     if (lastMatch.isEmpty() && !guid.isEmpty() && guid == api.finishedId &&
         observedStarts.isEmpty() && !api.historyReplay) {
@@ -716,6 +734,19 @@ QList<Event> Events::processPacket(Api &api, const QString &name,
       scored["modifiers"] = flags;
       if (!guid.isEmpty())
         scored["matchId"] = guid;
+      // Cache only presentation data, independently of enabled plugins.
+      const auto seconds =
+          api.state.value("Game").toObject().value("TimeSeconds");
+      if (seconds.isDouble() && !api.historyReplay) {
+        if (api.recentGoals.size() >= 32)
+          api.recentGoals.removeFirst();
+        api.recentGoals.append(QJsonObject{
+            {"seconds", seconds},
+            {"isOvertime", scored.value("isOvertime")},
+            {"scoringTeam", scored.value("scoringTeam")},
+            {"name", scorer.value("name")},
+            {"speed", scored.value("ball").toObject().value("speed")}});
+      }
       goal.set(scored);
       hit = shot = {};
       add(name, scored);

@@ -18,6 +18,7 @@ public:
     return values.value(key).toString();
   }
   void setJoining(bool joining);
+  QPixmap modeArtwork(const QString &mode) const;
 
 private:
   PluginOverview spec;

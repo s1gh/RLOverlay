@@ -245,12 +245,60 @@ int main(int argc, char **argv) {
       if (!goal || goal->isHidden() || goal->geometry().center().x() != center ||
           field("latest")->geometry().center().x() != center ||
           qAbs(field("elapsed")->geometry().right() - center) > 1 ||
-          (seconds == 272 && (field("stamp")->text() != "4:32" ||
-                              qAbs(field("stamp")->geometry().center().x() -
-                                   center) > 1)))
+          field("start")->isHidden() || field("end")->isHidden() ||
+          (seconds == 272 && field("stamp")->text() != "4:32"))
         qFatal("Goal cursor mismatch at %d seconds, width %d", seconds,
                size.width());
     }
+  }
+  // A crowded rail and long names must leave the goal time and speed intact.
+  scoreboard.place(scoreboard.original);
+  scoreboard.memory.match = {};
+  scoreboard.deliver("MatchReset", {}, false);
+  if (field("empty")->isHidden() || !field("scorer")->isHidden())
+    qFatal("Empty scoreboard showed stale goal details");
+
+  api.state["Players"] = QJsonArray{QJsonObject{{"TeamNum", 1}, {"Saves", 2}}};
+  const QString playerName = "RoundhouseKickEnthusiast";
+  auto goalBy = [&](const QString &name) {
+    scoreboard.deliver("GoalScored",
+                       {{"scorer", QJsonObject{{"name", name}}},
+                        {"scoringTeam", 0},
+                        {"ball", QJsonObject{{"speed", 98}}}},
+                       false);
+  };
+  for (int seconds : {294, 282, 269, 256, 244, 232, 219, 207, 194}) {
+    api.state["Game"] = QJsonObject{{"TimeSeconds", seconds}};
+    goalBy(playerName);
+  }
+  scoreboard.deliver(
+      "MatchChanged",
+      {{"seconds", 170}, {"score", QJsonObject{{"blue", 9}, {"orange", 0}}}},
+      false);
+  scoreboard.deliver("TeamShotsChanged", {{"blue", 11}, {"orange", 0}}, false);
+  if (!field("empty")->isHidden() || field("scorer")->isHidden() ||
+      field("scorer")->text() != playerName ||
+      field("stamp")->text() != "3:14" || field("speed")->text() != "98" ||
+      field("rail")->width() < 480 || field("scorer")->width() < 300 ||
+      !scoreboard.error.isEmpty())
+    qFatal("Goal ribbon lost match details: %s", qPrintable(scoreboard.error));
+  if (auto path = qEnvironmentVariable("TEST_RIBBON_PNG"); !path.isEmpty())
+    if (!scoreboard.grab().save(path))
+      qFatal("Could not save scoreboard preview");
+  const auto stamp = field("stamp")->geometry();
+  goalBy(QString(64, 'W'));
+  if (!field("scorer")->text().endsWith(QChar(0x2026)) ||
+      field("stamp")->geometry() != stamp)
+    qFatal("Long scorer displaced the goal time");
+  for (QSize size :
+       {QSize(338, 66), QSize(676, 131), QSize(760, 131), QSize(845, 164)}) {
+    scoreboard.place({QPoint(), size});
+    if (field("scorer")->y() <= field("goal1")->geometry().bottom() ||
+        field("scorer")->geometry().right() >= field("stamp")->x() ||
+        field("stamp")->geometry().right() >= field("speed")->x() ||
+        field("scorer")->fontMetrics().horizontalAdvance(
+            field("scorer")->text()) > field("scorer")->width())
+      qFatal("Goal ribbon overlap at width %d", size.width());
   }
   api.state = {};
   scoreboard.place(scoreboard.original);

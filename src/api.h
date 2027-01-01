@@ -1,4 +1,5 @@
 #pragma once
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QSqlDatabase>
 #include <functional>
@@ -10,6 +11,7 @@ struct Event {
 
 struct Api {
   QJsonObject state, me, opponents, display;
+  QJsonArray recentGoals;
   QString player, phase = "none", mode = "unknown";
   bool historyReplay = false;
   bool spectating = false, onTeam = false;

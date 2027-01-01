@@ -2,10 +2,11 @@ rl.visibleWhen(function(m)
     return m.score ~= nil and m.seconds ~= nil
 end)
 
--- Keep the last 32 observed goals across plugin reloads in this match.
+-- Older hosts only have plugin-local match storage.
 local history = rl.store.match
 local limit = 32
 local regulation = 300
+local hasGoal = false
 
 local function clock(seconds)
     seconds = math.max(0, math.floor(seconds))
@@ -25,16 +26,43 @@ local function goalMarker(team, position)
     }
 end
 
+local function showDetails(view, show)
+    hasGoal = show
+    view.empty = { visible = not show, text = "No goals yet" }
+    view.lastTitle = { visible = show }
+    view.divider = { visible = show }
+    view.unit = { visible = show }
+end
+
 local function lastGoal(view, team, seconds, overtime, name, speed)
     local position = overtime and 1 or progress(seconds)
     view.latest = { fill = position, visible = team ~= "" }
-    view.scorer = { text = name or "—", state = team }
-    view.speed = speed and math.floor(speed + 0.5) or "—"
-    -- Project the marker center onto the wider timestamp's available travel.
-    local stamp = (8 + 334 * position - 26) / 298
-    view.stamp = { text = (overtime and "+" or "") .. clock(seconds), state = team, fill = stamp }
-    view.start = { visible = stamp > 0.12 }
-    view["end"] = { visible = stamp < 0.88 }
+    showDetails(view, true)
+    view.scorer = { text = name or "—", state = team, visible = true }
+    view.speed = { text = speed and math.floor(speed + 0.5) or "—", visible = true }
+    view.stamp = (overtime and "+" or "") .. clock(seconds)
+end
+
+local function teamName(team)
+    return team == 0 and "blue" or team == 1 and "orange" or ""
+end
+
+-- Rebuild from a snapshot, never replay goal callbacks or increment scores.
+local function restoreGoals(view)
+    local goals = rl.recent_goals and rl.recent_goals()
+    if not goals or #goals == 0 then
+        return false
+    end
+    for i, goal in ipairs(goals) do
+        local team = teamName(goal.scoringTeam)
+        local seconds = math.max(0, math.floor(goal.seconds))
+        local position = goal.isOvertime and 1 or progress(seconds)
+        view["goal" .. i] = team ~= "" and goalMarker(team, position) or { visible = false }
+        if i == #goals then
+            lastGoal(view, team, seconds, goal.isOvertime, goal.name, goal.speed)
+        end
+    end
+    return true
 end
 
 local function goalCount()
@@ -42,11 +70,14 @@ local function goalCount()
 end
 
 rl.on("Loaded", function()
+    local view = {}
+    if restoreGoals(view) then
+        return view
+    end
     local count = goalCount()
     if count == 0 then
         return
     end
-    local view = {}
     for i = 1, math.min(count, limit) do
         local team = history.get("team" .. i)
         if team ~= "" then
@@ -68,10 +99,10 @@ rl.on("MatchReset", function()
     local view = {
         blue = 0, orange = 0, blueShots = 0, orangeShots = 0, blueSaves = 0, orangeSaves = 0,
         clock = { text = "-:--", state = "" }, phase = { text = "WAITING", state = "" },
-        scorer = { text = "—", state = "" }, stamp = "", speed = "—",
+        scorer = { text = "—", state = "", visible = false }, stamp = "", speed = { visible = false },
         latest = { visible = false }, elapsed = { fill = 0 }, cursor = { fill = 0 },
-        start = { visible = true }, ["end"] = { visible = true },
     }
+    showDetails(view, false)
     for i = 1, limit do
         view["goal" .. i] = { visible = false }
     end
@@ -107,6 +138,13 @@ rl.on("MatchChanged", function(match)
         view.elapsed, view.cursor = { fill = position }, { fill = position }
     end
     if match.score then
+        if not hasGoal and match.score.blue + match.score.orange > 0 then
+            if not restoreGoals(view) then
+                view.empty = { text = "Last goal unavailable", visible = true }
+            end
+        elseif not hasGoal then
+            view.empty = { text = "No goals yet", visible = true }
+        end
         view.blue = { text = match.score.blue, animation = "pop" }
         view.orange = { text = match.score.orange, animation = "pop" }
     end
@@ -117,12 +155,16 @@ rl.on("MatchChanged", function(match)
 end)
 
 rl.on("GoalScored", function(event)
+    local view = {}
+    if restoreGoals(view) then
+        return view
+    end
     local match = rl.match()
     if match.isSavedReplay or not match.seconds then
         return
     end
     local player = event.scorer or {}
-    local team = event.scoringTeam == 0 and "blue" or event.scoringTeam == 1 and "orange" or ""
+    local team = teamName(event.scoringTeam)
     local seconds = math.max(0, math.floor(match.seconds))
     local overtime = event.isOvertime or match.isOvertime or false
     local speed = event.ball.speed
@@ -140,7 +182,6 @@ rl.on("GoalScored", function(event)
     history.set("speed", speed)
 
     -- The score packet can arrive either side of the goal. Never add a point here.
-    local view = {}
     view["goal" .. slot] = team ~= "" and goalMarker(team, position) or { visible = false }
     lastGoal(view, team, seconds, overtime, player.name, speed)
     return view

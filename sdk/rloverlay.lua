@@ -347,6 +347,17 @@ function rl.visibleWhen(rule) end
 ---@return RL.Match
 function rl.match() end
 
+---@class RL.RecentGoal
+---@field seconds number Match clock when the goal was observed.
+---@field isOvertime? boolean
+---@field scoringTeam? RL.Team
+---@field name? string Scorer display name.
+---@field speed? number Ball speed in km/h.
+
+---Up to 32 observed goals in the current match, oldest first.
+---@return RL.RecentGoal[]
+function rl.recent_goals() end
+
 ---Return the selected account ID, even outside a match.
 ---@return string?
 function rl.player_id() end

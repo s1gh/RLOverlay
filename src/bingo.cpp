@@ -74,20 +74,31 @@ void Bingo::notify(QString text) {
     changed();
 }
 
-void Bingo::enter(QString address, QString name, QString mode, QString code,
-                  int teamSize, QString difficulty, QString password) {
-  if (active())
-    return;
-  url = QUrl(address.trimmed(), QUrl::StrictMode);
+QUrl Bingo::serverUrl(QString address) {
+  address = address.trimmed();
+  if (!address.contains("://"))
+    address.prepend("wss://");
+  QUrl url(address, QUrl::StrictMode);
   const auto host = url.host();
   const bool local =
       host == "localhost" || host == "127.0.0.1" || host == "::1";
   if (!url.isValid() || host.isEmpty() || !url.userInfo().isEmpty() ||
       url.hasQuery() || url.hasFragment() ||
       !(url.scheme() == "wss" || (local && url.scheme() == "ws")))
-    return notify("Enter a secure wss:// server URL or a local ws:// address.");
+    return {};
   if (url.path().isEmpty() || url.path() == "/")
     url.setPath("/v1/ws");
+  return url;
+}
+
+void Bingo::enter(QString address, QString name, QString mode, QString code,
+                  int teamSize, QString difficulty, QString password) {
+  if (active())
+    return;
+  url = serverUrl(address);
+  if (url.isEmpty())
+    return notify("Enter a hostname like bingo.example.com. "
+                  "Use ws:// only for a local server.");
   name = name.trimmed();
   if (name.isEmpty() || name.size() > 24)
     return notify("Enter a display name of up to 24 characters.");
@@ -175,6 +186,7 @@ void Bingo::updateActivity(const QJsonObject &next) {
     const auto old = before.at(i).toObject(), peer = after.at(i).toObject();
     const auto name = peer.value("name").toString();
     if (old.value("connected") != peer.value("connected")) {
+      noticeSquares = {};
       notice = name + (peer.value("connected").toBool() ? " reconnected"
                                                         : " disconnected");
       activity.start(3000);
@@ -184,7 +196,7 @@ void Bingo::updateActivity(const QJsonObject &next) {
                progress = peer.value("progress").toArray();
     if (previous.size() != 25 || progress.size() != 25)
       continue;
-    QStringList earned;
+    QJsonArray earned;
     for (int j = 0; j < 25; ++j) {
       const auto tile = card.at(j).toObject();
       const auto target = tile.value("target").toInt();
@@ -195,16 +207,19 @@ void Bingo::updateActivity(const QJsonObject &next) {
       // Shared automatic progress cannot identify a single contributor.
       if (shared && !peer.value("claims").toArray().contains(j))
         continue;
-      earned << tile.value("shortLabel")
-                    .toString(tile.value("label").toString())
-                    .replace('\n', ' ');
+      earned.append(j);
     }
     if (earned.isEmpty())
       continue;
-    notice = name + (earned.size() == 1
-                         ? " claimed " + earned.first()
-                         : QString(" claimed %1 squares").arg(earned.size()));
-    activity.start(2700);
+    noticeSquares = earned;
+    const auto tile = card.at(earned.first().toInt()).toObject();
+    const auto label = tile.value("shortLabel")
+                           .toString(tile.value("label").toString())
+                           .replace('\n', ' ');
+    notice = name + " claimed " +
+             (earned.size() == 1 ? label
+                                 : QString("%1 squares").arg(earned.size()));
+    activity.start(next.value("mode") == "versus" ? 5000 : 2700);
     return;
   }
 }
@@ -214,6 +229,7 @@ void Bingo::receive(const QJsonObject &data) {
     return;
   const auto type = data.value("type").toString();
   if (type == "error") {
+    const bool sentPassword = opening.contains("password");
     auto reason = data.value("error").toString().replace('_', ' ');
     if (!ready && opening.value("mode") == "solo" && reason == "invalid room")
       reason = "This server does not support Solo. Update the Bingo server.";
@@ -226,7 +242,8 @@ void Bingo::receive(const QJsonObject &data) {
       flush();
     }
     if (reason == "invalid password")
-      return notify("Check the server password under Edit connection.");
+      return notify(sentPassword ? "The server rejected the password."
+                                 : "This server requires a password.");
     if (reason == "rate limited")
       return notify("Too many attempts. Try again in a minute.");
     return notify("Bingo · " + reason);
@@ -302,12 +319,14 @@ void Bingo::receive(const QJsonObject &data) {
     impact.stop();
   }
   if (firstWin) {
+    constexpr int resultMs = 8000;
+    constexpr int lossIntroMs = 480;
     const bool lost =
         (data.value("mode") == "versus" || data.value("mode") == "lockout") &&
         data.value("winner") != players.at(player).toObject().value("name");
     if (lost)
-      impact.start(480);
-    celebration.start(lost ? 3300 : 2800);
+      impact.start(lossIntroMs);
+    celebration.start(resultMs + (lost ? lossIntroMs : 0));
     pending.clear();
     sending = false;
     deadline.stop();
@@ -339,28 +358,28 @@ void Bingo::flush() {
 }
 
 void Bingo::start() {
-  if (ready && host() && !playing() && pending.isEmpty())
+  if (canStart())
     queue({{"type", "start"}});
 }
 
 Bingo::Action Bingo::actionFor(int index) const {
   const auto card = board.value("card").toArray();
-  if (!interactive() || index < 0 || index >= card.size() ||
-      card.at(index).toObject().value("stat") != "manual")
+  if (!interactive() || index < 0 || index >= card.size())
+    return Action::None;
+  const auto square = card.at(index).toObject();
+  const auto stat = square.value("stat").toString();
+  if (stat == "free")
     return Action::None;
   const auto me = board.value("players").toArray().at(player).toObject();
   if (me.value("claims").toArray().contains(index))
     return Action::Undo;
   if (board.value("owners").toObject().contains(QString::number(index)) ||
-      me.value("progress").toArray().at(index).toInt() > 0)
+      me.value("progress").toArray().at(index).toInt() >=
+          square.value("target").toInt())
     return Action::None;
-  return Action::Claim;
-}
-
-void Bingo::claim(int index, bool mark) {
-  if (actionFor(index) != (mark ? Action::Claim : Action::Undo))
-    return;
-  queue({{"type", "manual"}, {"index", index}, {"checked", mark}});
+  if (stat == "manual")
+    return Action::Claim;
+  return board.value("canCorrect").toBool() ? Action::Correct : Action::None;
 }
 
 // Only send card indices. Names, player IDs and event payloads stay local.
@@ -510,12 +529,21 @@ void Bingo::render(Plugin &plugin, bool animate) {
   payload.remove("code");
   payload["me"] = player;
   payload["online"] = ready;
-  if (showActivity && activity.isActive())
+  payload["showActivity"] = showActivity;
+  payload["claimAlerts"] = claimAlerts;
+  if (showActivity && activity.isActive() &&
+      (claimAlerts || noticeSquares.isEmpty())) {
     payload["notice"] = notice;
+    payload["noticeSquares"] = noticeSquares;
+  }
   payload["impact"] = animate && impact.isActive();
   payload["celebrating"] = animate && celebration.isActive();
   payload["launcher"] = !plugin.isWindow();
   plugin.deliver("BingoState", payload, animate);
+  // Let clicks and tooltips pass through the corner marks and progress bars.
+  for (auto *label : plugin.findChildren<QLabel *>())
+    if (label->objectName().startsWith("mark"))
+      label->setAttribute(Qt::WA_TransparentForMouseEvents);
   for (int i = 0; i < 25; ++i) {
     const auto action = actionFor(i);
     if (auto *label = plugin.findChild<QLabel *>("cell" + QString::number(i))) {
@@ -538,7 +566,9 @@ void Bingo::render(Plugin &plugin, bool animate) {
                 .isString())
           tip += "\nTracked automatically when reported";
         tip += "\nLeft-click to claim";
-      } else if (action == Action::Undo)
+      } else if (action == Action::Correct)
+        tip += "\nMiddle-click to mark complete";
+      else if (action == Action::Undo)
         tip += "\nRight-click to undo";
       label->setToolTip(tip);
     }
@@ -548,8 +578,13 @@ void Bingo::render(Plugin &plugin, bool animate) {
 bool Bingo::eventFilter(QObject *target, QEvent *event) {
   if (event->type() == QEvent::MouseButtonPress) {
     auto button = static_cast<QMouseEvent *>(event)->button();
-    if (button == Qt::LeftButton || button == Qt::RightButton) {
-      claim(target->property("square").toInt(), button == Qt::LeftButton);
+    const int index = target->property("square").toInt();
+    const auto action = actionFor(index);
+    if ((button == Qt::LeftButton && action == Action::Claim) ||
+        (button == Qt::MiddleButton && action == Action::Correct) ||
+        (button == Qt::RightButton && action == Action::Undo)) {
+      queue({{"type", "manual"}, {"index", index},
+             {"checked", action != Action::Undo}});
       return true;
     }
   }

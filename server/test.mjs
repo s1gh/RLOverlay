@@ -269,6 +269,49 @@ try {
     await stop()
     await start()
   }
+  for (const mode of ['coop','versus','lockout']) {
+    const {a,b,move,state} = await game(mode)
+    assert.equal(state.canCorrect,true)
+    const i = state.card.findIndex(tile => tile.stat === 'score')
+    const target = state.card[i].target
+    const points = (seq,score) => ({type:'stats',seq,match:'match',stats:{score}})
+    if (mode !== 'lockout') {
+      a.send(manual(2,12))
+      assert.equal((await a.read('error')).error,'invalid_action')
+    }
+    await move(a,points(2,11))
+    let board = await move(a,manual(3,i))
+    assert.equal(board.players[0].progress[i],target)
+    assert.equal(board.players[1].progress[i],mode === 'coop' ? target : 0)
+    assert.deepEqual(board.players[0].claims,[i])
+    assert.equal(board.players[0].automatic,0)
+    b.send(manual(1,i,false))
+    assert.equal((await b.read('error')).error,'not_yours')
+    await move(a,points(4,27))
+    board = await move(a,manual(5,i,false))
+    assert.equal(board.players[0].progress[i],27)
+    assert.equal(board.owners[i],undefined)
+    await move(a,manual(6,i))
+    if (mode === 'lockout') {
+      b.send(manual(1,i))
+      assert.equal((await b.read('error')).error,'claimed')
+      await move(b,points(1,target))
+      board = await move(a,manual(7,i,false))
+      assert.equal(board.owners[i],1)
+      assert.equal(board.players[1].progress[i],target)
+    } else {
+      await move(a,points(7,target))
+      board = await move(a,manual(8,i,false))
+      assert.equal(board.players[0].progress[i],target)
+      assert.equal(board.players[0].automatic,1)
+      a.send(manual(9,i))
+      assert.equal((await a.read('error')).error,'claimed')
+    }
+    assert.equal(board.players[0].manual,0)
+    console.log('PASS counter correction, tracking, ownership and undo in '+mode)
+  }
+  await stop()
+  await start()
   {
     const { a,b,session,move,index } = await game('coop',true)
     await move(a,manual(2,index))

@@ -5,14 +5,14 @@
     <linearGradient id="blue" x2=".8" y2="1"><stop stop-color="#168fff"/><stop offset="1" stop-color="#1341ac"/></linearGradient>
     <linearGradient id="orange" x2=".8" y2="1"><stop stop-color="#ff8b1a"/><stop offset="1" stop-color="#d93c0b"/></linearGradient>
   </defs>
-  <path fill="#101a2c" d="M45 73H631L607 131H69Z"/>
-  <path fill="#0b1324" d="M0 0H676V55L656 74H20L0 55Z"/>
-  <path fill="url(#left)" d="M0 0H176L160 74H20L0 55Z"/>
-  <path fill="url(#right)" d="M516 0H676V55L656 74H500Z"/>
-  <path fill="#168fff" d="M17 71H161L160 74H20Z"/>
-  <path fill="#ff8b1a" d="M500 71H659L656 74H500Z"/>
-  <path fill="url(#blue)" d="M176 0H264L248 74H160Z"/>
-  <path fill="url(#orange)" d="M428 0H516L500 74H412Z"/>
-  <path fill="#63d1ff" d="M161 70H249L248 74H160Z"/>
-  <path fill="#ffa55d" d="M413 70H501L500 74H412Z"/>
+  <path fill="#101d30" d="M31 69H645L621 131H55Z"/>
+  <path fill="#0b1324" d="M0 0H676V53L656 70H20L0 53Z"/>
+  <path fill="url(#left)" d="M0 0H176L160 70H20L0 53Z"/>
+  <path fill="url(#right)" d="M516 0H676V53L656 70H500Z"/>
+  <path fill="#168fff" d="M17 67H161L160 70H20Z"/>
+  <path fill="#ff8b1a" d="M500 67H659L656 70H500Z"/>
+  <path fill="url(#blue)" d="M176 0H264L248 70H160Z"/>
+  <path fill="url(#orange)" d="M428 0H516L500 70H412Z"/>
+  <path fill="#63d1ff" d="M161 66H249L248 70H160Z"/>
+  <path fill="#ffa55d" d="M413 66H501L500 70H412Z"/>
 </svg>

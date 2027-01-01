@@ -24,7 +24,7 @@ Set `TUNNEL_TOKEN` to your Cloudflare tunnel token. Route your public hostname t
 ## Test the connection
 
 1. Visit `https://YOUR_HOST/health`. Expect `{"status":"ok"}`.
-2. Open **Plugins → Bingo → Edit connection**. Enter `wss://YOUR_HOST/v1/ws`, your display name and the Bingo password.
+2. Open **Plugins → Bingo → Edit connection**. Enter your hostname (such as `bingo.example.com`), display name and Bingo password. RLOverlay adds `wss://` and `/v1/ws` automatically.
 3. Select **Solo → Start solo**. A card should appear immediately. Click a blue square, then right-click it to undo.
 4. To [play with friends](../docs/widgets.md#bingo), create a multiplayer room and share its code privately.
 

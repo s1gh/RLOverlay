@@ -31,11 +31,14 @@ void WidgetPreview::center() {
   const auto room =
       (framed ? size() - QSize(40, 28) : size()).expandedTo({1, 1});
   auto bounds = widget->original;
-  if (bounds.width() > room.width() || bounds.height() > room.height())
+  if (!framed || bounds.width() > room.width() ||
+      bounds.height() > room.height())
     bounds.setSize(
         bounds.size().scaled(room, Qt::KeepAspectRatio).expandedTo({1, 1}));
   bounds.moveCenter(rect().center());
   widget->place(bounds);
+  if (!framed)
+    return;
   // Keep the scale fixed, but center only the rows the preview actually shows.
   const auto content = widget->contentBounds();
   if (!content.isEmpty())

@@ -2,6 +2,16 @@
 
 [Deployment](README.md) · [Tile reference](tiles.md)
 
+## Play against a test player
+
+1. Create a private Co-op, Versus or Lockout room in the Bingo plugin. Leave the lobby open.
+2. From the repository root run `node server/player2.mjs` or `./server/player2.mjs` (tested on Node 20.20 and 24, no npm install). Press Enter to use RLOverlay’s saved server when offered, or type the hostname. Then enter the server password and room code. Both stay hidden as you type.
+3. Click **Start game** in RLOverlay. Player 2 makes a move every 20 seconds and accepts your rematch votes.
+
+Use `--seconds 5` for a faster game or `--manual` to start paused. During play, type `pause`, `step`, `auto 10` or `board`. Squares are numbered 1–25 from the top left. `take 7` claims a manual tile or reports simulated stats for an automatic tile. `undo 7` reverses your own manual claim. Use `rematch` when paused and `quit` to disconnect.
+
+Use a test room. Simulated stats count toward real results in that room, and each stats report counts as a separate match. Keep the terminal open to preserve the seat across temporary disconnects.
+
 ## Local checks
 
 Run from server/ with .NET 10 and Node 24. Node is only used for tests.
@@ -58,7 +68,9 @@ After a win, send `{"type":"rematch","checked":true,"seq":N}` with the next sequ
 
 Finished rounds expose `result.winningTiles`, `elapsedSeconds` and `matches`. Elapsed time includes breaks. Match IDs shared by multiple players count once. Player totals exclude the free center. A shared automatic square goes to the player whose report finished it. Only the current round and room wins persist.
 
-State contains code, mode, revision, card, owners, winner, rematchBy and players. Render card in row-major order using zero-based indices. Compare each player's progress array to the corresponding card targets. Claims identify manual squares clicked by that player. Only that player may undo them before the win. Owners maps lockout square indices to player ids. Presence changes may reuse the current revision.
+State contains code, mode, revision, card, owners, winner, rematchBy and players. Render card in row-major order using zero-based indices. Compare each player's progress array to the corresponding card targets. Owners maps lockout square indices to player ids. Presence changes may reuse the current revision.
+
+When state includes `canCorrect: true`, a `manual` action can also complete an unfinished counter. This leaves match reports intact. The player's `claims` includes both manual squares and corrections. Only that player can undo them before the win. Undo restores live progress. Free squares and squares locked by another player cannot be claimed.
 
 Send cumulative personal totals only when relevant stats change, including the final outcome. Use a consistent opaque match identifier across teammates. Ignore replays, spectators, practice and pre-room stats. Never send session keys in URLs, raw game packets or opponent identities. Clients are trusted to report honest gameplay.
 

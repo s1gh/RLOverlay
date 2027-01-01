@@ -6,7 +6,7 @@ Open **Plugins** in the launcher. Only **Scoreboard** starts enabled. Select a w
 
 | Widget | What it shows |
 | --- | --- |
-| [Scoreboard](#goal-detail-scoreboard) | Clock, scores, shots, saves and a goal timeline |
+| [Scoreboard](#goal-ribbon-scoreboard) | Clock, scores, shots, saves and a goal timeline |
 | Shot Tracker | Each team’s share of shots |
 | Velocity | Current ball speed, peak speed and fastest goal in km/h or mph |
 | Demolition Derby | Your demos, best combo and time left to chain another hit |
@@ -20,7 +20,7 @@ For personal stats, [select your account](setup.md#select-your-account). To keep
 
 Even Solo needs a server. Ask your friend for the address and password, or [host your own](../server/README.md).
 
-1. Enable **Plugins → Bingo**. Open **Edit connection** and enter the server address (`wss://your-host/v1/ws`), display name and password.
+1. Enable **Plugins → Bingo**. Open **Edit connection** and enter the server hostname (such as `bingo.example.com`), display name and password. RLOverlay adds `wss://` and `/v1/ws` automatically.
 2. If you’re creating a card, pick the playlist and difficulty. For example, 1v1 leaves out assists. Casual skips advanced mechanics. Standard includes two and Challenging includes four.
 3. Start a card **before** your next Rocket League match. Automatic tracking begins with a new match.
 
@@ -40,11 +40,14 @@ Even Solo needs a server. Ask your friend for the address and password, or [host
 ### Mark your card
 
 - Hover over a square to read the challenge. An asterisk (`*`) indicates a single-match target. In Co-op, one player must meet it.
-- Counters update automatically. Left-click a blue-outlined square to claim it. Right-click your own claim to undo it before the game ends.
+- Left-click a manual square to claim it. If a counter misses a play, **middle-click** that square to complete it. This requires an updated Bingo server.
+- **Right-click** your own claim or correction to undo it before the game ends. Corrected squares return to the latest tracked count.
 - Use the launcher card during a match. The HUD accepts clicks after a match or in the game menu. To hide the card and keep tracking, press **F4**, select Bingo, press **H**, then **F4** again.
 - Green means complete. In Lockout, red belongs to your opponent. **Match Point** highlights a possible winning move.
 
-Claim your own plays and mistakes. If two players go for the ball and both miss, both can claim a double whiff in Versus.
+In **Versus**, the top scores count completed squares. Green checks are yours. Orange diamonds mark your opponent’s squares. You can both claim the same square. A dashed orange outline shows where your opponent can win.
+
+Turn off **Claim alerts** in the active room to hide claim banners while keeping the scores and markers. RLOverlay remembers this choice.
 
 ### After the game
 
@@ -54,13 +57,17 @@ Temporary disconnects reconnect automatically. Leaving, disabling Bingo or quitt
 
 ### Privacy
 
-Use a server you trust. It receives your display name, match totals, a room-specific match ID and claims. The launcher saves your name and address. The password stays in memory and clears when you change the address.
+Use a server you trust. It receives your display name, match totals, a room-specific match ID and claims.
+
+RLOverlay saves your name, server address and password in plain text in `bingo.ini` when you click **Done** in **Edit connection** or connect. Use a unique Bingo password. To forget it, clear the password field and click **Done**. Switching servers clears a saved password. You can enter new details in either order.
 
 The address, password and invitation code are masked. If you stream, hide clipboard notifications before using **Copy code**.
 
-## Goal Detail scoreboard
+## Goal Ribbon scoreboard
 
-Blue circles and orange diamonds mark goals observed since you joined. The ring marks the latest goal. Its scorer and speed appear below the clock. Narrow layouts show just the clock and scores.
+Blue circles and orange diamonds mark the last 32 goals RLOverlay observed in this match, including goals scored while the scoreboard was disabled. The ring marks the latest goal. The ribbon below the timeline shows the last scorer, goal time and ball speed. Long names shorten with an ellipsis to keep the time and speed readable. Narrow layouts show just the clock and scores.
+
+Goal history stays in memory across plugin reloads. After a Stats API reconnect, RLOverlay restores it only if the match ID and score still match. If RLOverlay started mid-match or missed a goal during a disconnect, “Last goal unavailable” appears until the next observed goal. Closing RLOverlay clears the history.
 
 To restore the default size and position, press **F4**, select Scoreboard, press **Shift+R**, then **F4**.
 

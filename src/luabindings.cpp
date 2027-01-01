@@ -684,6 +684,10 @@ void Plugin::bindApi() {
     push(l, Events::players(game));
     return 1;
   });
+  bind("recent_goals", [](lua_State *l) {
+    push(l, pluginFor(l)->api.recentGoals);
+    return 1;
+  });
   bind("match", [](lua_State *l) {
     const auto &game = pluginFor(l)->api;
     push(l, Events::match(game));

@@ -8,6 +8,83 @@
 #include <QTemporaryDir>
 #include <QtTest/QTest>
 
+static void testScoreboardReload() {
+  QTemporaryDir tmp;
+  Motion motion;
+  Profile profile(":memory:");
+  auto &api = profile.api;
+  Events events;
+  Plugins host(QDir("plugins"), tmp.filePath("plugins.json"), api, motion, {});
+  auto send = [&](QString name, QJsonObject data) {
+    profile.observe(name, data);
+    const auto batch = events.process(api, name, data);
+    if (name == "Disconnected" || name == "MatchCreated") {
+      host.resetMatch();
+      if (auto *p = host.find("scoreboard"))
+        p->deliver("MatchReset", {}, false);
+    }
+    if (auto *p = host.find("scoreboard"))
+      for (const auto &e : batch)
+        p->deliver(e.name, e.data, false);
+  };
+  auto snapshot = [&](int blue, QString id = "one") {
+    QJsonArray teams{QJsonObject{{"TeamNum", 0}, {"Score", blue}},
+                     QJsonObject{{"TeamNum", 1}, {"Score", 0}}};
+    send("UpdateState",
+         {{"MatchGuid", id},
+          {"Game", QJsonObject{{"TimeSeconds", 102}, {"Teams", teams}}}});
+  };
+  auto label = [&](QString id) {
+    auto *p = host.find("scoreboard");
+    CHECK(p && p->error.isEmpty());
+    return p->findChild<QLabel *>(id);
+  };
+  snapshot(11);
+  CHECK(host.load("scoreboard", true).isEmpty());
+  CHECK(label("empty")->text() == "Last goal unavailable");
+  CHECK(host.execute("plugin.disable scoreboard") == "Disabled scoreboard");
+  auto goal = [&] {
+    send("GoalScored",
+         {{"MatchGuid", "one"},
+          {"GoalSpeed", 98},
+          {"Scorer", QJsonObject{{"Name", "River"}, {"TeamNum", 0}}}});
+  };
+  goal();
+  snapshot(12);
+  CHECK(host.execute("plugin.enable scoreboard") == "Enabled scoreboard");
+  auto restored = [&] {
+    CHECK(label("empty")->isHidden() && !label("scorer")->isHidden());
+    CHECK(label("scorer")->text() == "River" && label("speed")->text() == "98");
+    CHECK(label("stamp")->text() == "1:42" && label("blue")->text() == "12");
+    CHECK(!label("goal1")->isHidden() && label("goal2")->isHidden());
+  };
+  restored();
+  CHECK(host.execute("plugin.reload scoreboard") == "Reloaded scoreboard");
+  restored();
+  CHECK(host.execute("plugin.reload") == "Reloaded plugins");
+  restored();
+  send("Disconnected", {});
+  CHECK(api.recentGoals.isEmpty());
+  snapshot(12);
+  restored();
+  send("Disconnected", {});
+  snapshot(13);
+  CHECK(label("empty")->text() == "Last goal unavailable");
+  CHECK(label("scorer")->isHidden() && label("goal1")->isHidden());
+  for (int i = 0; i < 33; ++i)
+    goal();
+  CHECK(api.recentGoals.size() == 32 && !label("goal32")->isHidden());
+  send("Disconnected", {});
+  snapshot(13, "two");
+  CHECK(api.recentGoals.isEmpty() && label("scorer")->isHidden());
+  CHECK(label("empty")->text() == "Last goal unavailable");
+  send("GoalScored", {{"MatchGuid", "two"}});
+  CHECK(api.recentGoals.size() == 1);
+  send("MatchCreated", {{"MatchGuid", "three"}});
+  CHECK(api.recentGoals.isEmpty() && label("goal32")->isHidden());
+  CHECK(label("empty")->text() == "No goals yet");
+}
+
 static void testStartupIsolation() {
   QTemporaryDir tmp;
   QDir root(tmp.path());
@@ -154,6 +231,7 @@ static void testVisibilityPreferences() {
 int main(int argc, char **argv) {
   QApplication app(argc, argv);
   testStartupIsolation();
+  testScoreboardReload();
   testVisibilityPreferences();
   QTemporaryDir tmp;
   CHECK(tmp.isValid());

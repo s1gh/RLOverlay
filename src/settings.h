@@ -14,7 +14,7 @@ class QVBoxLayout;
 
 class Settings final : public QWidget {
 public:
-  static constexpr QSize preferredSize{936, 660};
+  static constexpr QSize preferredSize{1080, 760};
   explicit Settings(Overlay &session, QWidget *desktopOwner = nullptr,
                     QWidget *dashboard = nullptr);
   void openPlugins();
@@ -25,6 +25,7 @@ public:
   void openPlayerSetup();
   void open();
   void fit();
+  void suspend();
   void releaseInput();
   void updatePlayers();
   void updatesChanged();
@@ -56,6 +57,7 @@ private:
   bool spacious = false;
   QWidget *home;
   PanelInput panelInput{*this};
+  bool suspending = false;
   Page page = PluginsPage;
   QString selected, selectedRelease;
   bool editingVisibility = false;
@@ -74,6 +76,8 @@ private:
   void pluginPage(QVBoxLayout *body);
   void overviewCommand(const QString &name);
   void resizePluginPage(QWidget *content);
+  bool keepBingoSetup() const;
+  std::function<void()> maskBingo;
   void bingoPage(QVBoxLayout *body, QHBoxLayout *actions, const Plugin &plugin);
   void updatesPage(QVBoxLayout *body);
   QPushButton *autoCheck = nullptr;
