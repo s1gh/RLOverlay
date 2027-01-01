@@ -30,7 +30,7 @@ To change a key, open **Shortcuts → Record**, press the new combination and cl
 
 ## Settings
 
-Use the launcher or press **F2 → Settings** in game.
+Use the launcher or press **F2 → Settings** in game. Drag the bottom-right corner of the in-game panel to resize it. RLOverlay remembers the size. Double-click the corner to reset it.
 
 - **Plugins → Visibility** controls when each widget appears. For example, enable **Free Play** for Velocity. Disabling a plugin stops it entirely.
 - **HUD layout** saves presets. Choose **Competitive** for no animations, **Balanced** for up to 30 FPS or **Quality** for up to 60 FPS. The profile applies to all presets.

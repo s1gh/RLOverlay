@@ -9,12 +9,14 @@
 #include <QFontDatabase>
 #include <QIcon>
 #include <QKeyEvent>
+#include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
 #include <QRegularExpression>
 #include <QScopedValueRollback>
 #include <QScrollArea>
 #include <QScrollBar>
+#include <QSettings>
 #include <QShortcut>
 #include <QSlider>
 #include <QVBoxLayout>
@@ -26,6 +28,69 @@ using namespace SettingsControls;
 
 static constexpr int launcherInset = 10;
 
+// The console and settings can share a full-screen window. Resize only the
+// centered panel, moving each edge by the drag distance.
+class Settings::ResizeGrip final : public QWidget {
+  Settings &panel;
+  QPoint origin;
+  QSize initial;
+
+public:
+  explicit ResizeGrip(Settings &owner) : QWidget(owner.surface), panel(owner) {
+    setObjectName("settingsGrip");
+    setFixedSize(24, 24);
+    setCursor(Qt::SizeFDiagCursor);
+    setAccessibleName("Resize settings");
+    setToolTip("Drag to resize. Double-click to restore the default size.");
+  }
+
+  QSettings preferences() const {
+    return QSettings(panel.app.configDir + "/console.ini", QSettings::IniFormat);
+  }
+
+private:
+  void paintEvent(QPaintEvent *) override {
+    QPainter painter(this);
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.setPen(QPen(palette().windowText().color(), 2, Qt::SolidLine,
+                        Qt::RoundCap));
+    for (int i : {6, 11})
+      painter.drawLine(i, 17, 17, i);
+  }
+
+  void mousePressEvent(QMouseEvent *event) override {
+    if (event->button() == Qt::LeftButton) {
+      origin = event->globalPosition().toPoint();
+      initial = panel.size();
+    }
+  }
+
+  void mouseMoveEvent(QMouseEvent *event) override {
+    if (initial.isValid() && event->buttons().testFlag(Qt::LeftButton)) {
+      const auto delta = event->globalPosition().toPoint() - origin;
+      panel.fitPanel(initial + QSize(delta.x(), delta.y()) * 2);
+    }
+  }
+
+  void mouseReleaseEvent(QMouseEvent *event) override {
+    if (event->button() != Qt::LeftButton || !initial.isValid())
+      return;
+    if (initial != panel.size())
+      preferences().setValue("settingsSize", panel.size());
+    initial = {};
+  }
+
+  void mouseDoubleClickEvent(QMouseEvent *event) override {
+    if (event->button() == Qt::LeftButton) {
+      initial = {};
+      preferences().remove("settingsSize");
+      panel.fitPanel(preferredSize);
+    }
+  }
+
+  void hideEvent(QHideEvent *) override { initial = {}; }
+};
+
 void Settings::applyStyle() {
   const auto &look = app.console.appearance();
   QColor background(look.theme->base);
@@ -36,6 +101,8 @@ void Settings::applyStyle() {
     #desktopSurface {background:@base;}
     #dashboard #section {color:@accent;}
     QWidget {background:transparent;color:@text;font-size:14px;}
+    #settingsGrip {color:@muted;}
+    #settingsGrip:hover {color:@accent;}
     QLabel {color:@muted;}
     #playerBadge {background:@hover;border-radius:10px;}
     #playerName {font-size:17px;font-weight:700;color:@text;}
@@ -348,6 +415,8 @@ Settings::Settings(Overlay &session, QWidget *desktopOwner, QWidget *dashboard)
       "primary");
   for (auto *b : {cancel, confirm, done, backToGame})
     foot->addWidget(b);
+  if (!desktop && !launcher)
+    grip = new ResizeGrip(*this);
 }
 
 void Settings::openHome() {
@@ -404,11 +473,20 @@ void Settings::open() {
 void Settings::fit() {
   if (desktop)
     return;
-  auto size = app.hudSize();
-  setFixedSize(preferredSize.boundedTo(size));
-  tabs->setStyleSheet(width() < 900
-                          ? "QPushButton[kind=nav] {padding:12px 5px;}"
-                          : "QPushButton[kind=nav] {padding:12px 10px;}");
+  if (!grip)
+    return fitPanel({1080, 760});
+  const auto saved = grip->preferences().value("settingsSize").toSize();
+  fitPanel(saved.isEmpty() ? preferredSize : saved);
+}
+
+void Settings::fitPanel(QSize requested) {
+  const auto size = app.hudSize();
+  const auto next = requested.expandedTo({960, 660}).boundedTo(size);
+  if (tabs->styleSheet().isEmpty() || (width() < 900) != (next.width() < 900))
+    tabs->setStyleSheet(next.width() < 900
+                            ? "QPushButton[kind=nav] {padding:12px 5px;}"
+                            : "QPushButton[kind=nav] {padding:12px 10px;}");
+  setFixedSize(next);
   // Moving the panel to another output can temporarily unmap its window.
   QScopedValueRollback moving(suspending, true);
   panelInput.place(
@@ -432,6 +510,14 @@ void Settings::releaseInput() {
 }
 
 void Settings::resizeEvent(QResizeEvent *) {
+  if (grip)
+    grip->move(width() - grip->width(), height() - grip->height());
+  if (auto *content = scroll->widget()) {
+    if (page == PluginsPage)
+      resizePluginPage(content);
+    if (page == PlayerPage)
+      arrangeSetup(content);
+  }
   if (desktop) {
     const bool large = width() >= 1440 && height() >= 900;
     if (spacious != large) {
@@ -444,10 +530,6 @@ void Settings::resizeEvent(QResizeEvent *) {
     if (scroll->widget()) {
       auto *layout = scroll->widget()->layout();
       layout->setSpacing(spacious ? 20 : page == KeysPage ? 10 : 12);
-      if (page == PluginsPage)
-        resizePluginPage(scroll->widget());
-      if (page == PlayerPage)
-        arrangeSetup(scroll->widget());
       if (auto *pitch = scroll->widget()->findChild<QLabel *>("playerField")) {
         const int w = qMin(740, width() * 40 / 100);
         if (w != pitch->width()) {

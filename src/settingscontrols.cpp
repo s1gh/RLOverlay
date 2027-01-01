@@ -52,7 +52,8 @@ QLabel *elidedLabel(const QString &text, const QString &style) {
     QSize sizeHint() const override {
       // The first layout runs before resizeEvent sets the elided text.
       // Use the same line height for empty and populated labels.
-      return {fontMetrics().horizontalAdvance(accessibleName()),
+      // Allow for fractional advances when elidedText measures the title.
+      return {fontMetrics().horizontalAdvance(accessibleName()) + 1,
               fontMetrics().height()};
     }
     QSize minimumSizeHint() const override {

@@ -540,7 +540,7 @@ void Bingo::render(Plugin &plugin, bool animate) {
   payload["celebrating"] = animate && celebration.isActive();
   payload["launcher"] = !plugin.isWindow();
   plugin.deliver("BingoState", payload, animate);
-  // Let clicks and tooltips pass through the corner marks and progress bars.
+  // Keep the whole square clickable under stripes, flags and progress bars.
   for (auto *label : plugin.findChildren<QLabel *>())
     if (label->objectName().startsWith("mark"))
       label->setAttribute(Qt::WA_TransparentForMouseEvents);

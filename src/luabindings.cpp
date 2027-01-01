@@ -1,6 +1,7 @@
 #include "events.h"
 #include "hudlabel.h"
 #include "plugin.h"
+#include <QCoreApplication>
 #include <QJsonArray>
 #include <QSet>
 #include <QStyle>
@@ -317,6 +318,9 @@ bool Plugin::applyLabel(HudLabel *label, bool animate) {
         label->setProperty("state", state);
         label->style()->unpolish(label);
         label->style()->polish(label);
+        // Refresh the label's content rect when a state changes QSS padding.
+        QEvent styleChange(QEvent::StyleChange);
+        QCoreApplication::sendEvent(label, &styleChange);
         label->update();
         changed = true;
       }

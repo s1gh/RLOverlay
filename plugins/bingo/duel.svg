@@ -2,6 +2,4 @@
   <path fill="#112035" d="M0 11Q0 0 11 0H378Q389 0 389 11V35H0Z"/>
   <path fill="#163b3a" d="M0 11Q0 0 11 0H141L124 35H0Z"/>
   <path fill="#402c29" d="M389 11Q389 0 378 0H264L247 35H389Z"/>
-  <path fill="none" stroke="#77e4c3" stroke-width="2" stroke-linecap="round" d="M20 18l3 3 6-7"/>
-  <path fill="#ffb479" d="M372 12l6 6-6 6-6-6Z"/>
 </svg>

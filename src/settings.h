@@ -14,7 +14,7 @@ class QVBoxLayout;
 
 class Settings final : public QWidget {
 public:
-  static constexpr QSize preferredSize{1080, 760};
+  static constexpr QSize preferredSize{1280, 860};
   explicit Settings(Overlay &session, QWidget *desktopOwner = nullptr,
                     QWidget *dashboard = nullptr);
   void openPlugins();
@@ -62,6 +62,9 @@ private:
   QString selected, selectedRelease;
   bool editingVisibility = false;
   QWidget *tabs, *surface;
+  class ResizeGrip;
+  ResizeGrip *grip = nullptr;
+  void fitPanel(QSize requested);
   void applyStyle();
   void appearancePage(QVBoxLayout *body);
   QScrollArea *scroll;

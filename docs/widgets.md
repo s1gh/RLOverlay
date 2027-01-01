@@ -45,7 +45,7 @@ Even Solo needs a server. Ask your friend for the address and password, or [host
 - Use the launcher card during a match. The HUD accepts clicks after a match or in the game menu. To hide the card and keep tracking, press **F4**, select Bingo, press **H**, then **F4** again.
 - Green means complete. In Lockout, red belongs to your opponent. **Match Point** highlights a possible winning move.
 
-In **Versus**, the top scores count completed squares. Green checks are yours. Orange diamonds mark your opponent’s squares. You can both claim the same square. A dashed orange outline shows where your opponent can win.
+In **Versus**, the scores count completed squares. Mint fills your squares. An orange stripe marks your opponent’s claims. A mint square with a stripe counts for both of you. A flag marks a winning move. Check the message below the card to see who can win.
 
 Turn off **Claim alerts** in the active room to hide claim banners while keeping the scores and markers. RLOverlay remembers this choice.
 

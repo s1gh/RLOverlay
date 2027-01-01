@@ -185,6 +185,28 @@ static void testDisplays(Focus::Gate &gate, Plugin *hud, Console *console) {
   const bool wasEnabled = button("togglePlugin")->isChecked();
   if (!wasEnabled)
     button("togglePlugin")->click();
+  QCoreApplication::processEvents();
+  if (auto path = qEnvironmentVariable("TEST_INGAME_PNG"); !path.isEmpty())
+    CHECK(settings->grab().save(path));
+  CHECK(settings->findChild<QLabel *>("pluginName")->text() == "Bingo");
+  auto *grip = settings->findChild<QWidget *>("settingsGrip");
+  CHECK(grip && grip->isVisible());
+  CHECK(settings->childAt(settings->rect().bottomRight() - QPoint(10, 10)) ==
+        grip);
+  auto drag = [grip](QPoint distance) {
+    const QPoint start = grip->rect().center();
+    QTest::mousePress(grip, Qt::LeftButton, {}, start);
+    QMouseEvent move(QEvent::MouseMove, start + distance,
+                     grip->mapToGlobal(start + distance), Qt::NoButton,
+                     Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(grip, &move);
+    QTest::mouseRelease(grip, Qt::LeftButton, {}, start);
+    QCoreApplication::processEvents();
+  };
+  drag({80, 40});
+  const QSize chosen = Settings::preferredSize + QSize(160, 80);
+  CHECK(settings->size() == chosen);
+  CHECK(settings->geometry().center() == expected->geometry().center());
   button("bingo-versus")->click();
   if (!button("editBingo")->isChecked())
     button("editBingo")->click();
@@ -194,6 +216,7 @@ static void testDisplays(Focus::Gate &gate, Plugin *hud, Console *console) {
   gate.update(Window::Other);
   CHECK(!settings->isVisible());
   gate.update(Window::Game, side);
+  CHECK(settings->size() == chosen);
   CHECK(field("bingoUrl")->text() == "wss://test.invalid");
   CHECK(field("bingoUrl")->echoMode() == QLineEdit::Password);
   CHECK(field("bingoName")->text() == "Alex");
@@ -218,6 +241,13 @@ static void testDisplays(Focus::Gate &gate, Plugin *hud, Console *console) {
   button("done")->click();
   CHECK(!settings->isVisible());
   settings->open();
+  CHECK(settings->size() == chosen);
+  drag({-600, -450});
+  CHECK(settings->size() == QSize(960, 660));
+  QTest::mouseDClick(grip, Qt::LeftButton);
+  CHECK(settings->size() == Settings::preferredSize);
+  settings->fit();
+  CHECK(settings->size() == Settings::preferredSize);
   if (!button("editBingo")->isChecked())
     button("editBingo")->click();
   CHECK(field("bingoPassword")->text().isEmpty());
