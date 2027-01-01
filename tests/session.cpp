@@ -1354,6 +1354,8 @@ void Focus::watch(QObject &owner, Gate &gate) {
     QTimer::singleShot(0, launcher, [launcher] {
       CHECK(
           QTest::qWaitFor([launcher] { return launcher->isVisible(); }, 1000));
+      // Qt dispatches window shortcuts only after the first activation event.
+      CHECK(QTest::qWaitForWindowActive(launcher));
       auto *player = launcher->findChild<QPushButton *>("page-3");
       CHECK(player->isChecked() && launcher->focusWidget() == player);
       CHECK(!launcher->findChild<QWidget *>("dashboard")->isVisible());
@@ -1362,7 +1364,8 @@ void Focus::watch(QObject &owner, Gate &gate) {
       CHECK(launcher->findChild<QLabel *>("setupField"));
       QTest::keyClick(player, Qt::Key_Tab, Qt::ControlModifier);
       auto *data = launcher->findChild<QPushButton *>("page-4");
-      CHECK(data->isChecked() && launcher->focusWidget() == data);
+      CHECK(data->isChecked());
+      CHECK(launcher->focusWidget() == data);
       launcher->options->openHome();
       CHECK(launcher->focusWidget() ==
             launcher->findChild<QPushButton *>("page-7"));
