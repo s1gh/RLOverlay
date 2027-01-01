@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(RLOverlay VERSION 0.1.17 LANGUAGES CXX)
+project(RLOverlay VERSION 0.1.18 LANGUAGES CXX)
 find_package(ZLIB REQUIRED)
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -174,6 +174,14 @@ if(BUILD_TESTING)
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 15)
   add_executable(session_tests tests/session.cpp)
   target_link_libraries(session_tests PRIVATE overlay_app Qt6::Test)
+  # Exercise automatic onboarding with a saved connection and no player.
+  file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/test-onboarding/game.json"
+    CONTENT "{\"seen\":true,\"port\":49211}\n")
+  add_test(NAME player_onboarding COMMAND session_tests --no-shortcuts
+    --plugin-store ${CMAKE_CURRENT_BINARY_DIR}/test-onboarding/plugins
+    --layout-file ${CMAKE_CURRENT_BINARY_DIR}/test-onboarding/layouts.json)
+  set_tests_properties(player_onboarding PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;TEST_ONBOARDING=1" TIMEOUT 10)
   add_test(NAME desktop_launcher COMMAND session_tests --setup --no-shortcuts
     --plugin-store ${CMAKE_CURRENT_BINARY_DIR}/test-launcher/plugins
     --layout-file ${CMAKE_CURRENT_BINARY_DIR}/test-launcher/layouts.json)

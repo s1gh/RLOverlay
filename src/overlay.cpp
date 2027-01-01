@@ -551,10 +551,8 @@ int Overlay::run() {
         return 0;
       }
     }
-    const bool first = !connection.seen && profile.api.player.isEmpty() &&
-                       QCoreApplication::arguments().size() ==
-                           (cli.isSet("verbose") ? 2 : 1);
-    if (launcher && (first || cli.isSet("setup")))
+    // Saving the Stats API port doesn't identify the local player.
+    if (launcher && (profile.api.player.isEmpty() || cli.isSet("setup")))
       launcher->options->openPlayerSetup();
   }
   if (dev)

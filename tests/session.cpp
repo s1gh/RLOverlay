@@ -60,6 +60,27 @@ template <typename T> static T *window() {
   return nullptr;
 }
 
+// A widget shown before it joins its layout can disappear from
+// topLevelWidgets() before the click returns. Catch the show event itself.
+static void clickWithoutNewWindow(QPushButton *button) {
+  CHECK(button);
+  struct WindowGuard final : QObject {
+    bool eventFilter(QObject *object, QEvent *event) override {
+      if (event->type() == QEvent::Show) {
+        auto *widget = qobject_cast<QWidget *>(object);
+        if (widget && widget->windowType() == Qt::Window)
+          qFatal("Unexpected top-level %s '%s' during settings navigation",
+                 widget->metaObject()->className(),
+                 qPrintable(widget->objectName()));
+      }
+      return false;
+    }
+  } guard;
+  qApp->installEventFilter(&guard);
+  button->click();
+  qApp->removeEventFilter(&guard);
+}
+
 static void testDisplays(Focus::Gate &gate, Plugin *hud, Console *console) {
   using namespace Focus;
   auto *main = qApp->primaryScreen();
@@ -1322,14 +1343,22 @@ static void testUpdates(Launcher *launcher) {
 }
 
 void Focus::watch(QObject &owner, Gate &gate) {
-  if (qEnvironmentVariableIsSet("TEST_LAUNCHER")) {
+  const bool onboarding = qEnvironmentVariableIsSet("TEST_ONBOARDING");
+  if (onboarding || qEnvironmentVariableIsSet("TEST_LAUNCHER")) {
     auto *launcher = window<Launcher>();
     CHECK(launcher && launcher->isVisible() && !registered);
-    if (qApp->arguments().contains("--setup")) {
-      CHECK(launcher->findChild<QPushButton *>("page-3")->isChecked());
-      CHECK(launcher->findChild<QWidget *>("gameSetup")->isVisible());
+    CHECK(launcher->findChild<QPushButton *>("page-3")->isChecked());
+    CHECK(launcher->findChild<QWidget *>("gameSetup")->isVisible());
+    if (onboarding) {
+      CHECK(!qApp->arguments().contains("--setup"));
+      CHECK(launcher->findChild<QLineEdit *>("webPort")->text() == "49211");
+      CHECK(launcher->findChild<QLabel *>("setupField"));
       launcher->options->openHome();
+      CHECK(launcher->findChild<QWidget *>("dashboard")->isVisible());
+      QTimer::singleShot(0, qApp, &QCoreApplication::quit);
+      return;
     }
+    launcher->options->openHome();
     const auto initialSize = QSize(1280, 800).boundedTo(
         launcher->screen()->availableGeometry().size() - QSize(20, 50));
     CHECK(launcher->minimumSize() == initialSize);
@@ -1652,8 +1681,8 @@ void Focus::watch(QObject &owner, Gate &gate) {
     for (auto size : {initialSize, QSize(1280, 800)}) {
       launcher->resize(size);
       for (int index : {7, 0, 1, 2, 3, 4, 5, 6}) {
-        options->findChild<QPushButton *>("page-" + QString::number(index))
-            ->click();
+        clickWithoutNewWindow(options->findChild<QPushButton *>(
+            "page-" + QString::number(index)));
         QCoreApplication::processEvents();
         auto *area = options->findChild<QScrollArea *>();
         CHECK(index == 7 || area->horizontalScrollBar()->maximum() == 0);
@@ -1773,9 +1802,11 @@ void Focus::watch(QObject &owner, Gate &gate) {
         if (auto path = qEnvironmentVariable("TEST_PICK_PNG"); !path.isEmpty())
           CHECK(launcher->grab().save(path));
         CHECK(!options->findChild<QPushButton *>("clearPlayer"));
-        pick->click();
+        clickWithoutNewWindow(pick);
         CHECK(options->findChild<QPushButton *>("clearPlayer"));
         CHECK(options->findChild<QPushButton *>("editConnection"));
+        options->openHome();
+        clickWithoutNewWindow(player);
         const auto previous = launcher->size();
         for (const auto size :
              {initialSize, QSize(2520, 1220), QSize(2530, 1384), initialSize}) {
@@ -1950,9 +1981,11 @@ void Focus::watch(QObject &owner, Gate &gate) {
       QTest::qWait(1150);
       CHECK(original && original == player());
       CHECK(panel->focusWidget() == original);
-      player()->click();
+      clickWithoutNewWindow(player());
       CHECK(panel->findChild<QPushButton *>("clearPlayer"));
       CHECK(panel->findChild<QLabel *>("playerName")->text() == "Alex");
+      auto *mark = panel->findChild<QLabel *>("playerPlatformIcon");
+      CHECK(mark && mark->isVisible() && !mark->pixmap().isNull());
       if (!single)
         CHECK(player() && !player()->isEnabled());
       panel->findChild<QPushButton *>("choosePlugins")->click();

@@ -29,6 +29,8 @@ If FUSE is missing, use `./RLOverlay-x86_64.AppImage --appimage-extract-and-run`
 
 ## Player setup
 
+RLOverlay opens **Player setup** on launch until you select an account. If the Stats API is already connected, go straight to **Select your account** below. After you choose a player, the launcher opens on **Home**.
+
 1. Open **Player setup** in RLOverlay. Select the Rocket League installation you play.
 2. Click **Enable live stats**. RLOverlay backs up the game settings first. If you see **Game configured**, skip this step.
 3. Start or restart Rocket League. On Windows, choose **Borderless** or **Windowed**.

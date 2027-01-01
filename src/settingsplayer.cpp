@@ -287,9 +287,10 @@ public:
     setMinimumWidth(340);
     column->addStretch();
     auto *brand = row(column);
-    mark = label({});
-    mark->setVisible(!platform.icon.isNull());
+    mark = label({}, "playerPlatformIcon");
     brand->addWidget(mark);
+    // Showing a parentless label briefly opens a separate window.
+    mark->setVisible(!platform.icon.isNull());
     brand->addWidget(label(platform.brand.toUpper(), "accountPlatform"));
     brand->addStretch();
     title = displayName.isEmpty() ? "Name pending" : displayName;
