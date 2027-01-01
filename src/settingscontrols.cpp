@@ -53,12 +53,12 @@ QLabel *elidedLabel(const QString &text, const QString &style) {
       QLabel::resizeEvent(event);
       setText(fontMetrics().elidedText(accessibleName(), Qt::ElideRight,
                                        contentsRect().width()));
+      setToolTip(text() == accessibleName() ? QString() : accessibleName());
     }
   };
   auto *out = new ElidedLabel;
   out->setTextFormat(Qt::PlainText);
   out->setAccessibleName(text);
-  out->setToolTip(text);
   out->setObjectName(style);
   out->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
   return out;

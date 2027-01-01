@@ -96,7 +96,6 @@ void Settings::pluginPage(QVBoxLayout *body) {
     auto *status = label(state, "hint");
     const auto description = name + " · " + state;
     item->setToolTip(description);
-    text->setToolTip(description);
     if (!info.error.isEmpty() || on)
       status->setStyleSheet("color:" + (info.error.isEmpty() ? theme.accent : theme.warning));
     line->addWidget(status);

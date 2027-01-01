@@ -6,6 +6,7 @@
 #include <QApplication>
 #include <QButtonGroup>
 #include <QFontDatabase>
+#include <QGridLayout>
 #include <QIcon>
 #include <QKeyEvent>
 #include <QPainter>
@@ -45,7 +46,6 @@ public:
     }
     setAccessibleName("Active HUD preview");
     setAccessibleDescription(summary());
-    setToolTip(summary());
   }
 
   QString color(int index) const {
@@ -75,7 +75,8 @@ public:
     }
     if (titles.size() > 3) {
       auto *more = label(QString("+%1").arg(titles.size() - 3), "hint");
-      more->setToolTip(summary());
+      more->setToolTip(titles.mid(3).join("\n"));
+      more->setAccessibleDescription(more->toolTip());
       legend->addWidget(more);
     }
     legend->addStretch();
@@ -212,19 +213,30 @@ void Settings::layoutPage(QVBoxLayout *body) {
   const bool compact = height() < 590;
   if (compact)
     body->setSpacing(8);
-  auto *head = row(body);
-  head->addWidget(label("HUD presets", "title"), 1);
-  head->addWidget(label(display, "connected"));
-  head->addWidget(
+  // Keep the monitor caption, pitch and legend on the same centre line,
+  // including when the monitor aspect ratio leaves space beside the pitch.
+  auto *split = new QGridLayout;
+  body->addLayout(split);
+  split->setHorizontalSpacing(28);
+  split->setVerticalSpacing(compact ? 8 : 12);
+  split->setColumnStretch(0, 4);
+  split->setColumnStretch(1, 5);
+  split->addWidget(label("HUD presets", "title"), 0, 0);
+  auto *caption = new QWidget;
+  caption->setObjectName("presetDisplay");
+  auto *monitor = new QHBoxLayout(caption);
+  monitor->setContentsMargins(0, 0, 0, 0);
+  monitor->setSpacing(10);
+  monitor->addWidget(label(display, "connected"));
+  monitor->addWidget(
       label(QString("%1 × %2").arg(size.width()).arg(size.height())));
-  auto *split = row(body);
-  split->setSpacing(28);
+  split->addWidget(caption, 0, 1, Qt::AlignCenter);
   auto *library = new QVBoxLayout;
   library->setSpacing(compact ? 8 : 12);
-  split->addLayout(library, 4);
+  split->addLayout(library, 1, 0);
   auto *preview = new QVBoxLayout;
   preview->setSpacing(8);
-  split->addLayout(preview, 5);
+  split->addLayout(preview, 1, 1);
   auto *map = new PresetMap(app.store, app.manager, size, app.target->size(),
                             *app.console.appearance().theme);
   map->setFixedHeight(presetMapHeight());

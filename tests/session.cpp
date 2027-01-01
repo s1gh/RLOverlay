@@ -859,6 +859,13 @@ void Focus::watch(QObject &owner, Gate &gate) {
     auto *map = options->findChild<QWidget *>("presetMap");
     CHECK(map && map->isVisible() && map->width() > 240);
     CHECK(map->accessibleDescription().contains("Scoreboard"));
+    CHECK(map->toolTip().isEmpty());
+    auto *caption = options->findChild<QWidget *>("presetDisplay");
+    CHECK(caption && qAbs(caption->geometry().center().x() -
+                          map->geometry().center().x()) <= 1);
+    for (auto *name : map->parentWidget()->findChildren<QLabel *>("hint"))
+      if (name->text() == "Scoreboard" || name->text() == "Shot Tracker")
+        CHECK(name->toolTip().isEmpty());
     CHECK(options->findChild<QWidget *>("activePreset"));
     if (auto path = qEnvironmentVariable("TEST_HUD_PNG"); !path.isEmpty())
       CHECK(launcher->grab().save(path));
