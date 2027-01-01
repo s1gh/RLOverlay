@@ -38,10 +38,11 @@ async function start() {
     { env: { ...process.env, DATA_DIR: data, Logging__LogLevel__Bingo:logLevel }, stdio: ['ignore','pipe','inherit'] })
   url = await new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(Error('startup timeout')), 10000)
-    server.stdout.on('data', buf => {
-      output += String(buf)
-      const match = String(buf).match(/http:\/\/127\.0\.0\.1:\d+/)
-      if (match) { clearTimeout(timer); resolve(match[0]) }
+    // The SDK container may log the requested port 0 before Kestrel binds.
+    createInterface({input: server.stdout}).on('line', line => {
+      output += line + '\n'
+      const match = line.match(/Now listening on: (http:\/\/127\.0\.0\.1:[1-9]\d*)\b/)
+      if (match) { clearTimeout(timer); resolve(match[1]) }
     })
   })
   assert.equal((await fetch(url + '/health')).status, 200)
@@ -457,4 +458,3 @@ try {
   await stop()
   await rm(data,{recursive:true,force:true})
 }
-
