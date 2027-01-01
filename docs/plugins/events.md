@@ -6,7 +6,17 @@
 
 ## Lua subscriptions
 
-Use `rl.on("MatchReset", reset)` to clear local counters when a match is created, destroyed, replaced, a saved replay starts or the connection drops. It runs before the new batch of handlers, after clearing match-scoped keys. The callback can run on both teardown and creation, so make it safe to call twice.
+Register `rl.on(name, callback)` when your plugin loads. Names are case sensitive. Return a table of label updates or nothing.
+
+| To display | Use |
+| --- | --- |
+| Score and clock | `MatchChanged` |
+| Live speed | `StateUpdated` |
+| Shot totals | `TeamShotsChanged` |
+| The latest scorer | `GoalScored` |
+| A clean slate for a new match | `MatchReset` |
+
+[Player data](#reading-match-and-player-data) · [Match phases](#match-phases) · [All events](#event-reference) · [Raw packets](#raw-packets) · [Game commands](#commands)
 
 ```lua
 rl.on("StateUpdated", function(state)
@@ -18,7 +28,7 @@ end)
 
 Use `MatchChanged` for scores and whole seconds. It excludes ball speed to avoid updates on every frame.
 
-Use `rl.on(name, callback)` at plugin startup. Event names are case sensitive. Return a table of label changes or nothing. Callbacks run in registration order. The plugin receives `Loaded` once on load or reload, even outside a match. If a snapshot exists, the host then sends the current values for subscribed `StateUpdated`, `MatchChanged`, `TeamShotsChanged` and the live roster handlers `RosterChanged` and `OpponentsChanged`. Historical goals and encounters are never replayed. Use `fadeMs: 0` for a steady clock.
+Callbacks run in registration order. The plugin receives `Loaded` once on load or reload, even outside a match. If a snapshot exists, the host then sends the current values for subscribed `StateUpdated`, `MatchChanged`, `TeamShotsChanged` and the live roster handlers `RosterChanged` and `OpponentsChanged`. Historical goals and encounters are never replayed. Use `fadeMs: 0` for a steady clock.
 
 Try `events.list`, `events.watch GoalScored` and `events.stop` in the console. Watching prints one event type with its JSON fields while the console is visible. Watch `StateUpdated` in demo mode for a quick test.
 
@@ -88,15 +98,11 @@ A snapshot alone cannot reliably distinguish a live round from a countdown. `unk
 
 ## Event reference
 
-Events carry `matchId` when known. Choose one event for each job.
-
-- Use `GoalScored` to announce the scorer.
-- Use `MatchChanged` to display the current score and `TeamScoreChanged` to react to a score change. The game sends goals and scores separately in either order, so adding a point yourself can double-count a goal.
-- Use `MatchChanged` to display the score and clock together. Use `StateUpdated` when you need every packet, for example to read changing boost levels from `rl.players()`.
-- Use `Save` for saves and `EpicSave` for epic saves. Each award produces one plugin event. Use `rl.raw.on("StatfeedEvent", ...)` to see every original award.
+Events carry `matchId` when known. Use `MatchChanged` for the score. Goal notifications and score updates can arrive in either order, so adding a point yourself can double-count a goal.
 
 | Event | Fields and timing |
 | --- | --- |
+| BingoState | RLOverlay sends this event directly to the Bingo widget. It includes the card, players, progress, local player index (`me`), connection status and animation flags. Other widgets do not receive it. |
 | Connected, Disconnected | Live connection status changes |
 | IdentityChanged | `id` is empty when cleared |
 | HistoryReset | `id` identifies the account whose encounter history was cleared. Opponent counts are already refreshed. |

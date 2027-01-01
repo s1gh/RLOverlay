@@ -1,8 +1,8 @@
 # Build and try
 
-[RLOverlay](../README.md) · [Install, package and update](releases.md)
+[RLOverlay](../README.md) · [Install and update](releases.md)
 
-Use CMake 3.22+, Ninja, a C++23 compiler, Qt 6.5+ Widgets, SVG, WebSockets, SQL and the QSQLITE driver, Lua 5.4 and zlib development files, and Qt Test and Python 3 for tests. Linux also needs LayerShellQt and its Wayland shell integration, XCB, xcb-present, xcb-keysyms, wayland-client, wayland-scanner, libxkbcommon and libportal 0.11 or later for global shortcuts. Install the optional Qt 6 KWayland development package before configuring CMake for KDE Plasma focus support. Tests also use wayland-server. On Windows point CMake at Qt and Lua through your toolchain or CMAKE_PREFIX_PATH.
+For normal play, [download a release](releases.md). To build a demo without Rocket League, choose [Visual Studio](#windows-with-visual-studio-2022), [MSYS2](#windows-with-msys2-ucrt64) or [Linux](#linux). Run commands from the repository root. Type `quit` in the demo console to exit.
 
 ## Windows with Visual Studio 2022
 
@@ -44,13 +44,18 @@ The preview runs without Rocket League. After quitting the preview, run `./build
 
 ## Linux
 
-Run these commands from the repository root. Build trees use the source plugin directory. Installed copies find bundled plugins relative to the executable.
+Install the development packages for your distribution.
+
+- CMake 3.22+, Ninja, a C++23 compiler, Python 3, Lua 5.4 and zlib.
+- Qt 6.5+ with Widgets, SVG, WebSockets, SQL, QSQLITE and Test.
+- LayerShellQt and its Wayland integration, wayland-client, wayland-server, wayland-scanner, libxkbcommon, libportal 0.11+, XCB, xcb-present and xcb-keysyms.
+- For KDE Plasma focus support, install Qt 6 KWayland before configuring CMake.
 
 ```sh
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
 cmake --build build
 ctest --test-dir build --output-on-failure
-./build/rloverlay --mode demo --console
+./build/rloverlay --mode demo --preview --console
 ```
 
-For native Wayland use `QT_QPA_PLATFORM=wayland ./build/rloverlay --mode demo`. Wayland requires layer shell plus a supported focus source. GNOME Wayland is unsupported. On X11 use a compositing window manager. Surface stacking, focus return, click-through and VRR need verification on each desktop.
+For native Wayland use `QT_QPA_PLATFORM=wayland ./build/rloverlay --mode demo --preview --console`. Wayland requires layer shell plus a supported focus source. GNOME Wayland is unsupported. On X11 use a compositing window manager. Surface stacking, focus return, click-through and VRR need verification on each desktop.

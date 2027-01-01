@@ -1,6 +1,6 @@
 # Contribute to RLOverlay
 
-[RLOverlay](../README.md)
+[Build](build.md) · [Manual tests](../BOT-TEST.md) · [Benchmarks](performance.md) · [Publish](publishing.md) · [Roadmap](../ROADMAP.md)
 
 Run commands from the repository root. In Windows PowerShell with the Visual Studio build, use `.\build-msvc\Release\rloverlay.exe` wherever you see `./build/rloverlay`.
 

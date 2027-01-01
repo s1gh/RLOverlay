@@ -4,7 +4,7 @@
 
 [Tutorial](getting-started.md) | [Manifest and layout](manifest.md) | **Visibility** | [Settings and data](settings.md) | [Events](events.md)
 
-Add a top-level `visibility` object to your plugin's `plugin.json` to choose when it appears. All six bundled widgets use the following defaults. You can change these keys in your own manifest and run `plugin.reload <id>` without editing or rebuilding RLOverlay.
+Set `visibility` in `plugin.json`, then run `plugin.reload <id>`. This example shows a widget during matches and goal replays.
 
 ```json
 {
@@ -49,6 +49,10 @@ The host checks the rule at load, on match changes and when the roster, identity
 
 ## HUD readiness and debugging
 
-RLOverlay hides all HUD widgets at startup, on disconnect and when a match or replay resets. Widgets need an `UpdateState` with a nonempty `Game` object. If RLOverlay saw `MatchCreated`, it also waits for `MatchInitialized`, `CountdownBegin` or `RoundStarted` so team selection stays clear. Free Play, training and replay playback skip this wait. When RLOverlay connects without seeing any start events, it waits for a player on blue or orange, or a kickoff signal. This keeps the HUD hidden in empty and spectator-only lobbies while allowing mid-match restarts. The Stats API has no loading screen signal, so the timing can differ from the loading screen itself. The console, Settings and HUD editor remain available.
+If a widget is missing, check these in order.
 
-Player HUD settings, manual widget hiding and game focus take precedence. The HUD editor previews all enabled widgets. Run `game.info` to see game-driven visibility changes. In developer mode, try `plugin.preview shots`, `events.emit GoalReplayStart`, `events.emit GoalReplayEnd` and `events.emit MatchEnded` in order. Shot Tracker should stay visible through the replay and disappear at match end.
+1. Focus Rocket League, enable the HUD and check the widget in **F4**. The editor previews enabled widgets.
+2. Run `game.info`. The HUD needs a nonempty `Game` snapshot. After `MatchCreated`, it also waits for initialization, countdown or round start. A mid-match connection needs a team player or kickoff signal. Training, Free Play and replay playback skip the start check.
+3. Check the player’s visibility overrides and any Lua rule. Both must allow the widget.
+
+In developer mode, run `plugin.preview shots`, then `events.emit GoalReplayStart`, `events.emit GoalReplayEnd` and `events.emit MatchEnded`. Shot Tracker should stay visible through the replay and disappear at match end.

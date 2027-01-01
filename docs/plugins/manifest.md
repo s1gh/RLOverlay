@@ -6,13 +6,11 @@
 
 ## Files and editor support
 
-For a [distributable widget](distribution.md), set `id` to the directory name, `version` to a three-part release number such as `1.0.0`, and `api` to `1`. Keep the ID stable across updates so users retain their settings and saved data.
+Start from [plugin.json](../../examples/starter/plugin.json). Set `id` to the directory name, `api` to 1 and `version` to `1.0.0`. Keep the ID stable across releases to preserve settings and data.
 
-Keep the starter’s `"$schema": "../../sdk/plugin.schema.json"` entry if your plugin lives under `plugins/` or `examples/`. Editors that support [JSON Schema](../../sdk/plugin.schema.json) can suggest field names and flag incorrect types as you type. Adjust the relative path if you work outside the repository. Run the [offline validator](getting-started.md#validate-a-plugin) to check Lua, artwork and layout constraints.
-
-Platform icons are available as `:/assets/platforms/steam.svg`, `epic.svg`, `xbox.svg`, `switch.svg` and `playstation.svg` under the same prefix. Other artwork paths are relative to your plugin directory.
-
-Open this repository in Neovim or another LuaLS editor. [The project configuration](../../.luarc.json) selects Lua 5.4 and loads [the editor definitions](../../sdk/rloverlay.lua). Type `rl.` to explore the API or `rl.on("` for event names. Raw snapshots have field hints for `Game` and `Players`. The six `rl.command` overloads describe their individual arguments. With `rl.on("PlayerDemolished", function(event) ... end)`, completing `event.attacker.` lists player fields. Restart the language server if the project was already open. The overlay supplies `rl` at runtime, so plugins should never import the definitions.
+- Keep the relative [schema](../../sdk/plugin.schema.json) path valid for editor suggestions. [Validate the plugin](getting-started.md#validate-a-plugin) after editing.
+- Open the repository in a LuaLS editor for [Lua completions](../../sdk/rloverlay.lua). RLOverlay supplies `rl` at runtime.
+- Use paths relative to the plugin directory for artwork. Built-in icons live under `:/assets/platforms/` with filenames `steam.svg`, `epic.svg`, `xbox.svg`, `switch.svg` and `playstation.svg`.
 
 Only load **trusted local files**. Each directory under `--plugins PATH` contains three required files and optional artwork. Use [the starter](../../examples/starter) as a template. Directories without a manifest are ignored. A failed widget appears in Settings and `plugin.list` while healthy widgets continue running. Fix the file and run `plugin.reload <id>` to try again. A failed reload preserves the previous set. Successful reloads reset Lua state and deliver current values to subscribed handlers.
 

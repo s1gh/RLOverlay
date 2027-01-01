@@ -6,9 +6,15 @@
 
 ## Settings, storage and console commands
 
-For plugins that need a selected account, set `"requiresPlayer": true` in `plugin.json`. Settings offers a shortcut to player selection and the console explains how to complete setup on enable. The flag is advisory. Your plugin still receives events, so handle a missing `rl.player_id()` and subscribe to `IdentityChanged`.
+In `plugin.json`, use the directory name as the ID and add a short `description`. The console shows it before loading the plugin.
 
-The directory name is the plugin ID. Set a short `description` in `plugin.json` to explain what the widget shows in `plugin.enable` suggestions. The console shows the display name alongside the description and reads the manifest without running the disabled plugin. Add optional top-level fields to `plugin.json` such as `"enabled": false` for opt-in loading and `"settings": {"showNotes": true}` for typed defaults. Settings accept strings, booleans and finite numbers. Read them with `rl.setting(key)`. Only the affected plugin receives `SettingsChanged`, with the complete settings table.
+| Field | Purpose |
+| --- | --- |
+| `"enabled": false` | Let players opt in. |
+| `"requiresPlayer": true` | Offer account setup. Events still arrive without a selection, so handle a missing `rl.player_id()` and subscribe to `IdentityChanged`. |
+| `"settings": {"showNotes": true}` | Supply defaults using strings, booleans or finite numbers. Read them with `rl.setting(key)`. |
+
+Only the affected plugin receives `SettingsChanged`, with the complete settings table.
 
 For more control, replace an individual default with an object. The value returned by `rl.setting(key)` stays a scalar. The [Session Tracker manifest](../../plugins/session/plugin.json) uses the following controls.
 
