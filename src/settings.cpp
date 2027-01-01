@@ -162,7 +162,7 @@ void Settings::applyStyle() {
     #separator, #setupDivider {background:@border;}
     #connected {color:@accent;font-weight:600;}
     #waiting {color:@warning;font-weight:600;}
-    #setupTitle {font-size:28px;font-weight:700;color:@text;}
+    #setupTitle, #confirmTitle {font-size:28px;font-weight:700;color:@text;}
     #stepTitle {font-size:16px;font-weight:600;color:@text;}
     #stepDetail {color:@muted;}
     #stepNumber, #firstStep {background:@surface;color:@text;border-radius:14px;font-weight:700;}
@@ -233,6 +233,8 @@ void Settings::applyStyle() {
       #bingoLobby #rowTitle {font-size:16px;}
       #bingoLobby #hint {font-size:14px;}
       #installedHeading {font-size:19px;}
+      #playerIntro #setupTitle, #playerIntro #confirmTitle {font-size:36px;}
+      #playerIntro #stepDetail {font-size:17px;}
       #waitingTitle {font-size:28px;}
       #waitingText {font-size:17px;}
       #formSplit QLabel, #formSplit QPushButton, #formSplit QLineEdit {font-size:16px;}
@@ -530,14 +532,6 @@ void Settings::resizeEvent(QResizeEvent *) {
     if (scroll->widget()) {
       auto *layout = scroll->widget()->layout();
       layout->setSpacing(spacious ? 20 : page == KeysPage ? 10 : 12);
-      if (auto *pitch = scroll->widget()->findChild<QLabel *>("playerField")) {
-        const int w = qMin(740, width() * 40 / 100);
-        if (w != pitch->width()) {
-          pitch->setFixedWidth(w);
-          pitch->setPixmap(
-              QIcon(":/assets/player-field.svg").pixmap(w, w * 230 / 360));
-        }
-      }
       if (auto *fields =
               scroll->widget()->findChild<QVBoxLayout *>("editorFields"))
         fields->setSpacing(spacious ? 20 : 12);
@@ -685,7 +679,7 @@ void Settings::refresh(const QString &notice) {
     updatesPage(body);
     break;
   }
-  if (page != PlayerPage || app.profile.api.player.isEmpty())
+  if (page != PlayerPage && !content->findChild<QWidget *>("playerIntro"))
     body->addStretch();
   scroll->setWidget(content);
   if (!focusName.isEmpty()) {

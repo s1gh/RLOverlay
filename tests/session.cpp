@@ -1728,6 +1728,29 @@ void Focus::watch(QObject &owner, Gate &gate) {
         player->click();
         CHECK(hasText("setupTitle", "Choose your account"));
         CHECK(!options->findChild<QWidget *>("gameSetup"));
+        const auto beforeIntro = launcher->size();
+        for (auto size :
+             {QSize(1280, 800), QSize(2527, 1383), QSize(1280, 800)}) {
+          launcher->resize(size);
+          QCoreApplication::processEvents();
+          QCoreApplication::sendPostedEvents(nullptr, QEvent::LayoutRequest);
+          if (auto dir = qEnvironmentVariable("TEST_PLAYER_INTRO_DIR");
+              !dir.isEmpty())
+            CHECK(launcher->grab().save(
+                dir + "/setup-" + QString::number(size.width()) + ".png"));
+          auto *title = options->findChild<QLabel *>("setupTitle");
+          auto *field = options->findChild<QLabel *>("playerField");
+          CHECK(title && field && field->isVisible());
+          const auto bounds = [&](QWidget *widget) {
+            return QRect(widget->mapTo(viewport, QPoint()), widget->size());
+          };
+          const auto group = bounds(title).united(bounds(field));
+          CHECK(qAbs(group.center().x() - viewport->rect().center().x()) < 4);
+          CHECK(qAbs(group.center().y() - viewport->rect().center().y()) < 60);
+          CHECK(viewport->rect().contains(group));
+          CHECK(viewport->horizontalScrollBar()->maximum() == 0);
+        }
+        launcher->resize(beforeIntro);
         auto *edit = options->findChild<QPushButton *>("editConnection");
         edit->click();
         auto *draft = options->findChild<QLineEdit *>("webPort");

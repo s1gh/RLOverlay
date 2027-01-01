@@ -30,7 +30,7 @@ QPushButton *button(const QString &text, const QString &id,
 QHBoxLayout *row(QBoxLayout *parent, const QString &title = {});
 void separator(QBoxLayout *box);
 QVBoxLayout *editorWithPreview(QVBoxLayout *body, QWidget *preview);
-QVBoxLayout *playerIntro(QVBoxLayout *body, int width);
+QVBoxLayout *playerIntro(QVBoxLayout *body);
 QLineEdit *field(QHBoxLayout *line, const QString &value, const QString &id,
                  const QString &action, std::function<void(QString)> apply);
 void optionRow(QVBoxLayout *box, QScrollArea *scroll, const QString &key,

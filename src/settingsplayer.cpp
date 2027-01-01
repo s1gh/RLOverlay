@@ -109,8 +109,7 @@ void Settings::updatePlayers() {
 }
 
 void Settings::playerSetup(QVBoxLayout *body) {
-  body->setContentsMargins(0, 0, 0, 0);
-  auto *steps = playerIntro(body, width());
+  auto *steps = playerIntro(body);
   steps->setSpacing(0);
   auto *title = label("Choose your account", "setupTitle");
   title->setWordWrap(false);
@@ -135,10 +134,12 @@ void Settings::playerSetup(QVBoxLayout *body) {
   const auto &shortcut = app.shortcuts.bindings().front();
   const bool hasKey = !shortcut.key.isEmpty() && !app.cli.isSet("no-shortcuts");
   step(1, "Enter Free Play", "A private match with bots works too.");
-  step(2, "Return to player setup",
-       hasKey ? "Press " + shortcut.text() + " when prompted."
-              : "Open the console and choose Settings.");
-  step(3, "Confirm your account", "Select “This is me” beside your name.");
+  if (!desktop)
+    step(2, "Return to player setup",
+         hasKey ? "Press " + shortcut.text() + " when prompted."
+                : "Open the console and choose Settings.");
+  step(desktop ? 2 : 3, "Confirm your account",
+       "Select “This is me” when your name appears here.");
   steps->addStretch();
 
   if (!desktop) {
@@ -419,7 +420,7 @@ void Settings::arrangeSetup(QWidget *content) {
                             : QBoxLayout::TopToBottom);
   steps->setSpacing(split ? 40 : 12);
   steps->setStretch(0, split ? 1 : 0);
-  steps->setStretch(1, split ? 1 : 0);
+  steps->setStretch(1, 1);
   steps->setAlignment(steps->itemAt(0)->layout(), Qt::AlignTop);
   steps->setAlignment(steps->itemAt(1)->layout(),
                       split ? Qt::AlignTop : Qt::Alignment());
@@ -450,9 +451,10 @@ void Settings::playerPage(QVBoxLayout *body) {
   steps->addLayout(connection);
   auto *header = row(connection);
   auto *title = label({}, "title");
-  header->addWidget(title, 1);
+  header->addWidget(title);
   auto *status = new QVBoxLayout;
   header->addLayout(status);
+  header->addStretch();
   auto *toggle = button("Advanced settings", "editConnection", {}, "quiet");
   toggle->setCheckable(true);
   header->addWidget(toggle);
@@ -490,8 +492,9 @@ void Settings::playerPage(QVBoxLayout *body) {
   refreshPlayer = [this, account, status, title, showEditor, toggle, body] {
     displayed = roster();
     showEditor();
-    title->setText(displayed.selected.isEmpty() ? "1. Connect to Rocket League"
-                                                : "Rocket League");
+    title->setText(!displayed.connected && displayed.selected.isEmpty()
+                       ? "1. Connect to Rocket League"
+                       : "Rocket League");
     // Replace the two live sections without disturbing a path or port draft.
     auto reset = [](QVBoxLayout *layout) {
       if (auto *old = layout->takeAt(0)) {
@@ -529,41 +532,24 @@ void Settings::accountPage(QVBoxLayout *body) {
     body->addWidget(pitch);
     return;
   }
-  if (setup && !displayed.inMatch && !displayed.replay) {
-    if (!app.live)
-      return playerSetup(body);
-    auto *intro = playerIntro(body, width());
-    intro->addWidget(label("2. Choose your account", "setupTitle"));
-    intro->addWidget(label("Enter Free Play", "stepTitle"));
-    intro->addWidget(label("A private match with bots works too."));
-    const auto &key = app.shortcuts.bindings().front();
-    if (!desktop) {
-      done->hide();
-      backToGame->show();
-      intro->addWidget(
-          label(!key.key.isEmpty() && !app.cli.isSet("no-shortcuts")
-                    ? "Press " + key.text() + " when prompted to return here."
-                    : "Return to Player setup from Settings."));
-    }
-    intro->addWidget(label("Select “This is me” when your name appears here."));
-    intro->addStretch();
-    return;
-  }
+  if (setup && !displayed.inMatch && !displayed.replay)
+    return playerSetup(body);
 
   const bool single = displayed.connected && !displayed.replay &&
                       displayed.accounts.size() == 1 &&
                       (setup || displayed.accounts.first().first == current);
-  if (setup) {
-    body->addWidget(label(
-        app.live ? "2. Choose your account" : "Choose your account", "title"));
+  const bool showIntro =
+      single || displayed.accounts.isEmpty() || displayed.replay;
+  if (!setup) {
+    body = selectedAccount(body);
+  } else if (!showIntro) {
+    body->addWidget(label("Choose your account", "title"));
     body->addWidget(label(app.live
                               ? "Track your results, personal bests and "
                                 "previous opponents on this device."
                               : "Choose a sample player to try personal stats. "
                                 "Your live account stays unchanged."));
     separator(body);
-  } else {
-    body = selectedAccount(body);
   }
   if (!displayed.connected) {
     body->addWidget(label("Waiting for Rocket League", "stepTitle"));
@@ -573,8 +559,6 @@ void Settings::accountPage(QVBoxLayout *body) {
     body->addStretch();
     return;
   }
-  const bool showIntro =
-      single || displayed.accounts.isEmpty() || displayed.replay;
   if (!setup && showIntro) {
     const auto hint =
         displayed.replay ? "You can switch accounts when live play resumes."
@@ -601,15 +585,22 @@ void Settings::accountPage(QVBoxLayout *body) {
     return pick;
   };
   if (showIntro) {
-    auto *copy = playerIntro(body, width());
+    auto *copy = playerIntro(body);
     if (displayed.replay) {
       copy->addWidget(label("Replay in progress", "waitingTitle"));
       copy->addWidget(label("You can choose a player when live play resumes.",
                             "waitingText"));
     } else if (single) {
       const auto &[id, name] = displayed.accounts.first();
-      copy->addWidget(label("IS THIS YOU?", "section"));
+      copy->addWidget(label(app.live ? "Is this your account?" : "Sample player",
+                            "confirmTitle"));
       copy->addWidget(playerBadge(id, name, true));
+      copy->addWidget(label(app.live
+                                ? "Use this account to track your results and "
+                                  "personal bests on this device."
+                                : "Try personal stats with this sample player. "
+                                  "Your live account stays unchanged.",
+                            "stepDetail"));
       auto *actions = row(copy);
       actions->addWidget(choose(id, name));
       actions->addStretch();
@@ -661,7 +652,7 @@ void Settings::dataPage(QVBoxLayout *body) {
   if (allAccounts)
     return pluginStoragePage(body);
   if (account.isEmpty()) {
-    auto *intro = playerIntro(body, width());
+    auto *intro = playerIntro(body);
     intro->addWidget(label("Choose a player first", "waitingTitle"));
     intro->addWidget(label(
         "Select your Rocket League account to view or clear its saved records.",

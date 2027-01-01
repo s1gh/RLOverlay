@@ -139,26 +139,49 @@ QVBoxLayout *editorWithPreview(QVBoxLayout *body, QWidget *preview) {
   return fields;
 }
 
-// Keep the illustration in place as the first account arrives.
-QVBoxLayout *playerIntro(QVBoxLayout *body, int width) {
-  body->addStretch();
-  auto *center = row(body);
-  center->setSpacing(0);
-  center->addStretch();
-  auto *copy = new QVBoxLayout;
-  copy->addStrut(304);
-  center->addLayout(copy);
-  if (width >= 760) {
-    const int w = qMin(740, width * 40 / 100);
-    auto *pitch = label({}, "playerField");
-    pitch->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
-    pitch->setFixedWidth(w);
-    pitch->setPixmap(
-        QIcon(":/assets/player-field.svg").pixmap(w, qRound(w * 230. / 360)));
-    center->addSpacing(width >= 900 ? 56 : 28);
-    center->addWidget(pitch, 0, Qt::AlignVCenter);
-  }
-  center->addStretch();
+// Center the instructions and pitch as a single group. Measure the viewport
+// here so the same layout works in the launcher and the in-game panel.
+QVBoxLayout *playerIntro(QVBoxLayout *body) {
+  class Intro final : public QWidget {
+  public:
+    QWidget *copy = new QWidget;
+    QLabel *pitch = label({}, "playerField");
+
+    Intro() {
+      setObjectName("playerIntro");
+      // Let the viewport shrink past the previous illustration width.
+      setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+      auto *line = new QHBoxLayout(this);
+      line->setContentsMargins(0, 0, 0, 0);
+      line->addStretch();
+      line->addWidget(copy);
+      line->addWidget(pitch, 0, Qt::AlignVCenter);
+      line->addStretch();
+      pitch->setAlignment(Qt::AlignCenter);
+    }
+
+    void resizeEvent(QResizeEvent *) override {
+      const bool showPitch = width() >= 720;
+      const int gap = qBound(24, width() / 18, 100);
+      layout()->setSpacing(showPitch ? gap : 0);
+      const int column = showPitch ? qBound(320, width() / 3, 510)
+                                   : qMin(width(), 440);
+      copy->setFixedWidth(column);
+      pitch->setVisible(showPitch);
+      if (!showPitch)
+        return;
+      const int w = qMin(780, width() * 44 / 100);
+      if (pitch->width() != w || pitch->pixmap().isNull()) {
+        pitch->setFixedWidth(w);
+        pitch->setPixmap(QIcon(":/assets/player-field.svg")
+                             .pixmap(w, qRound(w * 230. / 360)));
+      }
+    }
+  };
+  auto *intro = new Intro;
+  body->addWidget(intro, 1);
+  auto *copy = new QVBoxLayout(intro->copy);
+  copy->setContentsMargins(0, 0, 0, 0);
   copy->setSpacing(12);
   copy->addStretch();
   return copy;
