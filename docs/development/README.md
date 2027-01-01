@@ -105,6 +105,8 @@ python tools/format.py
 
 ### Desktop releases
 
+Ordinary pushes and pull requests run lightweight checks. Changes to server code also run the .NET and WebSocket tests. Use **Actions → Build, test and package → Run workflow** for a full Windows and Linux build without publishing. A Core tag builds and tests the tagged sources before publishing. Publishing a release for an existing tag does not start a second build.
+
 1. Set the version in [CMakeLists.txt](../../CMakeLists.txt). Add one to three bullets to `docs/changelog/vX.Y.Z.md`, each starting with `- `.
 2. Push to `main` and check CI. **Pushing the version tag publishes a public release.** Replace the example version and commit with the tested values.
 
@@ -132,6 +134,10 @@ Only the official repository can publish updates for bundled IDs. Release any re
 
 1. Bump the manifest version and add one to three bullets to `docs/changelog/plugin-ID-vX.Y.Z.md`.
 2. Tag the merged commit with `plugin-ID-vX.Y.Z` and push that tag. CI publishes a prerelease containing the package and `entry.json`.
-3. Review and merge the generated registry pull request. If creation fails, check GitHub Actions workflow permissions and rerun the failed job. Merge new entries one at a time.
+3. CI verifies the tag, package and metadata digests, then updates the registry on main automatically. The workflow needs contents write access to main. If that write fails, fix the permission or conflict and rerun the failed job. Clients offer only newer versions.
+
+The stable Linux packer validates plugin changes without compiling Core. Set the optional `minCore` manifest field to an X.Y.Z version when using newer host features. Release a compatible Core and packer before using this field. Earlier clients may still display the offer and reject the package at installation.
+
+The first push adding `registry/initial.json` publishes the listed missing versions together. Their packages must match the pinned versions and have individual changelogs. Leave that file unchanged after initialization. Use plugin tags for subsequent releases. Prefer pushing a tag directly. If creating a plugin tag from GitHub's release form, select **Pre-release**.
 
 Never overwrite published files. Removing a registry entry stops future offers and leaves existing installations intact.

@@ -16,8 +16,10 @@ VERSION = r"(?:0|[1-9][0-9]{0,5})(?:\.(?:0|[1-9][0-9]{0,5})){2}"
 
 
 def check(entry):
-    if set(entry) != {"id", "version", "repository", "api", "sha256"}:
+    if set(entry) - {"minCore"} != {"id", "version", "repository", "api", "sha256"}:
         raise ValueError("Expected id, version, repository, api and sha256")
+    if "minCore" in entry and not re.fullmatch(VERSION, entry["minCore"]):
+        raise ValueError("Invalid minimum Core version")
     plugin = entry["id"]
     if not re.fullmatch("[a-z][a-z0-9_-]{0,47}", plugin) or re.fullmatch("stop|con|aux|prn|nul|com[0-9]|lpt[0-9]", plugin):
         raise ValueError("Invalid plugin id")
@@ -45,6 +47,8 @@ def describe(data, repo):
             raise ValueError("Incomplete or damaged package")
         manifest = json.loads(archive.read("plugin.json"))
     entry = {key: manifest[key] for key in ("id", "version", "api")}
+    if "minCore" in manifest:
+        entry["minCore"] = manifest["minCore"]
     entry.update(repository=repo, sha256=hashlib.sha256(data).hexdigest())
     check(entry)
     return entry

@@ -4,9 +4,6 @@ on:
   push:
     branches: [main]
     tags: ['v*', 'plugin-*-v*']
-    paths-ignore: ['server/**']
-  release:
-    types: [published]
   pull_request:
   workflow_dispatch:
 
@@ -16,14 +13,11 @@ permissions:
 jobs:
   plan:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
-    permissions:
-      contents: read
-      actions: read
     outputs:
       tag: ${{ steps.plan.outputs.tag }}
-      run_id: ${{ steps.plan.outputs.run_id }}
-      desktop: ${{ !steps.plan.outputs.run_id && !steps.plan.outputs.plugins && !steps.plan.outputs.registry_only }}
+      desktop: ${{ steps.plan.outputs.desktop }}
+      server: ${{ steps.plan.outputs.server }}
+      publish: ${{ steps.plan.outputs.publish }}
       plugins: ${{ steps.plan.outputs.plugins }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -32,7 +26,6 @@ jobs:
           fetch-depth: 0
       - id: plan
         env:
-          GH_TOKEN: ${{ github.token }}
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: python3 tools/release.py
 
@@ -46,6 +39,25 @@ jobs:
       - run: python3 -m unittest discover -s tests -p test_release.py
       - run: python3 -m unittest discover -s tests -p test_appimage_runtime.py
       - run: python3 tools/registry.py --fetch
+
+  server:
+    needs: plan
+    if: needs.plan.outputs.server == 'true'
+    runs-on: ubuntu-latest
+    container: mcr.microsoft.com/dotnet/sdk:10.0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+      - working-directory: server
+        run: |
+          dotnet build Server.csproj
+          dotnet build tests/Bridge.csproj
+          node test.mjs --memory
+          node test.mjs
 
   plugin:
     needs: plan
@@ -83,22 +95,41 @@ jobs:
         shell: bash
         env:
           PLUGINS: ${{ needs.plan.outputs.plugins }}
-          RELEASE_TAG: ${{ needs.plan.outputs.tag }}
+          QT_QPA_PLATFORM: offscreen
         run: |
-          mkdir artifacts
           for id in $PLUGINS; do
-            "$RUNNER_TEMP/RLOverlay/rloverlay" --pack-plugin "plugins/$id" --output "artifacts/$id.rlplugin"
-            python3 tools/registry.py --package "artifacts/$id.rlplugin" > artifacts/entry.json
-            if [[ -n "$RELEASE_TAG" ]]; then
-              test "$RELEASE_TAG" = "plugin-$id-v$(jq -er .version artifacts/entry.json)"
-            fi
+            mkdir -p "artifacts/$id"
+            package="artifacts/$id/$id.rlplugin"
+            "$RUNNER_TEMP/RLOverlay/rloverlay" --pack-plugin "plugins/$id" --output "$package"
+            python3 tools/registry.py --package "$package"
           done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: needs.plan.outputs.tag != ''
+        if: needs.plan.outputs.publish != ''
         with:
-          name: plugin
+          name: plugins
           path: artifacts/
           if-no-files-found: error
+
+  publish-plugins:
+    needs: [plan, plugin, registry]
+    if: github.repository == 's1gh/RLOverlay' && github.event_name == 'push' && needs.plan.outputs.publish != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: plugins
+          path: artifacts
+      - name: Publish official prereleases and verify both digests before registration
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.plan.outputs.tag }}
+          PUBLISH: ${{ needs.plan.outputs.publish }}
+        run: python3 -m tools.publish_plugins
 
   windows:
     needs: plan
@@ -342,24 +373,15 @@ jobs:
           python3 tests/packages.py packages/squashfs-root/AppRun packages/squashfs-root/usr/share/rloverlay/plugins
 
   release:
-    needs: [plan, registry, plugin, linux, windows-runtime, arch-runtime, portable-runtime]
+    needs: [plan, registry, linux, windows-runtime, arch-runtime, portable-runtime]
     concurrency: publish-${{ needs.plan.outputs.tag }}
-    if: >-
-      always() && !cancelled() && needs.plan.result == 'success' && needs.registry.result == 'success'
-      && startsWith(github.ref, 'refs/tags/') && needs.plan.outputs.tag != ''
-      && (github.event_name == 'push' || github.event_name == 'release')
-      && (needs.plan.outputs.run_id != '' || needs.plugin.result == 'success' ||
-          (needs.linux.result == 'success' && needs.windows-runtime.result == 'success' &&
-           needs.arch-runtime.result == 'success' && needs.portable-runtime.result == 'success'))
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && needs.plan.outputs.tag != ''
     runs-on: ubuntu-latest
     permissions:
       contents: write
-      actions: read
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          github-token: ${{ needs.plan.outputs.run_id && github.token || '' }}
-          run-id: ${{ needs.plan.outputs.run_id || github.run_id }}
           merge-multiple: true
           path: dist
       - name: Publish verified tag
@@ -377,21 +399,14 @@ jobs:
           gh api -H 'Accept: application/vnd.github.raw+json' \
             "repos/$GH_REPO/contents/docs/changelog/$tag.md?ref=$GITHUB_SHA" > "$notes"
           grep -Eq '^- [^[:space:]]' "$notes" || { echo "Missing changelog for $tag"; exit 1; }
-          flags=()
-          if [[ "$tag" == plugin-* ]]; then
-            files=(*.rlplugin entry.json)
-            flags=(--prerelease --latest=false)
-          else
-            test "$tag" = "v$(cat version.txt)"
-            files=(RLOverlay-Setup-x64.exe RLOverlay-Windows-x64.zip RLOverlay-x86_64.AppImage
-                   RLOverlay-Linux-x86_64.tar.gz "rloverlay-${tag#v}-1-x86_64.pkg.tar.zst")
-            sha256sum "${files[@]}" > SHA256SUMS
-            files+=(SHA256SUMS)
-          fi
+          test "$tag" = "v$(cat version.txt)"
+          files=(RLOverlay-Setup-x64.exe RLOverlay-Windows-x64.zip RLOverlay-x86_64.AppImage
+                 RLOverlay-Linux-x86_64.tar.gz "rloverlay-${tag#v}-1-x86_64.pkg.tar.zst")
+          sha256sum "${files[@]}" > SHA256SUMS
+          files+=(SHA256SUMS)
           # Also support publishing an existing tag through the Releases UI.
           # Never overwrite assets that users may already have downloaded.
           if gh release view "$tag" --json assets,isPrerelease,body > existing.json; then
-            if [[ "$tag" == plugin-* ]]; then jq -e '.isPrerelease' existing.json; fi
             if ! jq -e '.body // "" | test("\\S")' existing.json >/dev/null; then
               gh release edit "$tag" --notes-file "$notes"
             fi
@@ -408,56 +423,5 @@ jobs:
               exit 1
             fi
           else
-            gh release create "$tag" --verify-tag --notes-file "$notes" "${flags[@]}" "${files[@]}"
+            gh release create "$tag" --verify-tag --notes-file "$notes" "${files[@]}"
           fi
-
-  registry-pr:
-    needs: release
-    if: >-
-      always() && !cancelled() && needs.release.result == 'success'
-      && github.repository == 's1gh/RLOverlay' && startsWith(github.ref, 'refs/tags/plugin-')
-    concurrency: registry-pr-${{ github.ref }}
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-      pull-requests: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: main
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: plugin
-          path: ${{ runner.temp }}/widget
-      - name: Propose the published plugin for review
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          tag="$GITHUB_REF_NAME"
-          branch="registry/$tag"
-          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" > "$RUNNER_TEMP/release.json"
-          python3 tools/registry.py --propose "$RUNNER_TEMP/widget/entry.json" "$tag" "$RUNNER_TEMP/release.json"
-          if git diff --quiet -- registry/plugins.json; then
-            echo "Already registered."
-            exit 0
-          fi
-          previous=$(gh pr list --base main --head "$branch" --state all --json url --jq '.[0].url // empty')
-          if [[ -n "$previous" ]]; then
-            echo "Already proposed at $previous"
-            exit 0
-          fi
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add -- registry/plugins.json
-          git commit -m "Register $tag"
-          # Recover from interrupted PR creation without rewriting someone else's branch.
-          remote=$(git ls-remote --heads origin "refs/heads/$branch")
-          if [[ -n "$remote" ]]; then
-            git fetch origin "refs/heads/$branch"
-            git diff --exit-code HEAD FETCH_HEAD
-          else
-            git push origin "HEAD:refs/heads/$branch"
-          fi
-          gh pr create --base main --head "$branch" --title "Register $tag" \
-            --body "Review the [published plugin]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$tag) and its checksum. Merging makes this version available in RLOverlay."

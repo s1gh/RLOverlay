@@ -1,0 +1,1 @@
+- Shots 1.0.0 is now available as a standalone plugin. Future updates can be installed from RLOverlay without updating the desktop app.

@@ -1,5 +1,8 @@
 #include "manifest.h"
 #include "plugin.h"
+#include "package.h"
+#include <QCoreApplication>
+#include <QVersionNumber>
 #include <QDir>
 #include <QFile>
 #include <QJsonArray>
@@ -125,6 +128,14 @@ QString PluginManifest::validate() {
       defs.value("node").toObject().value("properties").toObject();
   if (auto e = checkFields(spec, fields, {}); !e.isEmpty())
     return e;
+  if (spec.contains("minCore")) {
+    const auto minimum = spec.value("minCore").toString();
+    if (!PluginPackage::validVersion(minimum))
+      return "Invalid minCore version";
+    if (QVersionNumber::fromString(QCoreApplication::applicationVersion()) <
+        QVersionNumber::fromString(minimum))
+      return "Requires RLOverlay " + minimum + " or newer";
+  }
   for (auto key : {"portrait", "compact", "wide", "rows"}) {
     const auto group = spec.value(key).toObject();
     const auto props =

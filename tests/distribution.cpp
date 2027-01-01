@@ -126,6 +126,13 @@ int main(int argc, char **argv) {
   CHECK(Updates::parseCatalog(catalog({entry}), list).isEmpty() &&
         list.isEmpty());
   entry["api"] = 1;
+  entry["minCore"] = "1.0.1";
+  CHECK(Updates::parseCatalog(catalog({entry}), list).isEmpty() && list.isEmpty());
+  entry["minCore"] = "1.0.0";
+  CHECK(Updates::parseCatalog(catalog({entry}), list).isEmpty() && list.size() == 1);
+  entry["minCore"] = "broken";
+  CHECK(!Updates::parseCatalog(catalog({entry}), list).isEmpty());
+  entry.remove("minCore");
   entry["repository"] = "../somewhere";
   CHECK(!Updates::parseCatalog(catalog({entry}), list).isEmpty());
   entry["repository"] = "s1gh/RLOverlay";

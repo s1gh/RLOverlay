@@ -91,6 +91,14 @@ QString Updates::parseCatalog(const QByteArray &json,
     seen.insert(r.id);
     if (item["api"].toInt() != 1)
       continue;
+    if (item.contains("minCore")) {
+      const auto minimum = item["minCore"].toString();
+      if (!PluginPackage::validVersion(minimum))
+        return "Invalid minimum Core version";
+      if (QVersionNumber::fromString(QCoreApplication::applicationVersion()) <
+          QVersionNumber::fromString(minimum))
+        continue;
+    }
     r.filename = r.id + ".rlplugin";
     r.url = downloadUrl(r.repository, r.tag(), r.filename);
     checked.insert(r.id, r);
