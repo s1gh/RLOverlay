@@ -16,6 +16,7 @@
 #include <QFileInfo>
 #include <QGraphicsOpacityEffect>
 #include <QJsonArray>
+#include <QJsonDocument>
 #include <QLayout>
 #include <QStandardPaths>
 #include <QTemporaryDir>
