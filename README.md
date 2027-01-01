@@ -12,8 +12,9 @@ A customizable Rocket League overlay for **Windows and Linux**. Track live match
 
 **Scoreboard** puts the clock, score, team shots and saves at the top center. Its goal timeline highlights the latest scorer, time and speed. **Shot Tracker** also shows each team's share of shots. Both widgets start enabled.
 
-In **Settings → Plugins**, choose when each [widget](docs/widgets.md) appears and enable any of the four optional widgets.
+In **Settings → Plugins**, choose when each [widget](docs/widgets.md) appears and enable any of the five optional widgets.
 
+- **[Bingo](docs/widgets.md#bingo)** lets friends race, share a card or play Lockout on a self-hosted server.
 - **Velocity** shows live and peak ball speed and the fastest goal.
 - **Demolition Derby** tracks demolitions, combos, and personal bests.
 - **Session Tracker** shows wins, losses, win rate, and streaks.

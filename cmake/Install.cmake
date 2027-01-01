@@ -20,7 +20,7 @@ else()
   install(FILES packaging/rloverlay.desktop DESTINATION "${CMAKE_INSTALL_DATADIR}/applications")
 endif()
 install(TARGETS rloverlay RUNTIME DESTINATION "${bin}")
-foreach(widget IN ITEMS demos rivals scoreboard session shots velocity)
+foreach(widget IN ITEMS bingo demos rivals scoreboard session shots velocity)
   install(DIRECTORY "plugins/${widget}" DESTINATION "${data}/plugins"
           FILES_MATCHING PATTERN "plugin.json" PATTERN "main.lua" PATTERN "style.qss" PATTERN "*.svg")
 endforeach()

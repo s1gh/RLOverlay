@@ -8,6 +8,7 @@ public:
   WidgetPreview(Plugins &plugins, QString id, const QJsonObject &display,
                 QString profile, Appearance appearance);
   void replay();
+  Plugin &sample() { return *widget; }
   const Plugin &sample() const { return *widget; }
 
 private:

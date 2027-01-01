@@ -213,6 +213,10 @@ void Settings::pluginPage(QVBoxLayout *body) {
     details->addStretch();
     return;
   }
+  if (id == "bingo" && enabled && plugin->error.isEmpty()) {
+    bingoPage(details);
+    return;
+  }
   auto *preview = new WidgetPreview(app.manager, id, app.profile.api.display,
                                     app.rendering, app.console.appearance());
   const auto &sample = preview->sample();

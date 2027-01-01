@@ -27,6 +27,8 @@ public:
   void releaseInput();
   void updatePlayers();
   void updatesChanged();
+  std::function<void()> bingoUpdate;
+  void refreshBingo() { if (bingoUpdate) bingoUpdate(); }
   void updatePlayerNotice(bool reposition);
   bool playerNoticeVisible() const;
   bool captureShortcut(int id);
@@ -69,6 +71,7 @@ private:
   void ask(const QString &question, std::function<void()> action);
   void refreshPluginOptions(const QString &notice);
   void pluginPage(QVBoxLayout *body);
+  void bingoPage(QVBoxLayout *body);
   void updatesPage(QVBoxLayout *body);
   QPushButton *autoCheck = nullptr;
   QPushButton *automaticUpdatesButton();

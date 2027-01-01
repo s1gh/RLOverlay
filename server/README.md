@@ -1,0 +1,70 @@
+# RLOverlay Bingo server
+
+A standalone .NET 10 service for private games between friends. The [Bingo client](../docs/widgets.md#bingo) ships with RLOverlay. This directory builds independently of the Qt application.
+
+## Deploy through Dokploy
+
+1. Create a Docker Compose project using the RLOverlay repository. Select `server/compose.yaml` and keep the build context relative to that file. Run one replica on one host. Keep the project name stable so Docker reuses the named volume.
+2. Create a remotely managed Cloudflare Tunnel. Store its connector token in Dokploy as `TUNNEL_TOKEN`. Keep this secret out of Git and desktop builds.
+3. Deploy. The Compose project runs the server and a dedicated cloudflared connector on a shared network. There are no published ports. Leave Dokploy domains empty. If reusing a connector instead, omit the tunnel service and attach the existing connector to the same Docker network.
+4. In Cloudflare, route the chosen public hostname to HTTP service `http://bingo:3000`. Enable WebSockets. Use edge rate limits for the handshake and avoid browser challenges on this desktop endpoint.
+5. Check `https://YOUR_HOST/health` for `{"status":"ok"}`. Open `wss://YOUR_HOST/v1/ws` from a native client without an Origin header. Send the create message below within 15 seconds. Verify a second client can join and see the same board after start. Reconnect after redeploying to test volume persistence.
+
+The named volume at /data stores one file per room. Each accepted change replaces the previous snapshot before acknowledgement. Back up the volume and avoid overlapping replicas during deployment. Disconnected rooms expire 24 hours after the last saved change, checked every 15 minutes. Allow the container's app user to write the volume.
+
+## Local checks
+
+Run from server/ with .NET 10 and Node 24. Node is only used for tests.
+
+```sh
+dotnet build
+node test.mjs
+```
+
+The test starts a temporary local server and restarts it with the same data. Where loopback is unavailable, exercise the same messages over paired WebSocket streams instead.
+
+```sh
+dotnet build tests/Bridge.csproj
+node test.mjs --memory
+```
+
+For a cross-language test, build the desktop `bingo_tests` target, set `TEST_BINGO_BRIDGE` to the absolute path of `tests/bin/Debug/net10.0/Bridge.dll` under this folder, then run the `bingo` CTest from the desktop build. Two Qt clients exchange messages through the server's in-memory WebSockets. The test exercises the actual Lua card, claims, undo and stat updates. It does not exercise the HTTP upgrade or Cloudflare.
+
+For manual testing run `dotnet run --urls http://127.0.0.1:3000`. Override DATA_DIR to change storage from ./data.
+
+## WebSocket protocol v1
+
+Send one JSON object per text message. Choose one opening message per connection.
+
+```json
+{"type":"create","mode":"coop","name":"Alex"}
+{"type":"join","code":"ABC234","name":"Sam"}
+{"type":"resume","code":"ABC234","token":"PRIVATE_TOKEN"}
+```
+
+The server sends a private session with code, player id, token and last accepted seq, followed by a state snapshot. Keep the token private. A resume replaces any previous connection for that player. Share only the room code. Player 0 starts the game after everyone joins. Membership locks at start.
+
+- coop supports 2–3 players. Personal totals combine, single-match objectives require one player, and wins count once per distinct match across the room. Players may play separate matches.
+- versus supports two players with the same layout and independent progress.
+- lockout supports two players. First accepted completion owns a square. Thirteen wins the room.
+- Other modes use a free center and the first complete row, column or diagonal wins. The winning move is final.
+
+Each player sends sequential actions starting at 1. These examples are for the host. Replace index 7 with a manual square from the actual card.
+
+```json
+{"type":"start","seq":1}
+{"type":"manual","index":7,"checked":true,"seq":2}
+{"type":"manual","index":7,"checked":false,"seq":3}
+{"type":"stats","match":"shared-match-id","stats":{"goals":2,"assists":1,"saves":0,"shots":3,"demos":0,"score":410,"won":false,"overtime":false},"seq":4}
+```
+
+Wait for ack before advancing seq. An error leaves seq unchanged. Repeating the last accepted seq returns ack without applying changes. After reconnect use the session seq to reconcile pending actions. Retry with backoff and jitter. Respond to WebSocket pings.
+
+State contains code, mode, revision, card, owners, winner and players. Render card in row-major order using zero-based indices. Compare each player's progress array to the corresponding card targets. Claims identify manual squares clicked by that player. Only that player may undo them before the win. Owners maps lockout square indices to player ids. Presence changes may reuse the current revision.
+
+Send cumulative personal totals only when relevant stats change, including the final outcome. Use a consistent opaque match identifier across teammates. Ignore replays, spectators, practice and pre-room stats. Never send session keys in URLs, raw game packets or opponent identities. Clients are trusted to report honest gameplay.
+
+## Limits
+
+The service serializes changes in one process. Limits are 1,000 rooms, 256 connections, 120 handshake attempts per minute globally, 50 messages per socket per 10 seconds, 4 KiB per request and 200 matches per player per room. These are guardrails, not measured capacity. Configure per-IP edge limits before wider distribution. There is no account system, host migration or public ranking.
+

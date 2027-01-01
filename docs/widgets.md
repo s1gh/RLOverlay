@@ -4,6 +4,20 @@
 
 Run commands from the repository root. In Windows PowerShell with the Visual Studio build, use `.\build-msvc\Release\rloverlay.exe` wherever you see `./build/rloverlay`.
 
+## Bingo
+
+Enable **Plugins → Bingo** in the launcher. Select your Rocket League account for automatic tracking. All players need the same [Bingo server](../server/README.md). Enter its public address, for example `wss://your-host/v1/ws`, and a display name. The launcher remembers both locally. A first-run address can also be supplied in `RLO_BINGO_URL`. For development on the same PC use `ws://127.0.0.1:3000/v1/ws`.
+
+Choose **Co-op**, **Versus** or **Lockout** to create a room. Share the six-character code with friends. They enter the code and click **Join room**. Once everyone is present, the host selects **Start game** before queuing for a new Rocket League match.
+
+- Co-op pools progress for two or three players. A shared win counts once. A square marked * must be completed by one player in one match.
+- Versus gives two players identical layouts and independent progress. In both Versus and Co-op, a row, column or diagonal wins.
+- Lockout awards each square to the first player the server accepts. Red squares belong to your opponent. Claim 13 to win.
+
+Click amber squares to mark manual challenges. Right-click your own manual claim to undo it before the game ends. The launcher card is interactive throughout a session. The HUD accepts clicks after the match and in the detected game menu. Disable **Visibility → Post-match** to keep the card off those screens.
+
+Only join a server you trust. It receives the display name, room actions, a room-specific match identifier and personal totals for goals, assists, shots, saves, demos, score, overtime and wins. Automatic progress begins with a newly observed match start. The client reconnects to the same room after a temporary disconnect. Leaving, disabling Bingo or quitting RLOverlay discards the private reconnect token. The server reserves disconnected seats, so create a fresh room if someone leaves permanently.
+
 ## Goal Detail scoreboard
 
 The Scoreboard starts at the top center of the game area. Saved layouts take priority. To restore the new position and size, press **F4**, select Scoreboard, press **Shift+R**, then press **F4** to save. The widget covers the game HUD visually. Adjust its size in the editor if your game uses a different HUD scale.

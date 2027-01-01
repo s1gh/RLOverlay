@@ -1,4 +1,5 @@
 #pragma once
+#include "bingo.h"
 #include "chat.h"
 #include "console.h"
 #include "events.h"
@@ -53,6 +54,8 @@ private:
   bool motion = false;
   HudState unfocused;
   Plugins manager;
+  Bingo bingo;
+  void bingoInput(Plugin &plugin);
   Updates updates{manager};
   Events events;
   Feed feed;

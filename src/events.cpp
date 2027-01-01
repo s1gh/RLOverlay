@@ -12,7 +12,7 @@ static const QStringList stats = {
 
 // Lifecycle callbacks belong to a single plugin and never enter events.watch.
 const QStringList Events::localEvents = {"Loaded", "SettingsChanged",
-                                         "MatchReset", "Preview"};
+                                         "MatchReset", "Preview", "BingoState"};
 
 const QStringList Events::playerEvents = {"PlayerStatsChanged",
                                           "PlayerRespawned", "BoostConsumed",

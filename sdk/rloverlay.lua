@@ -157,6 +157,7 @@ rl.store = {}
 ---Use MatchChanged for a whole-second clock and StateUpdated for every snapshot.
 ---@overload fun(name: "MatchResult", callback: fun(event: RL.MatchResult): RL.View?)
 ---@overload fun(name: "StateUpdated", callback: fun(event: RL.Snapshot): RL.View?)
+---@overload fun(name: "BingoState", callback: fun(event: table): RL.View?)
 ---@overload fun(name: "MatchChanged"|"OvertimeStarted"|"Preview", callback: fun(event: RL.Match): RL.View?)
 ---@overload fun(name: "PlayerDemolished", callback: fun(event: RL.Demolition): RL.View?)
 ---@overload fun(name: "MatchEnded", callback: fun(event: RL.Result): RL.View?)

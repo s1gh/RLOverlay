@@ -25,7 +25,7 @@ qt_add_resources(overlay_widgets hudassets PREFIX "/" FILES
 add_library(overlay_app OBJECT src/main.cpp src/overlay.cpp src/launcher.cpp src/dispatch.cpp src/commands.cpp
   src/monitors.cpp src/settings.cpp src/settingscontrols.cpp src/settingsplayer.cpp
   src/settingsplugins.cpp src/updates.cpp src/settingsupdates.cpp src/settingsinput.cpp src/widgetpreview.cpp src/shortcutrecorder.cpp
-  src/feed.cpp src/preview.cpp src/scenarios.cpp)
+  src/feed.cpp src/preview.cpp src/scenarios.cpp src/bingo.cpp src/settingsbingo.cpp)
 target_link_libraries(overlay_app PUBLIC overlay_widgets Qt6::WebSockets)
 target_compile_definitions(overlay_app PRIVATE RLO_VERSION="${PROJECT_VERSION}")
 add_executable(rloverlay src/focus.cpp src/shortcuts.cpp)
@@ -137,7 +137,7 @@ if(BUILD_TESTING)
     set_tests_properties(wayland_shortcuts wayland_compositor PROPERTIES TIMEOUT 10 ENVIRONMENT "QT_FORCE_STDERR_LOGGING=1")
   endif()
   find_package(Qt6 REQUIRED COMPONENTS Test)
-  foreach(name chat gamesetup layout console plugin plugins focus api events bindings sdk)
+  foreach(name chat gamesetup layout console plugin plugins focus api events bindings sdk bingo)
     add_executable(${name}_tests tests/${name}.cpp)
     target_link_libraries(${name}_tests PRIVATE overlay_widgets Qt6::Test)
     add_test(NAME ${name} COMMAND ${name}_tests)
@@ -146,6 +146,8 @@ if(BUILD_TESTING)
       ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_FORCE_STDERR_LOGGING=1"
       TIMEOUT 10)
   endforeach()
+  target_sources(bingo_tests PRIVATE src/bingo.cpp)
+  target_link_libraries(bingo_tests PRIVATE Qt6::WebSockets)
   if(NOT WIN32)
     target_link_libraries(chat_tests PRIVATE chat_keyboard)
   endif()

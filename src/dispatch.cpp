@@ -126,6 +126,8 @@ void Overlay::send(const QString &event, const QJsonObject &data) {
     batch.prepend({"MatchReset", {}});
   }
   QStringList changes;
+  if (live && bingo.playing())
+    bingo.observe(profile, batch);
   for (auto &p : manager.active) {
     const auto before = metrics.now();
     const bool wasVisible = p->visibleInMatch();
@@ -135,7 +137,10 @@ void Overlay::send(const QString &event, const QJsonObject &data) {
       changed |= p->deliver(item.name, item.data, motion);
     if (!match.isEmpty())
       p->updateVisibility(match);
-    if (wasReady != gameReady || wasVisible != p->visibleInMatch()) {
+    const bool bingoPhase = p->id == "bingo" && (oldPhase != api.phase || oldMode != api.mode);
+    if (bingoPhase)
+      bingoInput(*p);
+    if (bingoPhase || wasReady != gameReady || wasVisible != p->visibleInMatch()) {
       // The compositor may keep a transparent HUD window mapped. Log the
       // game decision independently of focus and desktop window state.
       const bool allowed = gameReady && p->visibleInMatch();

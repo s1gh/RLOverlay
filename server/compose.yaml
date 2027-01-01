@@ -1,0 +1,21 @@
+services:
+  bingo:
+    build: .
+    restart: unless-stopped
+    volumes:
+      - rooms:/data
+    networks:
+      - bingo
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:?Set the Cloudflare Tunnel token in Dokploy}
+    restart: unless-stopped
+    networks:
+      - bingo
+networks:
+  bingo:
+volumes:
+  rooms:
+

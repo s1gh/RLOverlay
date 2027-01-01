@@ -826,6 +826,18 @@ void Focus::watch(QObject &owner, Gate &gate) {
       QCoreApplication::processEvents();
       CHECK(launcher->grab().save(path));
     }
+    options->findChild<QPushButton *>("plugin-bingo")->click();
+    auto *enableBingo = options->findChild<QPushButton *>("togglePlugin");
+    if (!enableBingo->isChecked())
+      enableBingo->click();
+    CHECK(options->findChild<QLineEdit *>("bingoUrl"));
+    CHECK(options->findChild<QPushButton *>("joinBingo"));
+    CHECK(options->findChild<QPushButton *>("bingo-coop"));
+    if (auto path = qEnvironmentVariable("TEST_BINGO_PNG"); !path.isEmpty()) {
+      QCoreApplication::processEvents();
+      CHECK(launcher->grab().save(path));
+    }
+    options->findChild<QPushButton *>("togglePlugin")->click();
     options->findChild<QPushButton *>("done")->click();
     CHECK(home->isVisible() && launcher->isVisible());
     CHECK((pulse->state() == QTimeLine::Running) == motion);
@@ -1062,17 +1074,18 @@ void Focus::watch(QObject &owner, Gate &gate) {
       QTest::keyClick(input, Qt::Key_Tab);
     };
     tab("plugin.enable");
-    CHECK(input->text() == "plugin.enable " && menu->count() == 4);
-    CHECK(menu->item(0)->data(Qt::UserRole) == "plugin.enable demos");
-    CHECK(menu->item(0)->text().contains(
+    CHECK(input->text() == "plugin.enable " && menu->count() == 5);
+    CHECK(menu->item(0)->data(Qt::UserRole) == "plugin.enable bingo");
+    CHECK(menu->item(1)->data(Qt::UserRole) == "plugin.enable demos");
+    CHECK(menu->item(1)->text().contains(
         "Demolitions, combos and personal bests"));
-    CHECK(menu->item(0)->text().contains("Demolition Derby"));
-    CHECK(menu->item(1)->text().contains("Déjà Vu"));
+    CHECK(menu->item(1)->text().contains("Demolition Derby"));
+    CHECK(menu->item(2)->text().contains("Déjà Vu"));
     tab("plugin.enable ri");
     CHECK(input->text() == "plugin.enable rivals");
     QTest::keyClick(input, Qt::Key_Return);
     tab("plugin.enable");
-    CHECK(menu->count() == 3);
+    CHECK(menu->count() == 4);
     tab("plugin.set");
     CHECK(menu->count() == 1 &&
           menu->item(0)->data(Qt::UserRole) == "plugin.set rivals");

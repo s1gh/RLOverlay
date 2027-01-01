@@ -1,0 +1,4 @@
+*
+!Server.csproj
+!*.cs
+!Dockerfile

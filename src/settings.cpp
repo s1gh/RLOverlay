@@ -378,6 +378,7 @@ void Settings::hideEvent(QHideEvent *) {
 }
 
 void Settings::clearPage() {
+  bingoUpdate = {};
   shortcutUpdates = {};
   saveChat = {};
   // A button on this page may still be handling its click.

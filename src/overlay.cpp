@@ -90,7 +90,22 @@ Overlay::Overlay(const QCommandLineParser &options, Profile &player,
            api.mode == "match" && !api.historyReplay && api.phase != "paused" &&
            !editor && !openPanel();
   };
+  bingo.changed = [this] {
+    if (auto *p = manager.find("bingo")) {
+      bingo.render(*p);
+      bingoInput(*p);
+      p->setHudState(enabled(*p) && focus.hudVisible ? HudState::Visible : HudState::Hidden, openPanel());
+    }
+    if (settings)
+      settings->refreshBingo();
+    if (launcher && launcher->options)
+      launcher->options->refreshBingo();
+  };
   manager.changed = [this] {
+    if (auto *p = manager.find("bingo"))
+      bingo.render(*p);
+    else if (bingo.active())
+      bingo.leave();
     for (auto &plugin : manager.active)
       plugin->setHudOpacity(console.appearance().widgetOpacity);
     if (mode == "demo" && !demoTracker) {
@@ -153,7 +168,21 @@ void Overlay::updatePluginCommands() {
                     [](const auto &p) { return p->error.isEmpty(); }));
 }
 
+void Overlay::bingoInput(Plugin &plugin) {
+  const auto &api = profile.api;
+  const bool clickable = bingo.playing() && !editor && !openPanel() &&
+                         (api.phase == "ended" || api.phase == "podium" || api.mode == "menu");
+  plugin.setWindowFlag(Qt::WindowTransparentForInput, !clickable);
+}
+
 bool Overlay::enabled(const Plugin &plugin) const {
+  if (plugin.id == "bingo" && live && !cli.isSet("preview")) {
+    if (!bingo.playing())
+      return false;
+    if (profile.api.mode == "menu")
+      return visible && !editor && !plugin.hiddenByUser && plugin.error.isEmpty() &&
+             plugin.visibilityOptions().enabled("postMatch");
+  }
   return gameReady && visible && !editor && !plugin.hiddenByUser &&
          plugin.visibleInMatch() && plugin.error.isEmpty();
 }
@@ -171,8 +200,11 @@ void Overlay::showHud() {
     settings->updatePlayerNotice(true);
   auto state = focus.hudVisible ? HudState::Visible : unfocused;
   auto *panel = openPanel();
-  for (auto &p : manager.active)
+  for (auto &p : manager.active) {
+    if (p->id == "bingo")
+      bingoInput(*p);
     p->setHudState(enabled(*p) ? state : HudState::Hidden, panel);
+  }
 }
 
 void Overlay::arrange(bool display) {
