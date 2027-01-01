@@ -44,9 +44,15 @@ with tempfile.TemporaryDirectory() as folder:
     png = tmp / "preview.png"
     report = run("--mode", "static", "--duration", "450", "--snapshot", png)
     assert png.stat().st_size > 1000, "Empty preview"
-    assert "scoreboard updates=1" in report and "shots updates=1" in report, report
+    assert "scoreboard updates=1" in report and "shots updates=" not in report, report
     assert max(map(int, re.findall(r"paints=(\d+)", report))) <= 4, report
 
+    # Opt in for the two-widget replay and visibility tests.
+    root = Path("plugins").resolve().as_posix()
+    shots_on = {"shots": {"enabled": True}}
+    (tmp / "defaults" / "plugins-preview.json").write_text(
+        json.dumps({root: shots_on, (tmp / "plugins").as_posix(): shots_on})
+    )
     feed = tmp / "events.jsonl"
     state = {
         "Event": "UpdateState",
@@ -297,7 +303,7 @@ end)
     )
     demo = json.loads(metrics.read_text())["plugins"]["demos"]
     assert demo["animations"] > 0 and demo["paints"] > 0, demo
-    prefs.unlink()
+    prefs.write_text(json.dumps({root: shots_on}))
 
     layout = tmp / "layouts.json"
     layout.write_text(

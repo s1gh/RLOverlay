@@ -59,8 +59,18 @@ void Settings::applyStyle() {
     #port {border:1px solid transparent;padding:4px 9px;}
     #port:hover, #port:focus {border-color:@accent;color:@accent;}
     #portEditor QLineEdit, #portEditor QPushButton {padding:4px 9px;font-size:13px;}
+    #updateSuccess {color:@success;}
     #updateIssue {font-size:13px;color:@warning;}
-    #updateDivider {background:@border;}
+    #pendingReleases {background:@surface;border:1px solid @border;border-radius:12px;}
+    #availableReleases {background:@base;border:1px solid @border;border-radius:12px;}
+    #releaseName {color:@text;font-size:18px;font-weight:700;}
+    #releaseFrom {color:@muted;font-size:14px;}
+    #releaseTo {color:@accent;font-size:14px;font-weight:600;}
+    #updatesContent #updateGroup {background:transparent;border-radius:10px;}
+    #updatesContent #updateName {font-size:15px;}
+    #updatesContent QPushButton[kind="quiet"] {padding:6px 8px;}
+    #updatesContent #showVersions:checked {background:transparent;border-color:transparent;}
+    #updatesContent #showVersions:focus {border-color:@accent;}
     #updateGroup QPushButton[kind="quiet"] {padding:6px 8px;}
     #automaticUpdates {background:transparent;color:@muted;border:1px solid transparent;padding:5px 2px;}
     #automaticUpdates:hover {color:@text;}

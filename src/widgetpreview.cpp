@@ -6,7 +6,7 @@
 WidgetPreview::WidgetPreview(Plugins &plugins, QString id,
                              const QJsonObject &display, QString profile,
                              Appearance appearance)
-    : manager(plugins), pluginId(id), rendering(profile), look(appearance) {
+    : rendering(profile), look(appearance) {
   setObjectName("widgetPreview");
   game.display = display;
   game.state = Feed::sample(87);
@@ -15,20 +15,14 @@ WidgetPreview::WidgetPreview(Plugins &plugins, QString id,
   game.opponents = {{"Epic|456|0", 3}};
   game.phase = "live";
   game.mode = "match";
-  replay();
-  setAccessibleName(widget->title + " preview");
-}
-
-void WidgetPreview::replay() {
-  // Start fresh so even a repeated value can trigger a fresh animation.
   motion.setProfile(rendering);
-  widget = manager.makePreview(pluginId, game, motion, this);
+  widget = plugins.makePreview(id, game, motion, this);
   widget->setHudOpacity(look.widgetOpacity);
+  setAccessibleName(widget->title + " preview");
   if (!widget->error.isEmpty())
     widget->hide();
   else
     center();
-  update();
 }
 
 void WidgetPreview::center() {

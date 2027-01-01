@@ -56,7 +56,7 @@ with tempfile.TemporaryDirectory() as folder:
             "--diagnostics", report, *settings)
         return json.loads(report.read_bytes())["plugins"]
 
-    assert {"starter", "scoreboard", "shots"}.issubset(active_plugins())
+    assert set(active_plugins()) == {"starter", "scoreboard"}
     stored = tmp / "installed" / sample.name
     assert sample.read_bytes() == stored.read_bytes()
 

@@ -51,6 +51,8 @@ The AppImage and archive use the same Debian 13 build targeting recent glibc dis
 
 Open **Settings → Updates**. Live sessions check GitHub shortly after launch and every 12 hours. The console announces new versions and the Updates tab shows a count. Turn off **Check automatically** to use manual checks only.
 
+Pending updates appear first. Review the version change and open **Release notes** before updating. Under **Installed**, select **Show versions** to see each plugin’s installed version. **Available plugins** lists optional installs separately.
+
 Open **Updates** in the launcher at any time, even before starting Rocket League. For a standalone check, close the running overlay and open **RLOverlay Updates** from the Windows Start menu, use the **Check for updates** desktop action on Linux, or run one of the commands below. This opens only the update window. It checks immediately without connecting to the game or registering shortcuts.
 
 ```powershell

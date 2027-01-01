@@ -2,6 +2,7 @@
 #include "settingscontrols.h"
 #include "widgetpreview.h"
 #include <QApplication>
+#include <QButtonGroup>
 #include <QClipboard>
 #include <QJsonArray>
 #include <QSettings>
@@ -40,12 +41,33 @@ void Settings::bingoPage(QVBoxLayout *body) {
                         "display name, match totals and square claims.",
                         "hint"));
   separator(form);
-  form->addWidget(label("CREATE A ROOM", "section"));
+  form->addWidget(label("GAME MODE", "section"));
   auto *modes = row(form);
-  form->addWidget(
-      label("Co-op shares a card with 2–3 players. In Versus, race to a line. "
-            "In Lockout, claim 13 squares before your opponent.",
-            "hint"));
+  auto *group = new QButtonGroup(setup);
+  auto *hostRow = row(form);
+  auto *description = label({}, "hint");
+  hostRow->addWidget(description, 1);
+  const QStringList ids{"coop", "versus", "lockout"};
+  const QStringList titles{"Co-op", "Versus", "Lockout"};
+  const QStringList rules{
+      "2–3 players share a card and complete a line together.",
+      "2 players race to complete a line on separate cards.",
+      "2 players compete for the same squares. First to 13 wins."};
+  for (int i = 0; i < ids.size(); ++i) {
+    auto *choice = button(titles[i], "bingo-" + ids[i], {});
+    choice->setAccessibleName(titles[i]);
+    choice->setAccessibleDescription(rules[i]);
+    choice->setCheckable(true);
+    group->addButton(choice, i);
+    modes->addWidget(choice, 1);
+    connect(choice, &QPushButton::toggled, choice,
+            [choice, description, title = titles[i], rule = rules[i]](bool on) {
+              choice->setText(on ? "✓  " + title : title);
+              if (on)
+                description->setText(rule);
+            });
+  }
+  group->button(0)->setChecked(true);
   separator(form);
   auto *joinRow = row(form);
   joinRow->addWidget(label("Room code", "rowTitle"));
@@ -63,12 +85,9 @@ void Settings::bingoPage(QVBoxLayout *body) {
       config.setValue("name", name->text().trimmed());
     }
   };
-  for (auto mode : QStringList{"coop", "versus", "lockout"}) {
-    const QString title = mode == "coop"     ? "Co-op"
-                          : mode == "versus" ? "Versus"
-                                             : "Lockout";
-    modes->addWidget(button(title, "bingo-" + mode, [=] { enter(mode); }), 1);
-  }
+  hostRow->addWidget(button(
+      "Create room", "createBingo", [=] { enter(ids[group->checkedId()]); },
+      "primary"));
   auto *join = button("Join room", "joinBingo", [=] { enter("join"); });
   connect(code, &QLineEdit::returnPressed, join, &QPushButton::click);
   joinRow->addWidget(join);
@@ -111,8 +130,11 @@ void Settings::bingoPage(QVBoxLayout *body) {
     const auto &state = client.state();
     setup->setVisible(!client.active());
     room->setVisible(client.active());
-    title->setText(state.isEmpty() ? "Bingo"
-                                   : "Room " + state.value("code").toString());
+    const int mode = ids.indexOf(state.value("mode").toString());
+    title->setText(state.isEmpty()
+                       ? "Bingo"
+                       : "Room " + state.value("code").toString() +
+                             (mode < 0 ? QString() : "  ·  " + titles[mode]));
     copy->setVisible(!state.isEmpty());
     QStringList names;
     for (const auto p : state.value("players").toArray()) {

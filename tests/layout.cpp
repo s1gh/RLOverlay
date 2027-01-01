@@ -52,6 +52,29 @@ int main(int argc, char **argv) {
     CHECK(!view.painted.contains(QPoint(499, 600)));
     QTest::mouseRelease(&view, Qt::LeftButton, {}, {490, 220});
   }
+  // Simulate a compositor reusing the previous translucent frame. Resetting
+  // must erase the old widget, selection handles and attached controls.
+  {
+    Item moved = item;
+    const QRect old(560, 380, 200, 100);
+    moved.place = Placement::fromRect(old, canvas, rect.size());
+    Editor view(canvas, {moved}, "balanced");
+    view.show();
+    CHECK(QTest::qWaitForWindowExposed(&view));
+    auto *strip = view.findChild<QWidget *>("widgetTools");
+    const auto previous = old.united(strip->geometry()).adjusted(-5, -5, 5, 5);
+    QImage frame(canvas, QImage::Format_ARGB32_Premultiplied);
+    frame.fill(Qt::transparent);
+    view.render(&frame, {}, {}, QWidget::DrawChildren);
+    CHECK(frame.pixelColor(old.center()) == QColor(Qt::blue));
+    view.findChild<QPushButton *>("resetPosition")->click();
+    view.render(&frame, {}, {}, QWidget::DrawChildren);
+    CHECK(frame.pixelColor(rect.center()) == QColor(Qt::blue));
+    QImage clean(canvas, frame.format());
+    clean.fill(Qt::transparent);
+    view.render(&clean, {}, {}, QWidget::DrawChildren);
+    CHECK(frame.copy(previous) == clean.copy(previous));
+  }
   CHECK(item.place.rect(canvas, rect.size()) == rect);
   CHECK(Placement::fitBase(rect, canvas, canvas) == rect);
   CHECK(Placement::fitBase(rect, canvas, {500, 350}) == QRect(50, 100, 100, 50));

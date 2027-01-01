@@ -103,7 +103,7 @@ The demolition advances Alex’s combo from ×8 to ×9. Shot Tracker keeps the l
 
 Save a Lua, QSS, SVG or JSON file in the selected plugin directory to reload the widget. Reloading keeps the match snapshot and starts the Lua script with fresh storage. If the script fails to load, the console shows the error and the previous widget stays on screen. Save the correction to retry.
 
-Settings renders your widget directly. No preview image is required. It creates a temporary instance with your saved settings, empty storage and game commands disabled. After initial sample events, the host sends `Preview` to that instance. Only the selected plugin has a preview. **Replay animation** creates a fresh instance and runs the same events with the selected animation profile. The preview has no game connection or continuous update loop. Closing Settings or switching pages stops its effects. Competitive and `--no-motion` keep previews static.
+Settings renders your widget directly. No preview image is required. It creates a temporary instance with your saved settings, empty storage and game commands disabled. After initial sample events, the host sends `Preview` to that instance. Only the selected plugin has a preview. The preview has no game connection or continuous update loop. Closing Settings or switching pages stops its effects. Competitive and `--no-motion` keep previews static.
 
 Use the optional handler below to show a state that needs more than a single match snapshot. Developer mode calls the same handler and keeps the widget running so you can test animations and events.
 

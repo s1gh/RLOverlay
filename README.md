@@ -10,10 +10,11 @@ A customizable Rocket League overlay for **Windows and Linux**. Track live match
 
 ## What's on the HUD
 
-**Scoreboard** puts the clock, score, team shots and saves at the top center. Its goal timeline highlights the latest scorer, time and speed. **Shot Tracker** also shows each team's share of shots. Both widgets start enabled.
+**Scoreboard** puts the clock, score, team shots and saves at the top center. Its goal timeline highlights the latest scorer, time and speed. Scoreboard is the only plugin enabled by default.
 
-In **Settings → Plugins**, choose when each [widget](docs/widgets.md) appears and enable any of the five optional widgets.
+In **Settings → Plugins**, choose when each [widget](docs/widgets.md) appears and enable any of the six optional widgets.
 
+- **Shot Tracker** shows each team's share of shots.
 - **[Bingo](docs/widgets.md#bingo)** lets friends race, share a card or play Lockout on a self-hosted server.
 - **Velocity** shows live and peak ball speed and the fastest goal.
 - **Demolition Derby** tracks demolitions, combos, and personal bests.
@@ -56,7 +57,7 @@ RLOverlay connects to Rocket League's [Stats API](https://www.rocketleague.com/d
 
 1. [Enable the Stats API](docs/setup.md) and restart Rocket League. On Windows, use borderless or windowed mode.
 2. Launch `.\build-msvc\Release\rloverlay.exe` on Windows or `./build/rloverlay` on Linux.
-3. Enter Free Play and [select your account](docs/setup.md#select-your-account) to enable personal stats. Start a match to see the default widgets.
+3. Enter Free Play and [select your account](docs/setup.md#select-your-account) to enable personal stats. Start a match to see the scoreboard.
 
 If the HUD doesn't appear, check [game focus](docs/overlay.md#game-focus) and [monitor selection](docs/overlay.md#monitor-selection).
 

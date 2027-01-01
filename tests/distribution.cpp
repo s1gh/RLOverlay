@@ -284,7 +284,7 @@ int main(int argc, char **argv) {
     updates.download(updates.registry.value("starter"));
     wait();
     CHECK(updates.count() == 2 && read(store + "/starter.rlplugin") == first);
-    CHECK(!updates.actionIssue.isEmpty());
+    CHECK(!updates.actionIssue.isEmpty() && updates.action.id == "starter");
     responses[release.url.toString()] = newer;
     updates.download(updates.registry.value("starter"));
     wait();

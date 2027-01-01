@@ -3,18 +3,24 @@
 #include "console.h"
 #include "feed.h"
 #include "hyprfocus.h"
+#include "launcher.h"
 #include "layout.h"
 #include "platform.h"
 #include "plugin.h"
+#include "plugins.h"
 #include "settings.h"
+#include "settingscontrols.h"
 #include "setupview.h"
+#include "updates.h"
 #include <QApplication>
 #include <QFileInfo>
 #include <QGraphicsOpacityEffect>
+#include <QJsonArray>
 #include <QLayout>
-#include "launcher.h"
 #include <QStandardPaths>
+#include <QTemporaryDir>
 #include <QTimeLine>
+#include <QWebSocketServer>
 #ifdef Q_OS_WIN
 #include <QPainter>
 #include <QStyleOptionFocusRect>
@@ -290,7 +296,7 @@ static void testSettings(Focus::Gate &gate, Console *console) {
   click("motion-balanced");
   click("page-0");
   click("plugin-demos");
-  click("replayPreview");
+  CHECK(!panel->findChild<QPushButton *>("replayPreview"));
   CHECK(!panel->grab().isNull());
   click("page-1");
   click("motion-competitive");
@@ -338,8 +344,21 @@ static void testSettings(Focus::Gate &gate, Console *console) {
   };
   const auto initialLayout = previewLayout();
   const auto previewFrame = stage()->geometry();
-  // The preview is a child of Settings. Inspect its effects independently of
-  // the HUD.
+  // Effects require a visible parent when the sample events arrive.
+  // Exercise them independently of the settings page's initial layout.
+  QTemporaryDir previewDir;
+  CHECK(previewDir.isValid());
+  Api sample;
+  sample.state = Feed::sample(87);
+  sample.me = sample.state["Players"].toArray().first().toObject();
+  sample.player = sample.me["PrimaryId"].toString();
+  sample.opponents = {{"Epic|456|0", 3}};
+  sample.phase = "live";
+  sample.mode = "match";
+  Motion previewMotion;
+  previewMotion.setProfile("balanced");
+  Plugins previews(QDir("plugins"), previewDir.filePath("plugins.json"), sample,
+                   previewMotion, {});
   const QMap<QString, QString> animated{{"demos", "combo"},
                                         {"scoreboard", "blue"},
                                         {"shots", "left"},
@@ -351,21 +370,25 @@ static void testSettings(Focus::Gate &gate, Console *console) {
       qWarning() << id << "preview layout changed from" << initialLayout
                  << "to" << previewLayout();
     CHECK(stage()->geometry() == previewFrame);
-    click("replayPreview");
-    auto *field = stage()->findChild<QLabel *>(label);
+    CHECK(stage()->findChild<QLabel *>(label));
+    auto animatedSample =
+        previews.makePreview(id, sample, previewMotion, stage());
+    auto *field = animatedSample->findChild<QLabel *>(label);
     CHECK(field && field->graphicsEffect() &&
           field->graphicsEffect()->isEnabled());
   }
   click("plugin-session");
   CHECK(stage() && stage()->geometry() == previewFrame && !plugin("session"));
-  click("replayPreview");
   auto *streak = stage()->findChild<QLabel *>("streak");
   CHECK(streak && streak->text() == "5");
-  auto *impact = dynamic_cast<LabelEffect *>(streak->graphicsEffect());
+  auto animatedSession =
+      previews.makePreview("session", sample, previewMotion, stage());
+  auto *impact = dynamic_cast<LabelEffect *>(
+      animatedSession->findChild<QLabel *>("streak")->graphicsEffect());
   CHECK(impact && impact->preset == Preset::Bounce && impact->isEnabled());
   CHECK(QTest::qWaitFor([impact] { return !impact->isEnabled(); }, 1500));
   CHECK(!plugin("session"));
-  click("replayPreview");
+  animatedSession.reset();
   QPointer<QWidget> old = stage();
   click("page-1");
   CHECK(!old || !old->isVisible());
@@ -762,12 +785,90 @@ static void testDemoStreak() {
   }
 }
 
+static void testUpdates(Launcher *launcher) {
+  QTemporaryDir temp;
+  Api api;
+  Motion motion;
+  Plugins plugins(QDir("plugins"), temp.filePath("config.json"), api, motion,
+                  {}, temp.filePath("store"));
+  Updates updates(plugins);
+  updates.lastCheck = QDateTime::currentDateTime();
+  updates.app.version = qApp->applicationVersion();
+  updates.app.repository = "s1gh/RLOverlay";
+  Release velocity;
+  velocity.id = "velocity";
+  velocity.version = "1.0.2";
+  velocity.repository = updates.app.repository;
+  if (!velocity.newerThan(plugins.catalog().value(velocity.id).version))
+    velocity.version = "999.0.0";
+  updates.registry.insert(velocity.id, velocity);
+
+  // Render deterministic responses in the real launcher without starting
+  // transfers.
+  auto *area = launcher->options->findChild<QScrollArea *>();
+  auto *original = area->takeWidget();
+  QString requested;
+  auto render = [&] {
+    auto *page = new QWidget;
+    auto *body = new QVBoxLayout(page);
+    body->setContentsMargins(0, 20, 0, 20);
+    SettingsControls::updateContent(body, updates, plugins,
+                                    *window<Console>()->appearance().theme,
+                                    [&](Release r) { requested = r.id; });
+    body->addStretch();
+    area->setWidget(page);
+    page->show();
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::LayoutRequest);
+    return page;
+  };
+  auto *page = render();
+  CHECK(page->findChild<QPushButton *>("update-velocity"));
+  CHECK(page->findChild<QPushButton *>("source-velocity"));
+  CHECK(area->horizontalScrollBar()->maximum() == 0);
+  if (auto path = qEnvironmentVariable("TEST_UPDATES_PNG"); !path.isEmpty())
+    CHECK(launcher->grab().save(path));
+  CHECK(page->findChild<QLabel *>("releaseName")->text() == "Velocity");
+  auto *toggle = page->findChild<QPushButton *>("showVersions");
+  toggle->click();
+  CHECK(page->findChild<QWidget *>("installedVersions")->isVisible());
+  updates.action = velocity;
+  updates.actionIssue = "Checksum mismatch";
+  Release optional = velocity;
+  optional.id = "starter";
+  updates.registry.insert(optional.id, optional);
+  page = render();
+  CHECK(page->findChild<QLabel *>("updateIssue")->text() ==
+        updates.actionIssue);
+  CHECK(page->findChild<QLabel *>("updateSummary")->text() ==
+        "One update available");
+  page->findChild<QPushButton *>("update-starter")->click();
+  CHECK(requested == optional.id);
+  updates.action = {};
+  updates.actionIssue.clear();
+  for (int i = 0; i < 12; ++i) {
+    optional.id = "example-" + QString::number(i);
+    updates.registry.insert(optional.id, optional);
+  }
+  page = render();
+  CHECK(area->verticalScrollBar()->maximum() > 0);
+  CHECK(area->horizontalScrollBar()->maximum() == 0);
+  updates.checking = true;
+  CHECK(updates.count() == 0);
+  page = render();
+  CHECK(!page->findChild<QWidget *>("pendingReleases"));
+  CHECK(!page->findChild<QWidget *>("availableReleases"));
+  area->setWidget(original);
+  original->show();
+}
+
 void Focus::watch(QObject &owner, Gate &gate) {
   if (qEnvironmentVariableIsSet("TEST_LAUNCHER")) {
     auto *launcher = window<Launcher>();
     CHECK(launcher && launcher->isVisible() && !registered);
     const auto initialSize = Settings::preferredSize.boundedTo(
         launcher->screen()->availableGeometry().size() - QSize(20, 50));
+    CHECK(launcher->minimumSize() == initialSize);
+    launcher->resize(initialSize - QSize(100, 100));
     CHECK(launcher->size() == initialSize);
     CHECK(launcher->windowFlags().testFlag(Qt::WindowMaximizeButtonHint));
     CHECK(!launcher->windowIcon().pixmap(32).isNull());
@@ -899,7 +1000,16 @@ void Focus::watch(QObject &owner, Gate &gate) {
       enableBingo->click();
     CHECK(options->findChild<QLineEdit *>("bingoUrl"));
     CHECK(options->findChild<QPushButton *>("joinBingo"));
-    CHECK(options->findChild<QPushButton *>("bingo-coop"));
+    auto *coop = options->findChild<QPushButton *>("bingo-coop");
+    auto *versus = options->findChild<QPushButton *>("bingo-versus");
+    auto *lockout = options->findChild<QPushButton *>("bingo-lockout");
+    auto *create = options->findChild<QPushButton *>("createBingo");
+    CHECK(coop && versus && lockout && create && coop->isChecked());
+    versus->click();
+    CHECK(!coop->isChecked() && versus->isChecked() && !lockout->isChecked());
+    lockout->click();
+    CHECK(!versus->isChecked() && lockout->isChecked() && create->isVisible());
+    CHECK(lockout->text().contains("✓") && !versus->text().contains("✓"));
     if (auto path = qEnvironmentVariable("TEST_BINGO_PNG"); !path.isEmpty()) {
       QCoreApplication::processEvents();
       CHECK(launcher->grab().save(path));
@@ -921,13 +1031,41 @@ void Focus::watch(QObject &owner, Gate &gate) {
     auto *check = options->findChild<QPushButton *>("checkUpdates");
     CHECK(!home->isVisible() && check && check->window() == launcher);
     CHECK(options->size() == resized && launcher->size() == resized);
+    launcher->resize(initialSize);
+    testUpdates(launcher);
+    launcher->resize(resized);
     options->findChild<QPushButton *>("done")->click();
     CHECK(home->isVisible() && launcher->size() == resized);
     launcher->findChild<QPushButton *>("minimize")->click();
     CHECK(launcher->isMinimized() || !launcher->isVisible());
     launcher->restore();
     CHECK(launcher->isVisible() && !launcher->isMinimized());
-    QTimer::singleShot(0, qApp, &QCoreApplication::quit);
+    // The live feed starts after Focus::watch returns. Exercise both states
+    // with a loopback Stats API when the test environment allows sockets.
+    QTimer::singleShot(0, launcher, [=] {
+      QWebSocketServer api("Test Stats API", QWebSocketServer::NonSecureMode);
+      if (api.listen(QHostAddress::LocalHost, 0)) {
+        const auto waiting = dot->grab().toImage().pixelColor(8, 8);
+        badge->click();
+        input->setText(QString::number(api.serverPort()));
+        savePort->click();
+        CHECK(
+            QTest::qWaitFor([&] { return hasText("status", "Connected to"); }));
+        CHECK(pulse->state() == QTimeLine::NotRunning);
+        const auto green = dot->grab().toImage().pixelColor(8, 8);
+        CHECK(green.green() > green.red() && green.green() > green.blue());
+        if (auto path = qEnvironmentVariable("TEST_CONNECTED_PNG");
+            !path.isEmpty())
+          CHECK(launcher->grab().save(path));
+        badge->click();
+        input->setText("49124");
+        savePort->click();
+        CHECK(QTest::qWaitFor([&] { return hasText("status", "Connecting"); }));
+        CHECK(dot->grab().toImage().pixelColor(8, 8) == waiting);
+        CHECK((pulse->state() == QTimeLine::Running) == motion);
+      }
+      qApp->quit();
+    });
     return;
   }
   if (qEnvironmentVariableIsSet("TEST_CHAT")) {
@@ -1104,6 +1242,7 @@ void Focus::watch(QObject &owner, Gate &gate) {
     // A new HUD window must not remap the console or interrupt typing.
     QSignalSpy remapped(console->window()->windowHandle(),
                         &QWindow::visibleChanged);
+    enter("plugin.enable shots");
     for (const auto &command : {"plugin.reload shots", "plugin.reload"}) {
       enter(command);
       hud = window<Plugin>();

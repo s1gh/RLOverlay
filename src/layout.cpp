@@ -371,7 +371,11 @@ void Editor::paintEvent(QPaintEvent *event) {
   QColor shade(theme.base), grid(theme.muted);
   shade.setAlpha(132);
   grid.setAlpha(55);
+  // Replace the previous frame in the dirty region. Blending the translucent
+  // shade over a reused buffer leaves old widgets and controls visible.
+  p.setCompositionMode(QPainter::CompositionMode_Source);
   p.fillRect(event->rect(), shade);
+  p.setCompositionMode(QPainter::CompositionMode_SourceOver);
   const QColor accent(theme.accent);
   p.setPen(grid);
   // Keep the grid anchored to the screen even for a small partial repaint.

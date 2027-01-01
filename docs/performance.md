@@ -42,7 +42,7 @@ To reprint a completed benchmark with the current report format, use `python too
 
 The overlay table shows medians of per-trial measurements. Peak dispatch is the slowest measured event across all rounds. Paints per second count repaints across all widgets. The display comparison lists each field that changed, so a change in the reported reasons for blocking direct scanout can be distinguished from a change in the actual scanout target.
 
-The offscreen check uses the default widgets and keeps its settings in the benchmark output directory. You can run it without a desktop or game.
+The offscreen check uses the default scoreboard and keeps its settings in the benchmark output directory. You can run it without a desktop or game.
 
 ```sh
 python tools/benchmark.py --offscreen --rounds 1 --seconds 5 --warmup 1

@@ -8,6 +8,7 @@
     "goalReplay": true
   },
   "name": "Shot Tracker",
+  "enabled": false,
   "description": "Shot totals and shot share by team",
   "x": 28,
   "y": 230,

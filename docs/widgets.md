@@ -8,7 +8,7 @@ Run commands from the repository root. In Windows PowerShell with the Visual Stu
 
 Enable **Plugins → Bingo** in the launcher. Select your Rocket League account for automatic tracking. All players need the same [Bingo server](../server/README.md). Enter its public address, for example `wss://your-host/v1/ws`, and a display name. The launcher remembers both locally. A first-run address can also be supplied in `RLO_BINGO_URL`. For development on the same PC use `ws://127.0.0.1:3000/v1/ws`.
 
-Choose **Co-op**, **Versus** or **Lockout** to create a room. Share the six-character code with friends. They enter the code and click **Join room**. Once everyone is present, the host selects **Start game** before queuing for a new Rocket League match.
+Choose **Co-op**, **Versus** or **Lockout**, then click **Create room**. Share the six-character code with friends. They enter the code and click **Join room**. Once everyone is present, the host selects **Start game** before queuing for a new Rocket League match.
 
 - Co-op pools progress for two or three players. A shared win counts once. A square marked * must be completed by one player in one match.
 - Versus gives two players identical layouts and independent progress. In both Versus and Co-op, a row, column or diagonal wins.
@@ -28,7 +28,7 @@ The overlay uses the most recent match clock when a goal arrives. Joining mid-ma
 
 ## Try all six widgets
 
-Scoreboard (`scoreboard`) and Shot Tracker (`shots`) start enabled. Scoreboard appears when the match clock and both scores arrive. During goal replays, Shot Tracker keeps the last live shot totals for blue and orange, and Déjà Vu keeps the last live roster until play resumes.
+Only Scoreboard (`scoreboard`) starts enabled. Turn on Shot Tracker (`shots`) in **Settings → Plugins** to see shot share. Scoreboard appears when the match clock and both scores arrive. During goal replays, Shot Tracker keeps the last live shot totals for blue and orange, and Déjà Vu keeps the last live roster until play resumes.
 
 By default all six widgets hide when the match ends. Session Tracker still records results while hidden. To preview the optional widgets with simulated data, run the following from the project directory.
 

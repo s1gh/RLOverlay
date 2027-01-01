@@ -91,6 +91,7 @@ static void testVisibilityPreferences() {
   const QJsonObject changes{{"match", false}, {"postMatch", true}};
   {
     Plugins host(root, path, api, motion, {});
+    CHECK(host.load("shots", true).isEmpty());
     CHECK(host.load("velocity", true).isEmpty());
     auto *v = host.find("velocity");
     CHECK(v && v->visibleInMatch());
@@ -145,9 +146,9 @@ static void testVisibilityPreferences() {
   // A failed save must leave the running widget and its preferences intact.
   Plugins blocked(root, path + "/blocked.json", api, motion, {});
   CHECK(blocked.load().isEmpty());
-  CHECK(!blocked.saveVisibility("shots", {{"match", false}}).isEmpty());
-  CHECK(blocked.find("shots")->visibleInMatch());
-  CHECK(blocked.find("shots")->visibilityOptions().overrides.isEmpty());
+  CHECK(!blocked.saveVisibility("scoreboard", {{"match", false}}).isEmpty());
+  CHECK(blocked.find("scoreboard")->visibilityOptions().enabled("match"));
+  CHECK(blocked.find("scoreboard")->visibilityOptions().overrides.isEmpty());
 }
 
 int main(int argc, char **argv) {
@@ -307,7 +308,9 @@ int main(int argc, char **argv) {
   {
     Plugins m(QDir("plugins"), file, api, motion, {});
     CHECK(m.load().isEmpty());
-    CHECK(m.active.size() == 2 && m.commands().isEmpty());
+    CHECK(m.active.size() == 1 && m.find("scoreboard") &&
+          m.commands().isEmpty());
+    CHECK(m.execute("plugin.enable shots") == "Enabled shots");
     auto *original = m.active.front().get();
     api.mode = "match";
     api.phase = "paused";
@@ -419,7 +422,7 @@ int main(int argc, char **argv) {
   }
   {
     Plugins m(QDir("plugins"), file, api, motion, {});
-    CHECK(m.load().isEmpty() && m.active.size() == 2);
+    CHECK(m.load().isEmpty() && m.active.size() == 1 && m.find("scoreboard"));
     CHECK(m.execute("plugin.data rivals").contains("0 saved"));
   }
 

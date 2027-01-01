@@ -31,8 +31,9 @@ Launcher::Launcher(Overlay &session) : app(session) {
   options = new Settings(session, this, dashboard());
   box->addWidget(options);
   const auto available = screen()->availableGeometry().size() - QSize(20, 50);
-  resize(Settings::preferredSize.boundedTo(available));
-  setMinimumSize(QSize(780, 520).boundedTo(size()));
+  const auto initialSize = Settings::preferredSize.boundedTo(available);
+  setMinimumSize(initialSize);
+  resize(initialSize);
 
   tray.setIcon(windowIcon());
   tray.setContextMenu(&menu);
@@ -372,7 +373,7 @@ void Launcher::refreshStatus() {
   if (!port->isChecked())
     detail->setText(online ? app.rate.description(app.metrics.elapsed())
                            : "Make sure the Stats API is enabled in Rocket League.");
-  pulse->setState(QColor(online ? theme->accent : theme->warning),
+  pulse->setState(QColor(online ? theme->success : theme->warning),
                   !online && !app.noMotion);
   const auto count = app.manager.active.size();
   plugins->setText(QString("%1 enabled").arg(count));

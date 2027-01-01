@@ -35,6 +35,8 @@ public:
   QDateTime lastCheck;
   bool checking = false;
   Release app;
+  // Identifies the row receiving download, installation or retry feedback.
+  Release action;
   QMap<QString, Release> registry;
   std::function<void(bool)> changed;
   std::function<bool(QProcess &)> launch;

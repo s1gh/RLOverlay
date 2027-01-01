@@ -220,18 +220,6 @@ void Settings::pluginPage(QVBoxLayout *body) {
   // Keep the preview frame stable when switching plugins or toggling options.
   preview->setFixedHeight(height() < 630 ? 248 : 272);
   details->addWidget(preview);
-  if (sample.error.isEmpty()) {
-    views->addWidget(label(QString("%1 × %2 px")
-                               .arg(sample.original.width())
-                               .arg(sample.original.height()),
-                           "hint"));
-    if (app.motion)
-      views->addWidget(button(
-          "▶   Replay animation", "replayPreview",
-          [preview] { preview->replay(); }, "quiet"));
-    else
-      views->addWidget(label("Animations off", "hint"));
-  }
   if (!plugin) {
     if (!sample.settings.isEmpty())
       details->addWidget(

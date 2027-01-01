@@ -258,7 +258,11 @@ void Updates::get(QUrl url, int limit, Callback callback, int redirects) {
 }
 
 int Updates::count() const {
+  if (checking)
+    return 0;
   int n = app.newerThan(QCoreApplication::applicationVersion());
+  if (plugins.storePath().isEmpty())
+    return n;
   if (!registry.isEmpty()) {
     const auto installed = plugins.catalog();
     for (const auto &r : registry)
@@ -291,6 +295,7 @@ void Updates::check() {
   if (busy())
     return;
   checking = true;
+  action = {};
   actionIssue.clear();
   appIssue.clear();
   registryIssue.clear();
@@ -350,6 +355,7 @@ void Updates::download(Release r) {
     return;
   pending = 1;
   actionIssue.clear();
+  action = r;
   status = "Downloading " + r.filename + "...";
   if (changed)
     changed(false);
@@ -437,6 +443,7 @@ void Updates::installApp() {
       !app.newerThan(QCoreApplication::applicationVersion()))
     return;
   const auto kind = platform();
+  action = app;
   actionIssue.clear();
   QString parent;
   if (kind == "linux") {

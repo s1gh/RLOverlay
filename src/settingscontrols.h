@@ -9,7 +9,13 @@
 #include <functional>
 #include <memory>
 
+class Updates;
+class Plugins;
+struct Release;
+
 namespace SettingsControls {
+void updateContent(QVBoxLayout *body, Updates &updates, const Plugins &plugins,
+                   const Theme &theme, std::function<void(Release)> install);
 QIcon switchIcon(const Theme &theme);
 QPushButton *enableSwitch(const Theme &theme, const QString &id,
                           const QString &name, bool enabled,
