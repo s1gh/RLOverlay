@@ -1,6 +1,6 @@
 record Square(string Label, string Stat, int Target, bool SingleMatch = false,
               string? ShortLabel = null, bool Enabled = true, string? Category = null,
-              int Difficulty = 2, int MinTeamSize = 1, string? Detect = null);
+              int Difficulty = 2, int MinTeamSize = 1, string? Detect = null, string? Group = null);
 record Stats(int Goals, int Assists, int Saves, int Shots, int Demos, int Score, bool Won, bool Overtime)
 {
     public int Value(string stat) => stat switch {

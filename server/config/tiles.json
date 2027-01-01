@@ -1,128 +1,844 @@
 [
-  {"label": "Score a goal", "stat": "goals", "target": 1, "difficulty": 1},
-  {"label": "Score 3 goals", "stat": "goals", "target": 3},
-  {"label": "Hat trick", "stat": "goals", "target": 3, "singleMatch": true, "difficulty": 3},
-  {"label": "Score 10 goals", "stat": "goals", "target": 10, "difficulty": 3},
-  {"label": "Score twice in a match", "stat": "goals", "target": 2, "singleMatch": true},
-  {"label": "Get an assist", "stat": "assists", "target": 1, "difficulty": 1},
-  {"label": "2 assists in a match", "stat": "assists", "target": 2, "singleMatch": true},
-  {"label": "5 assists", "stat": "assists", "target": 5, "difficulty": 3},
-  {"label": "Get 3 assists", "stat": "assists", "target": 3},
-  {"label": "3 saves in a match", "stat": "saves", "target": 3, "singleMatch": true, "difficulty": 3},
-  {"label": "Make 7 saves", "stat": "saves", "target": 7},
-  {"label": "Make 4 saves", "stat": "saves", "target": 4, "difficulty": 1},
-  {"label": "Make 2 saves in a match", "stat": "saves", "target": 2, "singleMatch": true},
-  {"label": "Take 12 shots", "stat": "shots", "target": 12},
-  {"label": "5 shots in a match", "stat": "shots", "target": 5, "singleMatch": true, "difficulty": 3},
-  {"label": "Take 8 shots", "stat": "shots", "target": 8},
-  {"label": "Take 3 shots in a match", "stat": "shots", "target": 3, "singleMatch": true, "difficulty": 1},
-  {"label": "Get a demo", "stat": "demos", "target": 1, "difficulty": 1},
-  {"label": "2 demos in a match", "stat": "demos", "target": 2, "singleMatch": true},
-  {"label": "Get 5 demos", "stat": "demos", "target": 5, "difficulty": 3},
-  {"label": "Get 3 demos", "stat": "demos", "target": 3},
-  {"label": "500 points in a match", "stat": "score", "target": 500, "singleMatch": true},
-  {"label": "Earn 1500 points", "stat": "score", "target": 1500},
-  {"label": "Earn 1200 points", "stat": "score", "target": 1200, "difficulty": 1},
-  {"label": "Earn 700 points in a match", "stat": "score", "target": 700, "singleMatch": true, "difficulty": 3},
-  {"label": "Win twice", "stat": "wins", "target": 2},
-  {"label": "Win 3 matches", "stat": "wins", "target": 3, "difficulty": 3},
-  {"label": "Win in overtime", "stat": "otWins", "target": 1, "difficulty": 3},
-  {"label": "Stay bumper to bumper with another car in Rule 1", "stat": "manual", "target": 1, "shortLabel": "Rule 1", "category": "wild"},
-  {"label": "Score off your own backboard rebound before the ball lands", "stat": "manual", "target": 1, "shortLabel": "Double\ntap", "category": "wild", "difficulty": 3},
-  {"label": "Fake an opponent", "stat": "manual", "target": 1, "shortLabel": "Fake a\nrival", "category": "play"},
-  {"label": "Bump the keeper out of the way for a goal", "stat": "manual", "target": 1, "shortLabel": "Bump\ngoal", "category": "finish"},
-  {"label": "Spot two cars with the same body and decal", "stat": "manual", "target": 1, "shortLabel": "Matching\ncars", "category": "garage", "difficulty": 1},
-  {"label": "Watch two cars go for the same ball and both miss", "stat": "manual", "target": 1, "shortLabel": "Double\nwhiff", "category": "moment"},
-  {"label": "See an open net miss", "stat": "manual", "target": 1, "shortLabel": "Open net\nmiss", "category": "moment", "difficulty": 1},
-  {"label": "Score from the wall", "stat": "manual", "target": 1, "shortLabel": "Wall goal", "category": "finish", "difficulty": 3},
-  {"label": "Win a kickoff straight into the other half", "stat": "manual", "target": 1, "shortLabel": "Win a\nkickoff", "category": "play", "difficulty": 1},
-  {"label": "Pinch the ball against a wall", "stat": "manual", "target": 1, "shortLabel": "Wall\npinch", "category": "play"},
-  {"label": "Hit the crossbar", "stat": "manual", "target": 1, "shortLabel": "Crossbar", "category": "play", "difficulty": 1, "detect": "crossbar"},
-  {"label": "Steal a full corner boost from the other team", "stat": "manual", "target": 1, "shortLabel": "Boost\nsteal", "category": "play", "difficulty": 1},
-  {"label": "Score with zero boost left", "stat": "manual", "target": 1, "shortLabel": "No boost\ngoal", "category": "finish", "difficulty": 3},
-  {"label": "Beat a defender with a flick", "stat": "manual", "target": 1, "shortLabel": "Flick past\na rival", "category": "play"},
-  {"label": "Make a save on the goal line", "stat": "manual", "target": 1, "shortLabel": "Goal line\nsave", "category": "play"},
-  {"label": "Get demolished", "stat": "manual", "target": 1, "shortLabel": "Get\ndemoed", "category": "moment", "difficulty": 1, "detect": "demolished"},
-  {"label": "Clear the ball off your backboard", "stat": "manual", "target": 1, "shortLabel": "Backboard\nclear", "category": "play", "difficulty": 1},
-  {"label": "Keep the ball up at zero seconds", "stat": "manual", "target": 1, "shortLabel": "Keep up\nat 0:00", "category": "play"},
-  {"label": "Score an aerial goal", "stat": "manual", "target": 1, "shortLabel": "Aerial\ngoal", "category": "finish", "detect": "aerial"},
-  {"label": "Knock another car into the ball to score", "stat": "manual", "target": 1, "shortLabel": "Pool shot", "category": "wild", "difficulty": 3, "detect": "poolShot"},
-  {"label": "Carry the ball on your roof", "stat": "manual", "target": 1, "shortLabel": "Roof\ndribble", "category": "play"},
-  {"label": "Land a wave dash", "stat": "manual", "target": 1, "shortLabel": "Wave dash", "category": "play"},
-  {"label": "See two cars lock wheels in midair", "stat": "manual", "target": 1, "shortLabel": "Midair\ncrash", "category": "moment", "difficulty": 1},
-  {"label": "Spot a shot that hits both posts", "stat": "manual", "target": 1, "shortLabel": "Both posts", "category": "wild", "difficulty": 3},
-  {"label": "Score the first goal of a match", "stat": "manual", "target": 1, "shortLabel": "First\ngoal", "category": "finish", "difficulty": 1, "detect": "firstGoal"},
-  {"label": "Score from your own half", "stat": "manual", "target": 1, "shortLabel": "Own half\ngoal", "category": "finish"},
-  {"label": "Score off the inside of a post", "stat": "manual", "target": 1, "shortLabel": "Post and\nin", "category": "finish"},
-  {"label": "Score a redirect", "stat": "manual", "target": 1, "shortLabel": "Redirect\ngoal", "category": "finish", "difficulty": 3},
-  {"label": "Earn a backwards goal", "stat": "manual", "target": 1, "shortLabel": "Reverse\ngoal", "category": "finish", "difficulty": 3, "detect": "backwards"},
-  {"label": "Score a rebound off a save", "stat": "manual", "target": 1, "shortLabel": "Rebound\ngoal", "category": "finish", "difficulty": 1},
-  {"label": "See the trailing team equalize with under 10 seconds left", "stat": "manual", "target": 1, "shortLabel": "Late\ntie", "category": "moment"},
-  {"label": "Score while the clock reads 0:00", "stat": "manual", "target": 1, "shortLabel": "0:00\ngoal", "category": "wild", "difficulty": 3},
-  {"label": "Score a goal faster than 100 km/h", "stat": "manual", "target": 1, "shortLabel": "Goal over\n100 km/h", "category": "finish", "detect": "fastGoal"},
-  {"label": "Spot a player with TTV in their name", "stat": "manual", "target": 1, "shortLabel": "TTV\nname", "category": "garage"},
-  {"label": "See a car fly right past the ball on an aerial", "stat": "manual", "target": 1, "shortLabel": "Aerial\nwhiff", "category": "moment", "difficulty": 1},
-  {"label": "See a shot hit the underside of the bar and go in", "stat": "manual", "target": 1, "shortLabel": "Bar down", "category": "moment"},
-  {"label": "Stop a shot with no boost left", "stat": "manual", "target": 1, "shortLabel": "No boost\nsave", "category": "play"},
-  {"label": "Make a save while driving backwards", "stat": "manual", "target": 1, "shortLabel": "Reverse\nsave", "category": "play", "difficulty": 3},
-  {"label": "See a player make a save and score at the other end before anyone touches it", "stat": "manual", "target": 1, "shortLabel": "Save to\ngoal", "category": "wild", "difficulty": 3},
-  {"label": "See a player miss the ball on kickoff", "stat": "manual", "target": 1, "shortLabel": "Kickoff\nwhiff", "category": "moment", "difficulty": 1},
-  {"label": "Spot a player using a Merc", "stat": "manual", "target": 1, "shortLabel": "Merc", "category": "garage"},
-  {"label": "See a goal at 25 km/h or slower", "stat": "manual", "target": 1, "shortLabel": "Slow\nroller", "category": "moment", "difficulty": 3, "detect": "slowGoal"},
-  {"label": "See an opponent leave before the final whistle", "stat": "manual", "target": 1, "shortLabel": "Early\nexit", "category": "moment", "difficulty": 1},
-  {"label": "Carry the ball through the air with three touches before landing", "stat": "manual", "target": 1, "shortLabel": "Air\ndribble", "category": "wild", "difficulty": 3},
-  {"label": "See a player score while sliding upside down", "stat": "manual", "target": 1, "shortLabel": "Turtle\ngoal", "category": "wild", "difficulty": 3, "detect": "turtle"},
-  {"label": "Spot a player wearing a crown topper", "stat": "manual", "target": 1, "shortLabel": "Crown\ntopper", "category": "garage"},
-  {"label": "See a player backflip by accident under a high ball", "stat": "manual", "target": 1, "shortLabel": "Backflip\nmiss", "category": "moment", "difficulty": 1},
-  {"label": "See the ball go in just after the scorer gets demolished", "stat": "manual", "target": 1, "shortLabel": "Ghost\ngoal", "category": "wild", "difficulty": 3},
-  {"label": "Dodge an incoming demolition by jumping", "stat": "manual", "target": 1, "shortLabel": "Jump a\ndemo", "category": "play"},
-  {"label": "See a match reach a 7–1 scoreline", "stat": "manual", "target": 1, "shortLabel": "7–1\nscore", "category": "wild", "difficulty": 3, "detect": "sevenOne"},
-  {"label": "Grab the full boost pad in your own corner just before an opponent", "stat": "manual", "target": 1, "shortLabel": "Deny\nboost", "category": "play"},
-  {"label": "See every player using the same car body", "stat": "manual", "target": 1, "shortLabel": "All one\ncar", "category": "garage", "difficulty": 3},
-  {"label": "Leave the kickoff with the ball stopped in the center circle", "stat": "manual", "target": 1, "shortLabel": "Dead\nkickoff", "category": "play"},
-  {"label": "See a car sit still until after the first kickoff touch", "stat": "manual", "target": 1, "shortLabel": "AFK\nstart", "category": "moment", "difficulty": 1},
-  {"label": "See a goal within five seconds of kickoff", "stat": "manual", "target": 1, "shortLabel": "5s goal", "category": "moment", "difficulty": 1},
-  {"label": "See a player get demolished on kickoff", "stat": "manual", "target": 1, "shortLabel": "Kickoff\ndemo", "category": "moment", "difficulty": 3},
-  {"label": "See a player score an own goal", "stat": "manual", "target": 1, "shortLabel": "Own goal", "category": "moment", "difficulty": 1, "detect": "ownGoal"},
-  {"label": "See a ball roll across the goal line without going in", "stat": "manual", "target": 1, "shortLabel": "Goal line\nroll", "category": "moment"},
-  {"label": "See two cars get demolished within three seconds", "stat": "manual", "target": 1, "shortLabel": "Two cars\ndemoed", "category": "wild", "difficulty": 3},
-  {"label": "See a kickoff send the ball straight into the ceiling", "stat": "manual", "target": 1, "shortLabel": "Sky high\nkickoff", "category": "moment"},
-  {"label": "See overtime last at least one minute", "stat": "manual", "target": 1, "shortLabel": "60s of\nOT", "category": "moment"},
-  {"label": "Win without conceding a goal", "stat": "manual", "target": 1, "shortLabel": "Clean\nsheet", "category": "play", "difficulty": 3, "detect": "shutout"},
-  {"label": "Come back from two goals down to tie the game", "stat": "manual", "target": 1, "shortLabel": "Tie from\n2 down", "category": "moment", "difficulty": 3, "detect": "comeback"},
-  {"label": "Finish a match as MVP", "stat": "manual", "target": 1, "shortLabel": "Match\nMVP", "category": "play", "detect": "mvp", "minTeamSize": 2},
-  {"label": "Spot a car with a flag on its antenna", "stat": "manual", "target": 1, "shortLabel": "Flag\ncar", "category": "garage", "difficulty": 1},
-  {"label": "Spot an opponent wearing a halo", "stat": "manual", "target": 1, "shortLabel": "Halo\ntopper", "category": "garage"},
-  {"label": "Spot an opponent driving a Dominus", "stat": "manual", "target": 1, "shortLabel": "Dominus", "category": "garage", "difficulty": 1},
-  {"label": "Spot a player using a car body with an exposed engine", "stat": "manual", "target": 1, "shortLabel": "Exposed\nengine", "category": "garage"},
-  {"label": "Spot an opponent with a tournament winner title", "stat": "manual", "target": 1, "shortLabel": "Tourney\ntitle", "category": "garage", "difficulty": 1},
-  {"label": "See a winning car upside down on the podium", "stat": "manual", "target": 1, "shortLabel": "Upside\ndown win", "category": "garage"},
-  {"label": "Spot a car with a rainbow boost trail", "stat": "manual", "target": 1, "shortLabel": "Rainbow\nboost", "category": "garage"},
-  {"label": "See the other team forfeit with more than two minutes left", "stat": "manual", "target": 1, "shortLabel": "Early\nforfeit", "category": "moment", "difficulty": 3},
-  {"label": "See the ball hit a parked car and change direction", "stat": "manual", "target": 1, "shortLabel": "Parked\ncar hit", "category": "moment"},
-  {"label": "See a player pinch the ball into their own half", "stat": "manual", "target": 1, "shortLabel": "Wrong way\npinch", "category": "moment", "difficulty": 1},
-  {"label": "See the ball bounce over the last defender and roll in", "stat": "manual", "target": 1, "shortLabel": "Bounce\nover", "category": "moment", "difficulty": 1},
-  {"label": "See a player score immediately after respawning from a demo", "stat": "manual", "target": 1, "shortLabel": "Respawn\ngoal", "category": "moment", "difficulty": 3},
-  {"label": "See a goalkeeper bump a shot into their own post and out", "stat": "manual", "target": 1, "shortLabel": "Post\nsave", "category": "moment"},
-  {"label": "See a shot miss because a defender bumps the shooter", "stat": "manual", "target": 1, "shortLabel": "Bump\nsave", "category": "moment"},
-  {"label": "See a player win after trailing in the final minute", "stat": "manual", "target": 1, "shortLabel": "Late\nwin", "category": "moment"},
-  {"label": "See overtime end on the opening kickoff", "stat": "manual", "target": 1, "shortLabel": "Instant\nOT", "category": "moment", "difficulty": 3},
-  {"label": "Earn an Epic Save notification", "stat": "manual", "target": 1, "shortLabel": "Epic\nsave", "category": "play", "difficulty": 1, "detect": "epicSave"},
-  {"label": "Chip the ball over a challenging opponent and regain control", "stat": "manual", "target": 1, "shortLabel": "Chip over", "category": "play"},
-  {"label": "Catch a falling ball on your hood before it bounces", "stat": "manual", "target": 1, "shortLabel": "Hood\ncatch", "category": "play"},
-  {"label": "Make a save after jumping off the wall", "stat": "manual", "target": 1, "shortLabel": "Wall\nsave", "category": "play", "difficulty": 3},
-  {"label": "Score by demolishing the last defender before the ball goes in", "stat": "manual", "target": 1, "shortLabel": "Demo\ngoal", "category": "finish", "difficulty": 3},
-  {"label": "Score with a flick over the goalkeeper", "stat": "manual", "target": 1, "shortLabel": "Flick\ngoal", "category": "finish", "difficulty": 3},
-  {"label": "See a player score directly from a ceiling shot", "stat": "manual", "target": 1, "shortLabel": "Ceiling\nshot", "category": "wild", "difficulty": 3},
-  {"label": "See a player get a flip reset and use it to shoot", "stat": "manual", "target": 1, "shortLabel": "Flip\nreset", "category": "wild", "difficulty": 3},
-  {"label": "See a shot pinched off the floor go into the goal", "stat": "manual", "target": 1, "shortLabel": "Floor\npinch", "category": "wild", "difficulty": 3},
-  {"label": "See two players celebrate a goal with a low five", "stat": "manual", "target": 1, "shortLabel": "Low five", "category": "wild", "difficulty": 3, "detect": "lowFive", "minTeamSize": 2},
-  {"label": "See an opponent send What a save! three times in a row", "stat": "manual", "target": 1, "shortLabel": "Triple\nsave!", "category": "chat", "enabled": false},
-  {"label": "See a player send Sorry! after an own goal", "stat": "manual", "target": 1, "shortLabel": "Sorry!\nown goal", "category": "chat", "enabled": false},
-  {"label": "See both teams send gg after the match", "stat": "manual", "target": 1, "shortLabel": "Both teams\ngg", "category": "chat", "enabled": false},
-  {"label": "See three teammates commit to the same ball", "stat": "manual", "shortLabel": "Triple\ncommit", "target": 1, "category": "moment", "minTeamSize": 3, "difficulty": 2},
-  {"label": "See all three teammates touch the ball on one scoring play", "stat": "manual", "shortLabel": "All three\ntouch", "target": 1, "category": "wild", "minTeamSize": 3, "difficulty": 3},
-  {"label": "Score from a teammate’s pass without a bounce", "stat": "manual", "shortLabel": "Volley\ngoal", "target": 1, "category": "finish", "minTeamSize": 2, "difficulty": 2},
-  {"label": "Pass off the backboard to a teammate who scores", "stat": "manual", "shortLabel": "Backboard\npass", "target": 1, "category": "play", "minTeamSize": 2, "difficulty": 2},
-  {"label": "See teammates collide on kickoff", "stat": "manual", "shortLabel": "Kickoff\ncollision", "target": 1, "category": "moment", "minTeamSize": 2, "difficulty": 1}
+  { "label": "Score a goal", "stat": "goals", "target": 1, "difficulty": 1 },
+  { "label": "Score 3 goals in total", "stat": "goals", "target": 3, "difficulty": 2 },
+  { "label": "Score 2 goals in one match", "stat": "goals", "target": 2, "singleMatch": true, "difficulty": 2 },
+  { "label": "Score 7 goals in total", "stat": "goals", "target": 7, "difficulty": 3 },
+  { "label": "Score 3 goals in one match", "stat": "goals", "target": 3, "singleMatch": true, "difficulty": 3 },
+  { "label": "Get an assist", "stat": "assists", "target": 1, "difficulty": 1 },
+  { "label": "Get 3 assists in total", "stat": "assists", "target": 3, "difficulty": 2 },
+  { "label": "Get 2 assists in one match", "stat": "assists", "target": 2, "singleMatch": true, "difficulty": 2 },
+  { "label": "Get 5 assists in total", "stat": "assists", "target": 5, "difficulty": 3 },
+  { "label": "Get 3 assists in one match", "stat": "assists", "target": 3, "singleMatch": true, "difficulty": 3 },
+  { "label": "Make a save", "stat": "saves", "target": 1, "difficulty": 1 },
+  { "label": "Make 4 saves in total", "stat": "saves", "target": 4, "difficulty": 2 },
+  { "label": "Make 2 saves in one match", "stat": "saves", "target": 2, "singleMatch": true, "difficulty": 2 },
+  { "label": "Make 7 saves in total", "stat": "saves", "target": 7, "difficulty": 3 },
+  { "label": "Make 3 saves in one match", "stat": "saves", "target": 3, "singleMatch": true, "difficulty": 3 },
+  { "label": "Take 3 shots in total", "stat": "shots", "target": 3, "difficulty": 1 },
+  { "label": "Take 8 shots in total", "stat": "shots", "target": 8, "difficulty": 2 },
+  { "label": "Take 3 shots in one match", "stat": "shots", "target": 3, "singleMatch": true, "difficulty": 2 },
+  { "label": "Take 12 shots in total", "stat": "shots", "target": 12, "difficulty": 3 },
+  { "label": "Take 5 shots in one match", "stat": "shots", "target": 5, "singleMatch": true, "difficulty": 3 },
+  { "label": "Get a demo", "stat": "demos", "target": 1, "difficulty": 1 },
+  { "label": "Get 3 demos in total", "stat": "demos", "target": 3, "difficulty": 2 },
+  { "label": "Get 2 demos in one match", "stat": "demos", "target": 2, "singleMatch": true, "difficulty": 2 },
+  { "label": "Get 5 demos in total", "stat": "demos", "target": 5, "difficulty": 3 },
+  { "label": "Get 3 demos in one match", "stat": "demos", "target": 3, "singleMatch": true, "difficulty": 3 },
+  { "label": "Earn at least 500 points in total", "stat": "score", "target": 500, "difficulty": 1 },
+  { "label": "Earn at least 1,200 points in total", "stat": "score", "target": 1200, "difficulty": 2 },
+  {
+    "label": "Earn at least 500 points in one match",
+    "stat": "score",
+    "target": 500,
+    "singleMatch": true,
+    "difficulty": 2
+  },
+  { "label": "Earn at least 2,000 points in total", "stat": "score", "target": 2000, "difficulty": 3 },
+  {
+    "label": "Earn at least 700 points in one match",
+    "stat": "score",
+    "target": 700,
+    "singleMatch": true,
+    "difficulty": 3
+  },
+  { "label": "Win a match", "stat": "wins", "target": 1, "difficulty": 1 },
+  { "label": "Win 2 matches", "stat": "wins", "target": 2, "difficulty": 2 },
+  { "label": "Win 3 matches", "stat": "wins", "target": 3, "difficulty": 3 },
+  { "label": "Win a match in overtime", "stat": "otWins", "target": 1, "difficulty": 3 },
+  {
+    "label": "Stay bumper to bumper with another car in Rule 1",
+    "stat": "manual",
+    "target": 1,
+    "shortLabel": "Rule 1",
+    "category": "wild"
+  },
+  {
+    "label": "Hit the ball off the opponents’ backboard, then score the rebound before landing",
+    "stat": "manual",
+    "target": 1,
+    "shortLabel": "Double\ntap",
+    "category": "mechanic",
+    "difficulty": 3
+  },
+  {
+    "label": "Fake an opponent",
+    "stat": "manual",
+    "target": 1,
+    "shortLabel": "Fake a\nrival",
+    "category": "play",
+    "group": "fake"
+  },
+  {
+    "label": "Bump the keeper out of the way for a goal",
+    "stat": "manual",
+    "target": 1,
+    "shortLabel": "Bump\ngoal",
+    "category": "finish",
+    "group": "bump"
+  },
+  {
+    "label": "Score a ceiling pinch",
+    "stat": "manual",
+    "target": 1,
+    "shortLabel": "Ceiling\npinch",
+    "category": "mechanic",
+    "difficulty": 3,
+    "group": "pinch"
+  },
+  {
+    "label": "Go for the same ball as another player and both miss",
+    "stat": "manual",
+    "target": 1,
+    "shortLabel": "Double\nwhiff",
+    "category": "moment"
+  },
+  {
+    "label": "Miss an open net",
+    "stat": "manual",
+    "target": 1,
+    "shortLabel": "Open net\nmiss",
+    "category": "moment",
+    "difficulty": 1
+  },
+  {
+    "label": "Score from the wall",
+    "stat": "manual",
+    "target": 1,
+    "shortLabel": "Wall goal",
+    "category": "finish",
+    "difficulty": 3
+  },
+  {
+    "label": "Pinch the ball with a teammate to score",
+    "stat": "manual",
+    "target": 1,
+    "shortLabel": "Team\npinch",
+    "category": "mechanic",
+    "difficulty": 3,
+    "minTeamSize": 2,
+    "group": "pinch"
+  },
+  {
+    "label": "Hit the crossbar",
+    "stat": "manual",
+    "target": 1,
+    "shortLabel": "Crossbar",
+    "category": "play",
+    "difficulty": 1,
+    "detect": "crossbar"
+  },
+  {
+    "label": "Steal a full corner boost from the other team",
+    "stat": "manual",
+    "target": 1,
+    "shortLabel": "Boost\nsteal",
+    "category": "play",
+    "difficulty": 1
+  },
+  {
+    "label": "Score with zero boost left",
+    "stat": "manual",
+    "target": 1,
+    "shortLabel": "No boost\ngoal",
+    "category": "finish",
+    "difficulty": 3
+  },
+  {
+    "label": "Beat a defender with a flick",
+    "stat": "manual",
+    "target": 1,
+    "shortLabel": "Flick past\na rival",
+    "category": "play",
+    "group": "flick"
+  },
+  {
+    "label": "Make a save on the goal line",
+    "stat": "manual",
+    "target": 1,
+    "shortLabel": "Goal line\nsave",
+    "category": "play"
+  },
+  {
+    "label": "Get demolished",
+    "stat": "manual",
+    "target": 1,
+    "shortLabel": "Get\ndemoed",
+    "category": "moment",
+    "difficulty": 1,
+    "detect": "demolished"
+  },
+  {
+    "label": "Clear the ball off your backboard",
+    "stat": "manual",
+    "target": 1,
+    "shortLabel": "Backboard\nclear",
+    "category": "play",
+    "difficulty": 1
+  },
+  {
+    "label": "Keep the ball up at zero seconds",
+    "stat": "manual",
+    "target": 1,
+    "shortLabel": "Keep up\nat 0:00",
+    "category": "play"
+  },
+  {
+    "label": "Score an aerial goal",
+    "stat": "manual",
+    "target": 1,
+    "shortLabel": "Aerial\ngoal",
+    "category": "finish",
+    "detect": "aerial"
+  },
+  {
+    "label": "Knock another car into the ball to score",
+    "stat": "manual",
+    "target": 1,
+    "shortLabel": "Pool shot",
+    "category": "wild",
+    "difficulty": 3,
+    "detect": "poolShot"
+  },
+  {
+    "label": "Carry the ball on your roof",
+    "stat": "manual",
+    "target": 1,
+    "shortLabel": "Roof\ndribble",
+    "category": "play"
+  },
+  { "label": "Land a wave dash", "stat": "manual", "target": 1, "shortLabel": "Wave dash", "category": "play" },
+  {
+    "label": "Block an opponent’s aerial shot in midair",
+    "stat": "manual",
+    "target": 1,
+    "shortLabel": "Aerial\nblock",
+    "category": "play",
+    "difficulty": 2
+  },
+  {
+    "label": "Hit both goalposts with a single shot",
+    "stat": "manual",
+    "target": 1,
+    "shortLabel": "Both posts",
+    "category": "wild",
+    "difficulty": 3
+  },
+  {
+    "label": "Score the first goal of a match",
+    "stat": "manual",
+    "target": 1,
+    "shortLabel": "First\ngoal",
+    "category": "finish",
+    "difficulty": 1,
+    "detect": "firstGoal"
+  },
+  {
+    "label": "Score from your own half",
+    "stat": "manual",
+    "target": 1,
+    "shortLabel": "Own half\ngoal",
+    "category": "finish"
+  },
+  {
+    "label": "Score off the inside of a post",
+    "stat": "manual",
+    "target": 1,
+    "shortLabel": "Post and\nin",
+    "category": "finish"
+  },
+  {
+    "label": "Score a redirect",
+    "stat": "manual",
+    "target": 1,
+    "shortLabel": "Redirect\ngoal",
+    "category": "finish",
+    "difficulty": 3
+  },
+  {
+    "label": "Earn a backwards goal",
+    "stat": "manual",
+    "target": 1,
+    "shortLabel": "Reverse\ngoal",
+    "category": "finish",
+    "difficulty": 3,
+    "detect": "backwards"
+  },
+  {
+    "label": "Score a rebound off a save",
+    "stat": "manual",
+    "target": 1,
+    "shortLabel": "Rebound\ngoal",
+    "category": "finish",
+    "difficulty": 1
+  },
+  {
+    "label": "Score the equalizer with under 10 seconds left",
+    "stat": "manual",
+    "target": 1,
+    "shortLabel": "Late\ntie",
+    "category": "moment"
+  },
+  {
+    "label": "Score while the clock reads 0:00",
+    "stat": "manual",
+    "target": 1,
+    "shortLabel": "0:00\ngoal",
+    "category": "wild",
+    "difficulty": 3
+  },
+  {
+    "label": "Score a goal faster than 100 km/h",
+    "stat": "manual",
+    "target": 1,
+    "shortLabel": "Goal over\n100 km/h",
+    "category": "finish",
+    "detect": "fastGoal"
+  },
+  {
+    "label": "Score a Kuxir pinch off the side wall",
+    "stat": "manual",
+    "target": 1,
+    "shortLabel": "Kuxir\npinch",
+    "category": "mechanic",
+    "difficulty": 3,
+    "group": "pinch"
+  },
+  {
+    "label": "Go up for an aerial and miss the ball",
+    "stat": "manual",
+    "target": 1,
+    "shortLabel": "Aerial\nwhiff",
+    "category": "moment",
+    "difficulty": 1
+  },
+  {
+    "label": "Score off the underside of the crossbar",
+    "stat": "manual",
+    "target": 1,
+    "shortLabel": "Bar down",
+    "category": "moment"
+  },
+  {
+    "label": "Stop a shot with no boost left",
+    "stat": "manual",
+    "target": 1,
+    "shortLabel": "No boost\nsave",
+    "category": "play"
+  },
+  {
+    "label": "Make a save while driving backwards",
+    "stat": "manual",
+    "target": 1,
+    "shortLabel": "Reverse\nsave",
+    "category": "play",
+    "difficulty": 3
+  },
+  {
+    "label": "Score directly from your save without another player touching the ball",
+    "stat": "manual",
+    "target": 1,
+    "shortLabel": "Save to\ngoal",
+    "category": "wild",
+    "difficulty": 3
+  },
+  {
+    "label": "Miss the ball on kickoff",
+    "stat": "manual",
+    "target": 1,
+    "shortLabel": "Kickoff\nwhiff",
+    "category": "moment",
+    "difficulty": 1
+  },
+  {
+    "label": "Score a floor pinch",
+    "stat": "manual",
+    "target": 1,
+    "shortLabel": "Floor\npinch",
+    "category": "mechanic",
+    "difficulty": 3,
+    "group": "pinch"
+  },
+  {
+    "label": "Score a goal slower than 20 km/h",
+    "stat": "manual",
+    "target": 1,
+    "shortLabel": "Goal\n<20 km/h",
+    "category": "finish",
+    "difficulty": 3,
+    "detect": "slowFinish"
+  },
+  {
+    "label": "Win after trailing by at least two goals",
+    "stat": "manual",
+    "target": 1,
+    "shortLabel": "Comeback\nwin",
+    "category": "moment",
+    "difficulty": 3,
+    "group": "comeback"
+  },
+  {
+    "label": "Carry the ball through the air with three touches before landing",
+    "stat": "manual",
+    "target": 1,
+    "shortLabel": "Air\ndribble",
+    "category": "wild",
+    "difficulty": 3,
+    "group": "airdribble"
+  },
+  {
+    "label": "Score a turtle goal while sliding upside down",
+    "stat": "manual",
+    "target": 1,
+    "shortLabel": "Turtle\ngoal",
+    "category": "wild",
+    "difficulty": 3,
+    "detect": "myTurtle"
+  },
+  {
+    "label": "Score a pinch faster than 130 km/h",
+    "stat": "manual",
+    "target": 1,
+    "shortLabel": "Pinch\n>130 km/h",
+    "category": "mechanic",
+    "difficulty": 3,
+    "group": "pinch"
+  },
+  {
+    "label": "Backflip instead of jumping for an aerial and miss the ball",
+    "stat": "manual",
+    "target": 1,
+    "shortLabel": "Backflip\nmiss",
+    "category": "moment",
+    "difficulty": 1
+  },
+  {
+    "label": "Score after getting demolished while your shot is still on its way in",
+    "stat": "manual",
+    "target": 1,
+    "shortLabel": "Ghost\ngoal",
+    "category": "wild",
+    "difficulty": 3
+  },
+  {
+    "label": "Dodge an incoming demolition by jumping",
+    "stat": "manual",
+    "target": 1,
+    "shortLabel": "Jump a\ndemo",
+    "category": "play"
+  },
+  {
+    "label": "Take a 7–1 lead over the other team",
+    "stat": "manual",
+    "target": 1,
+    "shortLabel": "7–1\nlead",
+    "category": "wild",
+    "difficulty": 3,
+    "detect": "leadSevenOne"
+  },
+  {
+    "label": "Grab the full boost pad in your own corner just before an opponent",
+    "stat": "manual",
+    "target": 1,
+    "shortLabel": "Deny\nboost",
+    "category": "play"
+  },
+  {
+    "label": "Score a Kuxir pinch faster than 100 km/h",
+    "stat": "manual",
+    "target": 1,
+    "shortLabel": "Kuxir\n>100 km/h",
+    "category": "mechanic",
+    "difficulty": 3,
+    "group": "pinch"
+  },
+  {
+    "label": "Leave the kickoff with the ball stopped in the center circle",
+    "stat": "manual",
+    "target": 1,
+    "shortLabel": "Dead\nkickoff",
+    "category": "play"
+  },
+  {
+    "label": "Get taunted or insulted by an opponent",
+    "stat": "manual",
+    "target": 1,
+    "shortLabel": "Toxic\nopponent",
+    "category": "moment",
+    "difficulty": 2,
+    "group": "toxicity"
+  },
+  {
+    "label": "Score within five seconds of kickoff",
+    "group": "kickoff-goal",
+    "stat": "manual",
+    "target": 1,
+    "shortLabel": "5s goal",
+    "category": "moment",
+    "difficulty": 1
+  },
+  {
+    "label": "Get demolished on kickoff",
+    "stat": "manual",
+    "target": 1,
+    "shortLabel": "Kickoff\ndemo",
+    "category": "moment",
+    "difficulty": 3
+  },
+  {
+    "label": "Score an own goal",
+    "stat": "manual",
+    "target": 1,
+    "shortLabel": "Own goal",
+    "category": "moment",
+    "difficulty": 1,
+    "detect": "myOwnGoal",
+    "group": "own"
+  },
+  {
+    "label": "Roll the ball across the face of an open net without scoring",
+    "stat": "manual",
+    "target": 1,
+    "shortLabel": "Goal line\nroll",
+    "category": "moment"
+  },
+  {
+    "label": "Demolish two opponents within three seconds",
+    "stat": "manual",
+    "target": 1,
+    "shortLabel": "Double\ndemo",
+    "minTeamSize": 2,
+    "category": "wild",
+    "difficulty": 3
+  },
+  {
+    "label": "Score directly from a kickoff",
+    "group": "kickoff-goal",
+    "stat": "manual",
+    "target": 1,
+    "shortLabel": "Kickoff\ngoal",
+    "category": "finish",
+    "difficulty": 2
+  },
+  {
+    "label": "Score the winner after at least a minute of overtime",
+    "stat": "manual",
+    "target": 1,
+    "shortLabel": "OT goal\nafter 60s",
+    "category": "moment"
+  },
+  {
+    "label": "Win without conceding a goal",
+    "stat": "manual",
+    "target": 1,
+    "shortLabel": "Clean\nsheet",
+    "category": "play",
+    "difficulty": 3,
+    "detect": "shutout"
+  },
+  {
+    "label": "Come back from two goals down to tie the game",
+    "stat": "manual",
+    "target": 1,
+    "shortLabel": "Tie from\n2 down",
+    "category": "moment",
+    "difficulty": 3,
+    "detect": "comeback",
+    "group": "comeback"
+  },
+  {
+    "label": "Finish a match as MVP",
+    "stat": "manual",
+    "target": 1,
+    "shortLabel": "Match\nMVP",
+    "category": "play",
+    "detect": "mvp",
+    "minTeamSize": 2
+  },
+  {
+    "label": "Score with a flip reset",
+    "stat": "manual",
+    "target": 1,
+    "shortLabel": "Flip reset\ngoal",
+    "category": "mechanic",
+    "difficulty": 3,
+    "group": "reset"
+  },
+  {
+    "label": "Score with a double flip reset",
+    "stat": "manual",
+    "target": 1,
+    "shortLabel": "Double\nreset goal",
+    "category": "mechanic",
+    "difficulty": 3,
+    "group": "reset"
+  },
+  {
+    "label": "Score with a pop reset",
+    "stat": "manual",
+    "target": 1,
+    "shortLabel": "Pop reset\ngoal",
+    "category": "mechanic",
+    "difficulty": 3,
+    "group": "reset"
+  },
+  {
+    "label": "Score with a Musty flick",
+    "stat": "manual",
+    "target": 1,
+    "shortLabel": "Musty\nflick goal",
+    "category": "mechanic",
+    "difficulty": 3,
+    "group": "flick"
+  },
+  {
+    "label": "Score a pogo goal",
+    "stat": "manual",
+    "target": 1,
+    "shortLabel": "Pogo\ngoal",
+    "category": "mechanic",
+    "difficulty": 3
+  },
+  {
+    "label": "Bump the keeper in midair and score on the same play",
+    "stat": "manual",
+    "target": 1,
+    "shortLabel": "Aerial\nbump goal",
+    "category": "mechanic",
+    "difficulty": 3,
+    "group": "bump"
+  },
+  {
+    "label": "Fake out the last defender and score",
+    "stat": "manual",
+    "target": 1,
+    "shortLabel": "Fake and\nscore",
+    "category": "finish",
+    "difficulty": 2,
+    "group": "fake"
+  },
+  {
+    "label": "Win by opponent forfeit",
+    "stat": "manual",
+    "target": 1,
+    "shortLabel": "Win by\nforfeit",
+    "category": "moment",
+    "difficulty": 1
+  },
+  {
+    "label": "Force an opponent to score an own goal",
+    "stat": "manual",
+    "target": 1,
+    "shortLabel": "Force an\nown goal",
+    "category": "play",
+    "difficulty": 2,
+    "group": "own"
+  },
+  {
+    "label": "Win a 50/50 that goes straight into the opponent’s net",
+    "stat": "manual",
+    "target": 1,
+    "shortLabel": "50/50\ngoal",
+    "category": "finish",
+    "difficulty": 2
+  },
+  {
+    "label": "Bounce the ball over the last defender and score",
+    "stat": "manual",
+    "target": 1,
+    "shortLabel": "Bounce\nover",
+    "category": "moment",
+    "difficulty": 1
+  },
+  {
+    "label": "Score with your first touch after respawning from a demolition",
+    "stat": "manual",
+    "target": 1,
+    "shortLabel": "Respawn\ngoal",
+    "category": "moment",
+    "difficulty": 3
+  },
+  {
+    "label": "Deflect a shot onto your own post and keep it out",
+    "stat": "manual",
+    "target": 1,
+    "shortLabel": "Post\nsave",
+    "category": "moment"
+  },
+  {
+    "label": "Bump the shooter to make them miss",
+    "stat": "manual",
+    "target": 1,
+    "shortLabel": "Bump\nsave",
+    "category": "moment"
+  },
+  {
+    "label": "Win after trailing in the final minute",
+    "stat": "manual",
+    "target": 1,
+    "shortLabel": "Late\nwin",
+    "category": "moment"
+  },
+  {
+    "label": "Score directly from the overtime kickoff",
+    "group": "kickoff-goal",
+    "stat": "manual",
+    "target": 1,
+    "shortLabel": "Instant\nOT",
+    "category": "moment",
+    "difficulty": 3
+  },
+  {
+    "label": "Earn an Epic Save",
+    "stat": "manual",
+    "target": 1,
+    "shortLabel": "Epic\nsave",
+    "category": "play",
+    "difficulty": 1,
+    "detect": "epicSave"
+  },
+  {
+    "label": "Chip the ball over a challenging opponent and regain control",
+    "stat": "manual",
+    "target": 1,
+    "shortLabel": "Chip over",
+    "category": "play"
+  },
+  {
+    "label": "Catch a falling ball on your hood before it bounces",
+    "stat": "manual",
+    "target": 1,
+    "shortLabel": "Hood\ncatch",
+    "category": "play"
+  },
+  {
+    "label": "Make a save after jumping off the wall",
+    "stat": "manual",
+    "target": 1,
+    "shortLabel": "Wall\nsave",
+    "category": "play",
+    "difficulty": 3
+  },
+  {
+    "label": "Score by demolishing the last defender before the ball goes in",
+    "stat": "manual",
+    "target": 1,
+    "shortLabel": "Demo\ngoal",
+    "category": "finish",
+    "difficulty": 3
+  },
+  {
+    "label": "Score with a flick over the goalkeeper",
+    "stat": "manual",
+    "target": 1,
+    "shortLabel": "Flick\ngoal",
+    "category": "finish",
+    "difficulty": 3,
+    "group": "flick"
+  },
+  {
+    "label": "Score a ceiling shot",
+    "stat": "manual",
+    "target": 1,
+    "shortLabel": "Ceiling\nshot",
+    "category": "mechanic",
+    "difficulty": 3
+  },
+  {
+    "label": "Score an air dribble with at least three airborne touches",
+    "stat": "manual",
+    "target": 1,
+    "shortLabel": "Air\ndribble",
+    "category": "mechanic",
+    "difficulty": 3,
+    "group": "airdribble"
+  },
+  {
+    "label": "Score a ground-to-air dribble",
+    "stat": "manual",
+    "target": 1,
+    "shortLabel": "Ground to\nair goal",
+    "category": "mechanic",
+    "difficulty": 3,
+    "group": "airdribble"
+  },
+  {
+    "label": "Get a low five with a teammate after a goal",
+    "stat": "manual",
+    "target": 1,
+    "shortLabel": "Low five",
+    "category": "wild",
+    "difficulty": 3,
+    "detect": "myLowFive",
+    "minTeamSize": 2
+  },
+  {
+    "label": "Get three straight What a save! messages from an opponent after you concede",
+    "stat": "manual",
+    "target": 1,
+    "shortLabel": "What a\nsave! ×3",
+    "category": "moment",
+    "difficulty": 2,
+    "group": "toxicity"
+  },
+  {
+    "label": "Send Sorry! after scoring an own goal",
+    "stat": "manual",
+    "target": 1,
+    "shortLabel": "Sorry!\nown goal",
+    "category": "chat",
+    "enabled": false
+  },
+  {
+    "label": "Exchange gg with an opponent after the match",
+    "stat": "manual",
+    "target": 1,
+    "shortLabel": "Trade gg",
+    "category": "chat",
+    "enabled": false
+  },
+  {
+    "label": "Go for the same ball as both of your teammates",
+    "stat": "manual",
+    "shortLabel": "Triple\ncommit",
+    "target": 1,
+    "category": "moment",
+    "minTeamSize": 3,
+    "difficulty": 2
+  },
+  {
+    "label": "Score after both teammates touch the ball on the same play",
+    "stat": "manual",
+    "shortLabel": "Team goal",
+    "target": 1,
+    "category": "wild",
+    "minTeamSize": 3,
+    "difficulty": 3
+  },
+  {
+    "label": "Score from a teammate’s pass without a bounce",
+    "stat": "manual",
+    "shortLabel": "Volley\ngoal",
+    "target": 1,
+    "category": "finish",
+    "minTeamSize": 2,
+    "difficulty": 2
+  },
+  {
+    "label": "Pass off the opponents’ backboard to a teammate who scores",
+    "stat": "manual",
+    "shortLabel": "Backboard\npass",
+    "target": 1,
+    "category": "play",
+    "minTeamSize": 2,
+    "difficulty": 2
+  },
+  {
+    "label": "Make two opponents collide while they challenge you",
+    "stat": "manual",
+    "target": 1,
+    "shortLabel": "Opponents\ncollide",
+    "category": "moment",
+    "difficulty": 1,
+    "minTeamSize": 2
+  }
 ]

@@ -332,7 +332,8 @@ struct BingoTest {
 
     auto tracked = squares;
     const QStringList kinds{"firstGoal", "fastGoal", "epicSave", "demolished",
-                            "comeback",  "crossbar", "slowGoal", "shutout"};
+                            "comeback",  "crossbar", "slowFinish", "shutout",
+                            "myOwnGoal", "myTurtle", "myLowFive", "leadSevenOne"};
     for (int i = 0; i < kinds.size(); ++i)
       tracked[i] = QJsonObject{{"label", kinds[i]},
                                {"stat", "manual"},
@@ -398,9 +399,27 @@ struct BingoTest {
     CHECK(b.detected.contains(4));
     send("CrossbarHit", {{"BallLastTouch", QJsonObject{{"Player", player}}}});
     CHECK(b.detected.contains(5));
-    send("GoalScored", {{"Scorer", player}, {"GoalSpeed", 24}});
+    send("GoalScored", {{"Scorer", player}, {"GoalSpeed", 20}});
+    send("GoalScored", {{"Scorer", QJsonObject{{"PrimaryId", "Steam|456|0"}}},
+                        {"GoalSpeed", 19}});
+    CHECK(!b.detected.contains(6));
+    send("GoalScored", {{"Scorer", player}, {"GoalSpeed", 19}});
     CHECK(b.detected.contains(6));
-    CHECK(b.pending.last().value("detected").toArray().size() == 7);
+    QJsonObject otherPlayer{{"PrimaryId", "Steam|456|0"}};
+    for (auto name : {"OwnGoal", "TurtleGoal", "LowFive"})
+      send("StatfeedEvent", {{"EventName", name}, {"MainTarget", otherPlayer}});
+    score(1, 7);
+    CHECK(b.detected.size() == 7);
+    send("StatfeedEvent", {{"EventName", "OwnGoal"}, {"MainTarget", player}});
+    CHECK(b.detected.contains(8));
+    send("StatfeedEvent", {{"EventName", "TurtleGoal"}, {"MainTarget", player}});
+    CHECK(b.detected.contains(9));
+    send("StatfeedEvent", {{"EventName", "LowFive"}, {"MainTarget", otherPlayer},
+                           {"SecondaryTarget", player}});
+    CHECK(b.detected.contains(10));
+    score(7, 1);
+    CHECK(b.detected.contains(11));
+    CHECK(b.pending.last().value("detected").toArray().size() == 11);
     CHECK(!QJsonDocument(b.pending.last()).toJson().contains("Steam"));
     send("MatchEnded", {{"WinnerTeamNum", 0}});
     CHECK(!b.detected.contains(7));

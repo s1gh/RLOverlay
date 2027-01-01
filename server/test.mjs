@@ -116,7 +116,7 @@ function checkCounters(card) {
   const counts = {}
   for (const tile of card.filter(t => t.stat === 'manual'))
     counts[tile.category] = (counts[tile.category] || 0) + 1
-  assert.deepEqual(counts,{play:5,finish:2,garage:2,wild:2,moment:card[12].stat === 'free' ? 6 : 7})
+  assert.deepEqual(counts,{play:5,finish:3,mechanic:2,wild:2,moment:card[12].stat === 'free' ? 5 : 6})
   assert.equal(new Set(card.map(t => t.label)).size,25)
   assert.deepEqual(counters.sort(), ['assists','demos','goals','saves','score','shots','wins'])
 }
@@ -138,6 +138,8 @@ try {
     const first = await game('lockout', false, async host => {
       for (const bad of [
         [...custom.slice(0,22),...variants], custom.slice(0,24), [...custom,custom[0]],
+        custom.map(t=>({...t,group:'same'})),
+        [...custom,{...variants[0],group:'invalid'}],
         [...custom,{label:'Invalid',stat:'manual',category:'typo',target:1}],
         [...custom,{label:'Unknown',stat:'ghost',target:2}],
         [...custom,{label:'Bad target',stat:'goals',target:0}],
@@ -230,7 +232,13 @@ try {
         assert(deal.card.every(t=>t.minTeamSize<=teamSize))
         assert.equal(deal.card.filter(t=>t.stat==='assists').length,Number(teamSize>1))
         assert.equal(deal.card.filter(t=>t.category==='wild').length,{casual:0,standard:2,challenging:3}[difficulty])
-        if (difficulty==='casual') assert(deal.card.filter(t=>t.stat!=='manual').every(t=>t.difficulty<=2))
+        const groups = deal.card.map(t=>t.group).filter(Boolean)
+        assert.equal(new Set(groups).size,groups.length)
+        assert.equal(deal.card.filter(t=>t.category==='mechanic').length,{casual:0,standard:2,challenging:4}[difficulty])
+        const automatic = deal.card.filter(t=>!['manual','free'].includes(t.stat))
+        assert.equal(automatic.length,teamSize===1 ? 6 : 7)
+        if (difficulty==='casual') assert(automatic.every(t=>t.difficulty===1))
+        if (difficulty==='challenging') assert(automatic.every(t=>t.difficulty===3))
         host.send({type:'stats',seq:1,stats:{},match:'test',detected:[12]})
         assert.equal((await host.read('error')).error,'invalid_detection')
       }

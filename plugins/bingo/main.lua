@@ -179,9 +179,9 @@ rl.on("Preview", function()
     local sample = {
         {"wins", 2, 1}, {"demos", 2, 2, true}, "Double\ntap", {"shots", 5, 3, true}, "Rule 1",
         {"score", 500, 410, true}, "Double\nwhiff", "Bump\ngoal", {"goals", 3, 2}, "Crossbar",
-        "Wall goal", {"assists", 2, 1, true}, {"free", 1, 1}, "Boost\nsteal", "Wall\npinch",
-        "Win a\nkickoff", "Matching\ncars", "TTV\nname", {"saves", 7, 4}, "Open net\nmiss",
-        "Get\ndemoed", "Fake a\nrival", "Wave dash", "Keep up\nat 0:00", "Slow\nroller",
+        "Wall goal", {"assists", 2, 1, true}, {"free", 1, 1}, "Boost\nsteal", "Floor\npinch",
+        "Kickoff\ngoal", "Win by\nforfeit", "Flip reset\ngoal", {"saves", 7, 4}, "Open net\nmiss",
+        "Get\ndemoed", "Fake a\nrival", "Wave dash", "Keep up\nat 0:00", "Goal\n<20 km/h",
     }
     for i, entry in ipairs(sample) do
         if type(entry) == "string" then

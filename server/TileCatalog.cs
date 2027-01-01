@@ -14,6 +14,7 @@ static class TileCatalog
 
     // A different threshold or time window is a variant of the same challenge.
     static string Family(Square tile) => tile.Stat switch {
+        "manual" when tile.Group != null => "group:" + tile.Group,
         "manual" => "manual:" + tile.Label.Trim(),
         "otWins" => "wins",
         _ => tile.Stat
@@ -38,15 +39,19 @@ static class TileCatalog
             bool manual = tile.Stat == "manual";
             if (tile.Difficulty is < 1 or > 3 || tile.MinTeamSize is < 1 or > 3)
                 throw Invalid("difficulty and minTeamSize must be 1, 2 or 3.");
+            if (tile.Group != null && (!manual || tile.Group.Length is < 1 or > 32 ||
+                tile.Group.Any(c => !char.IsAsciiLetterOrDigit(c) && c != '-')))
+                throw Invalid("group must be 1–32 letters, digits or hyphens on a manual tile.");
             if (tile.Detect != null && (!manual || tile.Detect is not
                 ("crossbar" or "demolished" or "aerial" or "poolShot" or "firstGoal" or "backwards" or
-                 "fastGoal" or "slowGoal" or "turtle" or "sevenOne" or "ownGoal" or "shutout" or
+                 "fastGoal" or "slowGoal" or "slowFinish" or "turtle" or "sevenOne" or "ownGoal" or "shutout" or
+                 "myTurtle" or "myOwnGoal" or "myLowFive" or "leadSevenOne" or
                  "comeback" or "mvp" or "epicSave" or "lowFive")))
                 throw Invalid("unknown detection or detection on an automatic stat.");
             if (tile.Detect != null && !detections.Add(tile.Detect)) throw Invalid("duplicate detection.");
             if (tile.Category != null && (!manual || tile.Category is not
-                ("play" or "moment" or "garage" or "finish" or "wild" or "chat")))
-                throw Invalid("category must be play, moment, garage, finish, wild or chat on a manual tile.");
+                ("play" or "moment" or "garage" or "mechanic" or "finish" or "wild" or "chat")))
+                throw Invalid("category must be play, moment, garage, mechanic, finish, wild or chat on a manual tile.");
             bool wins = tile.Stat is "wins" or "otWins";
             if (!manual && !wins && tile.Stat is not ("goals" or "assists" or "shots" or "saves" or "demos" or "score"))
                 throw Invalid($"unknown stat '{tile.Stat}'.");
@@ -130,11 +135,16 @@ static class TileCatalog
             .OrderBy(t => recent.Contains(t.Label)).ThenBy(Rank).ToArray();
         var card = eligible.Where(t => t.Stat != "manual").DistinctBy(Family).ToList();
         int slots = lockout ? 25 : 24;
-        var manual = eligible.Where(t => t.Stat == "manual").ToArray();
+        // Select one variant, then shuffle again so large groups do not
+        // crowd out single challenges with the same priority.
+        var variants = eligible.Where(t => t.Stat == "manual").DistinctBy(Family).ToArray();
+        RandomNumberGenerator.Shuffle(variants.AsSpan());
+        var manual = variants.OrderBy(t => recent.Contains(t.Label)).ThenBy(Rank).ToArray();
         void Pick(string category, int count) =>
             card.AddRange(manual.Where(t => t.Category == category).Take(count));
         Pick("play", 5);
-        Pick("finish", 2);
+        Pick("finish", difficulty == "casual" ? 4 : 3);
+        Pick("mechanic", difficulty switch { "casual" => 0, "challenging" => 4, _ => 2 });
         Pick("garage", 2);
         Pick("wild", difficulty switch { "casual" => 0, "challenging" => 3, _ => 2 });
         Pick("chat", 1);

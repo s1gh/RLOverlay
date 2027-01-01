@@ -375,6 +375,8 @@ void Bingo::detectPlays(const Api &api, const QList<Event> &batch, bool won) {
       const double speed = data.value("speed").toDouble();
       if (speed > 0 && speed <= 25)
         mark("slowGoal");
+      if (speed > 0 && speed < 20 && mine("scorer"))
+        mark("slowFinish");
       if (speed > 100 && mine("scorer"))
         mark("fastGoal");
     } else if (event.name == "FirstGoal" && mine("scorer"))
@@ -383,13 +385,20 @@ void Bingo::detectPlays(const Api &api, const QList<Event> &batch, bool won) {
       mark("demolished");
     else if (event.name == "CrossbarHit" && mine("lastTouch"))
       mark("crossbar");
-    else if (event.name == "TurtleGoal")
+    // Keep the original spectator keys for rooms dealt by older servers.
+    else if (event.name == "TurtleGoal") {
       mark("turtle");
-    else if (event.name == "OwnGoal")
+      if (mine("player"))
+        mark("myTurtle");
+    } else if (event.name == "OwnGoal") {
       mark("ownGoal");
-    else if (event.name == "LowFive")
+      if (mine("player"))
+        mark("myOwnGoal");
+    } else if (event.name == "LowFive") {
       mark("lowFive");
-    else if (personal.contains(event.name) && mine("player"))
+      if (mine("player") || mine("other"))
+        mark("myLowFive");
+    } else if (personal.contains(event.name) && mine("player"))
       mark(personal.value(event.name));
   }
   const int side = api.me.value("TeamNum").toInt(-1);
@@ -413,6 +422,8 @@ void Bingo::detectPlays(const Api &api, const QList<Event> &batch, bool won) {
     mark("comeback");
   if (qMax(us, them) == 7 && qMin(us, them) == 1)
     mark("sevenOne");
+  if (us == 7 && them == 1)
+    mark("leadSevenOne");
   if (won && them == 0 && us > 0 && !trailedByTwo)
     mark("shutout");
 }

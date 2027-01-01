@@ -10,7 +10,7 @@ Enable **Plugins → Bingo** in the launcher. Select your Rocket League account 
 
 Before creating a card, pick the **Playlist** you plan to play and a **Difficulty**. Defaults are 2v2 and Standard. The playlist determines which objectives can appear. For example, 1v1 excludes assists and teammate plays. The selection does not change your Rocket League queue or restrict which live matches count. Joining a friend uses their settings.
 
-**Casual** favors easier targets and skips the rare highlight category in the bundled deck. **Standard** mixes difficulties. **Challenging** favors harder targets and includes an extra highlight. A rematch favors different objectives from the previous card.
+**Casual** skips advanced mechanics and rare highlights in the bundled deck. **Standard** includes two mechanics and two highlights. **Challenging** includes four mechanics and three highlights. You’ll get at most one pinch challenge and one flip reset challenge per card. A rematch favors different objectives from the previous card.
 
 Choose **Solo** and click **Start solo** to play alone on the server. Your private card opens immediately. Complete a row, column or diagonal to win. The center is free.
 
@@ -20,7 +20,7 @@ For multiplayer, choose **Co-op**, **Versus** or **Lockout**, then click **Creat
 - Versus gives two players identical layouts and independent progress. In both Versus and Co-op, a row, column or diagonal wins.
 - Lockout awards each square to the first player the server accepts. Red squares belong to your opponent. Claim 13 to win.
 
-Each card has at most one automatic challenge per stat. Single-match and cumulative targets share a slot, as do ordinary and overtime wins. Manual challenges ask for specific plays, such as a wall pinch or a goal-line save.
+Each card has at most one automatic challenge per stat. Single-match and cumulative targets share a slot, as do ordinary and overtime wins. Claim personal challenges only when you’re involved. An open-net miss or own goal counts if it’s yours. Both players can claim a double whiff if they both went for the same ball and missed. Team results such as a comeback win can count for teammates.
 
 Some blue squares can also complete automatically, including a first goal, an epic save and a two-goal comeback to a tie. Hover over a square for the exact condition. If Rocket League omits an event, you can still claim that square yourself.
 
