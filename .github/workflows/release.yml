@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
     tags: ['v*', 'plugin-*-v*']
+    paths-ignore: ['server/**']
   release:
     types: [published]
   pull_request:
