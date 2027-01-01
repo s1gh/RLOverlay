@@ -7,6 +7,48 @@
       "api": 1,
       "repository": "s1gh/RLOverlay",
       "sha256": "9fbff0eeb1a9a2e98ec33fcfa735e2b00ea5fdce16af249d0dce69d591145112"
+    },
+    {
+      "id": "bingo",
+      "version": "1.2.1",
+      "api": 1,
+      "repository": "s1gh/RLOverlay",
+      "sha256": "a3cb413a0fcfd6a1c87183f7406bf68c964d62705e5253adf8bb4e5d630b213a"
+    },
+    {
+      "id": "demos",
+      "version": "1.0.0",
+      "api": 1,
+      "repository": "s1gh/RLOverlay",
+      "sha256": "1ed1f16cf1e7b12e8c8b2900d88a3b2a2bee68f1419b261a103c356d59d2bd45"
+    },
+    {
+      "id": "rivals",
+      "version": "1.0.0",
+      "api": 1,
+      "repository": "s1gh/RLOverlay",
+      "sha256": "a699f579e3f0531ea2e2003de25b137be6799539ab31721575406daf9e0c17e8"
+    },
+    {
+      "id": "scoreboard",
+      "version": "1.2.0",
+      "api": 1,
+      "repository": "s1gh/RLOverlay",
+      "sha256": "0c0a4367b356cb45fb0cd076450de799cea0c5636112d435e792c34fc4620755"
+    },
+    {
+      "id": "session",
+      "version": "1.0.0",
+      "api": 1,
+      "repository": "s1gh/RLOverlay",
+      "sha256": "42a26753d84471f50a69a04ba8c89f08b380f4e7e080db23ecd7cdfbcc277b5c"
+    },
+    {
+      "id": "shots",
+      "version": "1.0.0",
+      "api": 1,
+      "repository": "s1gh/RLOverlay",
+      "sha256": "efb093ad3a06fb42b002917fc7a22b1e047e52fa7f4d373ec787d128b656218f"
     }
   ]
 }
