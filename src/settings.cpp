@@ -49,7 +49,7 @@ void Settings::applyStyle() {
     #section {font-weight:600;font-size:12px;letter-spacing:1px;color:@muted;}
     #rowTitle {font-weight:600;color:@text;}
     #preset, #activePreset {background:@surface;border:1px solid @border;border-radius:9px;}
-    #activePreset {background:@selected;border-color:@border;}
+    #activePreset {background:@selected;border-color:@accent;}
     QPushButton[kind="removePreset"] {background:transparent;border-color:transparent;color:@error;padding:8px 6px;}
     QPushButton[kind="removePreset"]:hover {background:@hover;color:@text;border-color:@error;}
     #updateSummary {font-size:22px;font-weight:700;color:@text;}
@@ -307,6 +307,11 @@ void Settings::openPlugins() {
   tabs->findChild<QPushButton *>("page-" + QString::number(PluginsPage))->click();
 }
 
+void Settings::openLayout() {
+  tabs->findChild<QPushButton *>("page-" + QString::number(LayoutPage))
+      ->click();
+}
+
 void Settings::openShortcuts() {
   tabs->findChild<QPushButton *>("page-" + QString::number(KeysPage))->click();
 }
@@ -362,6 +367,10 @@ void Settings::releaseInput() {
 }
 
 void Settings::resizeEvent(QResizeEvent *) {
+  if (page == LayoutPage && scroll->widget()) {
+    if (auto *map = scroll->widget()->findChild<QWidget *>("presetMap"))
+      map->setFixedHeight(presetMapHeight());
+  }
   if (desktop)
     tabs->setStyleSheet(width() < 900
                             ? "QPushButton[kind=nav] {padding:12px 4px;}"
@@ -518,11 +527,13 @@ void Settings::appearancePage(QVBoxLayout *body) {
   auto *heading = row(body);
   heading->addWidget(label("Appearance", "title"), 1);
   heading->addWidget(button("Restore defaults", "resetAppearance", [this] {
-    app.console.setAppearance({});
-    applyStyle();
-    for (auto &plugin : app.manager.active)
-      plugin->setHudOpacity(app.console.appearance().widgetOpacity);
-    refresh();
+    ask("Restore the default theme and all opacity settings?", [this] {
+      app.console.setAppearance({});
+      applyStyle();
+      for (auto &plugin : app.manager.active)
+        plugin->setHudOpacity(app.console.appearance().widgetOpacity);
+      refresh();
+    });
   }));
   body->addWidget(label("Color theme", "rowTitle"));
   auto *choices = row(body);

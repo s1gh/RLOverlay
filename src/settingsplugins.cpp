@@ -88,21 +88,19 @@ void Settings::pluginPage(QVBoxLayout *body) {
     item->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
     auto *line = new QHBoxLayout(item);
     line->setContentsMargins(10, 0, 12, 0);
-    auto *text = label(name, "rowTitle");
-    text->setWordWrap(false);
-    text->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    auto *text = elidedLabel(name, "rowTitle");
     line->addWidget(text, 1);
     const bool on = id == chatId ? app.chat.config.enabled
                                  : app.manager.find(id) != nullptr;
-    auto *status = label(!plugins.value(id).error.isEmpty() ? "Failed"
-                         : on                               ? "On"
-                                                            : "Off",
-                         "hint");
-    item->setToolTip(name + (on ? " is enabled" : " is disabled"));
+    const auto state = !info.error.isEmpty() ? "Failed" : on ? "On" : "Off";
+    auto *status = label(state, "hint");
+    const auto description = name + " · " + state;
+    item->setToolTip(description);
+    text->setToolTip(description);
     if (!info.error.isEmpty() || on)
       status->setStyleSheet("color:" + (info.error.isEmpty() ? theme.accent : theme.warning));
     line->addWidget(status);
-    item->setAccessibleName(name + (on ? ", enabled" : ", disabled"));
+    item->setAccessibleName(description);
     list->addWidget(item);
   }
   if (!app.manager.storePath().isEmpty()) {

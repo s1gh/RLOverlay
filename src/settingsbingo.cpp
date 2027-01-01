@@ -42,7 +42,17 @@ void Settings::bingoPage(QVBoxLayout *body) {
   separator(form);
   form->addWidget(label("CREATE A ROOM", "section"));
   auto *modes = row(form);
-  auto *code = input("Room code", {}, "bingoCode");
+  form->addWidget(
+      label("Co-op shares a card with 2–3 players. In Versus, race to a line. "
+            "In Lockout, claim 13 squares before your opponent.",
+            "hint"));
+  separator(form);
+  auto *joinRow = row(form);
+  joinRow->addWidget(label("Room code", "rowTitle"));
+  auto *code = new QLineEdit;
+  code->setObjectName("bingoCode");
+  code->setAccessibleName("Room code");
+  joinRow->addWidget(code, 1);
   code->setMaxLength(6);
   code->setPlaceholderText("6 characters");
   auto enter = [=, &client](QString mode) {
@@ -57,17 +67,11 @@ void Settings::bingoPage(QVBoxLayout *body) {
     const QString title = mode == "coop"     ? "Co-op"
                           : mode == "versus" ? "Versus"
                                              : "Lockout";
-    modes->addWidget(
-        button(title, "bingo-" + mode, [=] { enter(mode); }, "quiet"), 1);
+    modes->addWidget(button(title, "bingo-" + mode, [=] { enter(mode); }), 1);
   }
-  form->insertWidget(
-      form->count() - 1,
-      label("Co-op shares a card with 2–3 players. Versus races to a line. "
-            "Lockout awards each square once, first to 13 wins.",
-            "hint"));
   auto *join = button("Join room", "joinBingo", [=] { enter("join"); });
   connect(code, &QLineEdit::returnPressed, join, &QPushButton::click);
-  form->addWidget(join);
+  joinRow->addWidget(join);
   body->addWidget(setup);
 
   auto *room = new QWidget;

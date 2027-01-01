@@ -41,7 +41,8 @@ private:
   QWidget *card;
   QLabel *status, *detail;
   QPushButton *port;
-  QLabel *plugins, *preset, *profile;
+  QLabel *plugins, *profile;
+  QPushButton *preset;
   QLabel *keys[3];
   QPushButton *updates, *minimize;
   const Theme *theme = nullptr;

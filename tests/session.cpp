@@ -299,6 +299,10 @@ static void testSettings(Focus::Gate &gate, Console *console) {
   CHECK(console->appearance().theme->id == "mocha");
 
   click("resetAppearance");
+  click("cancel");
+  CHECK(console->appearance().theme->id == "mocha");
+  click("resetAppearance");
+  click("confirm");
   effect = qobject_cast<QGraphicsOpacityEffect *>(shotsPanel->graphicsEffect());
   CHECK(effect && effect->opacity() == .95);
   CHECK(console->appearance().theme->id == "default");
@@ -849,6 +853,16 @@ void Focus::watch(QObject &owner, Gate &gate) {
     CHECK(options->size() == initialSize);
     CHECK(!home->isVisible() && !gate.active);
     CHECK(options->findChild<QWidget *>("pluginLibrary"));
+    options->openHome();
+    home->findChild<QPushButton *>("editLayout")->click();
+    QCoreApplication::processEvents();
+    auto *map = options->findChild<QWidget *>("presetMap");
+    CHECK(map && map->isVisible() && map->width() > 240);
+    CHECK(map->accessibleDescription().contains("Scoreboard"));
+    CHECK(options->findChild<QWidget *>("activePreset"));
+    if (auto path = qEnvironmentVariable("TEST_HUD_PNG"); !path.isEmpty())
+      CHECK(launcher->grab().save(path));
+    options->openPlugins();
 #ifdef Q_OS_LINUX
     launcher->findChild<QPushButton *>("page-7")->click();
     CHECK(options->findChild<QWidget *>("gameSetup"));

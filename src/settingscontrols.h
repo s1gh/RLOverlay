@@ -14,6 +14,7 @@ QIcon switchIcon(const Theme &theme);
 QPushButton *enableSwitch(const Theme &theme, const QString &id,
                           const QString &name, bool enabled,
                           std::function<void()> change);
+QLabel *elidedLabel(const QString &text, const QString &style);
 QLabel *label(const QString &text, const QString &style = {});
 QPushButton *button(const QString &text, const QString &id,
                     std::function<void()> action, const QString &style = {});

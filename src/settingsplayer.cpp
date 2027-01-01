@@ -311,7 +311,7 @@ void Settings::connectionStatus(QHBoxLayout *head) {
 void Settings::connectionHelp(QVBoxLayout *body) {
 #ifdef Q_OS_LINUX
   if (app.live) {
-    body->addWidget(label("Waiting for Rocket League", "rowTitle"));
+    body->addWidget(label("Waiting for Rocket League", "stepTitle"));
     body->addWidget(label("Start Rocket League or check the port in Game "
                           "setup. RLOverlay retries every two seconds."));
     body->addWidget(button(
@@ -402,8 +402,17 @@ void Settings::playerPage(QVBoxLayout *body) {
   } else {
     body = selectedAccount(body);
   }
-  if (!displayed.connected)
+  if (!displayed.connected) {
+#ifdef Q_OS_LINUX
+    if (setup && app.live) {
+      auto *intro = playerIntro(body, width());
+      connectionHelp(intro);
+      intro->addStretch();
+      return;
+    }
+#endif
     return connectionHelp(body);
+  }
   const bool showIntro =
       single || displayed.accounts.isEmpty() || displayed.replay;
   if (!setup && showIntro) {
@@ -490,8 +499,18 @@ void Settings::dataPage(QVBoxLayout *body) {
   if (allAccounts)
     return pluginStoragePage(body);
   if (account.isEmpty()) {
-    body->addWidget(
-        label("Choose your account on the Player tab to manage your records."));
+    auto *intro = playerIntro(body, width());
+    intro->addWidget(label("Choose a player first", "waitingTitle"));
+    intro->addWidget(label(
+        "Select your Rocket League account to view or clear its saved records.",
+        "waitingText"));
+    intro->addWidget(
+        button(
+            "Choose player", "chooseDataPlayer",
+            [this] { tabs->findChild<QPushButton *>("page-3")->click(); },
+            "primary"),
+        0, Qt::AlignLeft);
+    intro->addStretch();
     return;
   }
   body->addWidget(label(app.live ? "Only this player’s records will change. "

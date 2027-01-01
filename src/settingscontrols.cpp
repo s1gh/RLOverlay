@@ -47,6 +47,23 @@ QPushButton *enableSwitch(const Theme &theme, const QString &id,
   return toggle;
 }
 
+QLabel *elidedLabel(const QString &text, const QString &style) {
+  class ElidedLabel final : public QLabel {
+    void resizeEvent(QResizeEvent *event) override {
+      QLabel::resizeEvent(event);
+      setText(fontMetrics().elidedText(accessibleName(), Qt::ElideRight,
+                                       contentsRect().width()));
+    }
+  };
+  auto *out = new ElidedLabel;
+  out->setTextFormat(Qt::PlainText);
+  out->setAccessibleName(text);
+  out->setToolTip(text);
+  out->setObjectName(style);
+  out->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+  return out;
+}
+
 QLabel *label(const QString &text, const QString &style) {
   auto *out = new QLabel(text);
   out->setTextFormat(Qt::PlainText);

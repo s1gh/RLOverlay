@@ -18,6 +18,7 @@ public:
   explicit Settings(Overlay &session, QWidget *desktopOwner = nullptr,
                     QWidget *dashboard = nullptr);
   void openPlugins();
+  void openLayout();
   void openShortcuts();
   void openHome();
   void openUpdates();
@@ -77,6 +78,8 @@ private:
   QPushButton *automaticUpdatesButton();
   void installPackage();
   void visibilityPage(QVBoxLayout *body, const Plugin &plugin, bool enabled);
+  // Reserve room for navigation, the preset heading and animation controls.
+  int presetMapHeight() const { return qBound(164, height() - 375, 300); }
   void layoutPage(QVBoxLayout *body);
   void activatePreset(LayoutStore next, const QString &notice);
   void deletePreset(const QString &name);

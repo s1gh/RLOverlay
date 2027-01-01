@@ -256,7 +256,10 @@ QWidget *Launcher::dashboard() {
     return text;
   };
   plugins = value("Widgets");
-  preset = value("Layout");
+  auto *layoutRow = row(overview);
+  layoutRow->addWidget(label("Layout"), 1);
+  preset = button({}, "editLayout", [this] { options->openLayout(); }, "quiet");
+  layoutRow->addWidget(preset);
   profile = value("Animation profile");
 
   auto *bindings = section(
@@ -374,9 +377,12 @@ void Launcher::refreshStatus() {
   const auto count = app.manager.active.size();
   plugins->setText(QString("%1 enabled").arg(count));
   const auto layout = app.store.name();
-  preset->setText(preset->fontMetrics().elidedText(
-      layout == "default" ? "Default" : layout, Qt::ElideRight, 190));
-  preset->setToolTip(layout);
+  preset->setText(
+      preset->fontMetrics().elidedText(layout == "default" ? "Default" : layout,
+                                       Qt::ElideRight, 155) +
+      "  ›");
+  preset->setToolTip("Open HUD layout for " + layout);
+  preset->setAccessibleName("Open HUD layout for " + layout);
   profile->setText(profileTitle(app.rendering));
   const auto seconds = QString::number(progress.elapsedMs / 1000., 'f', 1);
   auto stats = online ? QString("Connected in %1 s  ·  %2 attempt%3")
