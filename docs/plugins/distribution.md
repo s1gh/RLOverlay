@@ -65,7 +65,7 @@ git tag plugin-velocity-v1.0.1
 git push origin plugin-velocity-v1.0.1
 ```
 
-If publishing an existing tag through GitHub’s Releases UI, mark the plugin as a prerelease. The workflow validates the widget, checks the version, then uploads `velocity.rlplugin` and `entry.json` as a GitHub prerelease. This keeps the application update channel separate.
+If publishing an existing tag through GitHub’s Releases UI, mark the plugin as a prerelease. The workflow verifies the SHA-256 digest of the latest stable Linux archive and uses its packer to validate the widget. If a widget needs a newer host, release that app version first. The workflow checks the widget version, then uploads `velocity.rlplugin` and `entry.json` as a GitHub prerelease. This keeps the application update channel separate.
 
 The official repository then checks both asset digests and opens a pull request against `main` from `registry/plugin-velocity-v1.0.1`. Approve the workflow run if GitHub prompts you. Review the package and merge the registry change to make the update available. The launcher checks the approved version against its GitHub Release before offering it.
 

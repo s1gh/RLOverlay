@@ -1,4 +1,4 @@
-"""Find tested core packages for this release, without trusting PR artifacts."""
+"""Select CI jobs and find tested core packages without trusting PR artifacts."""
 
 import json
 import os
@@ -47,12 +47,45 @@ def source_run(sha, fetch=api, wait=time.sleep):
     return run_id
 
 
-def plan(env, find=source_run):
-    if env["GITHUB_EVENT_NAME"] not in {"push", "release"}:
+def changed_paths(base, head):
+    # Include both sides of renames. A move out of src/ still needs desktop CI.
+    result = subprocess.run(
+        ["git", "diff", "--no-renames", "--name-only", "-z", base, head, "--"],
+        stdout=subprocess.PIPE,
+    )
+    return os.fsdecode(result.stdout).split("\0")[:-1] if result.returncode == 0 else []
+
+
+def change_plan(paths):
+    if not paths:
         return {}
-    ref = env["GITHUB_REF"]
+    plugins = set()
+    for path in paths:
+        if path == "registry/plugins.json":
+            continue
+        widget = re.fullmatch(r"plugins/([a-z][a-z0-9_-]{0,47})/.+", path)
+        notes = re.fullmatch(r"docs/changelog/plugin-([a-z][a-z0-9_-]{0,47})-v[0-9]+\.[0-9]+\.[0-9]+\.md", path)
+        if not (widget or notes):
+            return {}
+        plugins.add((widget or notes)[1])
+    return {"plugins": " ".join(sorted(plugins))} if plugins else {"registry_only": "true"}
+
+
+def plan(env, find=source_run, diff=changed_paths):
+    event, ref = env["GITHUB_EVENT_NAME"], env["GITHUB_REF"]
+    if event == "pull_request" or (event == "push" and ref == "refs/heads/main"):
+        base = env.get("BASE_SHA", "")
+        if re.fullmatch("[0-9a-f]{40}", base) and base != "0" * 40:
+            return change_plan(diff(base, env["GITHUB_SHA"]))
+        return {}
+    if event not in {"push", "release"}:
+        return {}
     if ref.startswith("refs/tags/plugin-"):
-        return {"tag": env["GITHUB_REF_NAME"]}
+        tag = env["GITHUB_REF_NAME"]
+        match = re.fullmatch(r"plugin-([a-z][a-z0-9_-]{0,47})-v[0-9]+\.[0-9]+\.[0-9]+", tag)
+        if not match:
+            raise SystemExit("Expected a plugin tag such as plugin-velocity-v1.0.1")
+        return {"tag": tag, "plugins": match[1]}
     if not ref.startswith("refs/tags/v"):
         return {}
     sha, tag = env["GITHUB_SHA"], env["GITHUB_REF_NAME"]

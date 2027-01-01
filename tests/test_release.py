@@ -70,4 +70,42 @@ class Promotion(unittest.TestCase):
     def test_plugin_tag_builds_separately(self):
         plugin = "plugin-shots-v1.0.1"
         self.assertEqual(plan(dict(TAG, GITHUB_REF="refs/tags/" + plugin, GITHUB_REF_NAME=plugin)),
-                         {"tag": plugin})
+                         {"tag": plugin, "plugins": "shots"})
+
+    def test_plugin_release_event_uses_only_tagged_widget(self):
+        tag = "plugin-ball-speed-v1.2.3"
+        env = dict(TAG, GITHUB_EVENT_NAME="release", GITHUB_REF="refs/tags/" + tag, GITHUB_REF_NAME=tag)
+        self.assertEqual(plan(env), {"tag": tag, "plugins": "ball-speed"})
+        with self.assertRaises(SystemExit):
+            plan(dict(env, GITHUB_REF_NAME="plugin-bad.path-v1.2.3"))
+
+
+class ChangedFiles(unittest.TestCase):
+    def check_paths(self, paths, expected):
+        for event in ("push", "pull_request"):
+            env = dict(PUSH, GITHUB_EVENT_NAME=event, GITHUB_SHA=SHA, BASE_SHA="b" * 40)
+
+            def diff(base, head):
+                self.assertEqual((base, head), ("b" * 40, SHA))
+                return paths
+
+            with self.subTest(event=event, paths=paths):
+                self.assertEqual(plan(env, diff=diff), expected)
+
+    def test_registry_only(self):
+        self.check_paths(["registry/plugins.json"], {"registry_only": "true"})
+
+    def test_validate_each_changed_widget_once(self):
+        self.check_paths([
+            "plugins/velocity/main.lua", "plugins/velocity/plugin.json",
+            "docs/changelog/plugin-velocity-v1.0.1.md", "plugins/shots/style.qss",
+            "registry/plugins.json",
+        ], {"plugins": "shots velocity"})
+
+    def test_keep_desktop_checks_for_unknown_or_mixed_changes(self):
+        for paths in ([], ["registry/plugins.json", "tools/registry.py"],
+                      ["plugins/velocity/main.lua", "src/main.cpp"],
+                      ["plugins/bad name/main.lua"], ["docs/changelog/v0.1.7.md"]):
+            self.check_paths(paths, {})
+        env = dict(PUSH, BASE_SHA="0" * 40, GITHUB_SHA=SHA)
+        self.assertEqual(plan(env, diff=lambda *_: self.fail("invalid base")), {})

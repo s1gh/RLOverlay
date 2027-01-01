@@ -73,7 +73,16 @@ The app uses GitHub's public latest release endpoint and the reviewed [registry]
 
 ## Build and publish
 
-[GitHub Actions](../.github/workflows/release.yml) builds and tests on Windows Server 2022 and in Arch Linux and Debian 13 containers for pull requests, pushes to main and manual runs. Pushes that change only `server/**` skip the desktop build. Mixed pushes and release tags still run. The workflow runs the plugin installation tests against all five packages and checks Windows uninstall. Ordinary runs upload artifacts to the run page. Pushing a release tag creates a GitHub Release. Publishing an existing tag through the Releases UI also triggers the workflow. Use a stable release for a core tag and a prerelease for a plugin tag. The workflow leaves complete releases alone and stops if only some expected assets are present. The release job has write permission and runs after the required build and registry checks succeed.
+[GitHub Actions](../.github/workflows/release.yml) chooses checks based on what changed.
+
+- Registry-only pushes and pull requests run the release planner and registry checks.
+- Changes confined to bundled plugins, their release notes and the registry validate the affected widgets with the latest stable Linux packer. Plugin tags use the same packer and upload only the tagged widget and its registry entry.
+- Pushes that change only `server/**` skip the desktop build.
+- Mixed changes involving desktop code, tests or build scripts run the full build. Manual runs and unknown change sets also use the full build.
+
+The full build tests on Windows Server 2022 and in Arch Linux and Debian 13 containers. It runs plugin installation tests against all five packages and checks Windows uninstall. Ordinary builds upload artifacts to the run page.
+
+Pushing a release tag creates a GitHub Release. Publishing an existing tag through the Releases UI also triggers the workflow. Use a stable release for a core tag and a prerelease for a plugin tag. The workflow leaves complete releases alone and stops if only some expected assets are present. The release job has write permission and runs after the required build and registry checks succeed.
 
 Windows CI downloads the prebuilt Qt 6.9.1 MSVC kit and uses vcpkg for Lua, SQLite and zlib. The job saves the native dependency cache before compiling the application. Local `build.ps1` builds still use vcpkg for Qt. On both platforms the workflow checks packaging after a successful compile even when a test fails. Any failed check blocks publication.
 

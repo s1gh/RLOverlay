@@ -23,13 +23,17 @@ jobs:
     outputs:
       tag: ${{ steps.plan.outputs.tag }}
       run_id: ${{ steps.plan.outputs.run_id }}
+      desktop: ${{ !steps.plan.outputs.run_id && !steps.plan.outputs.plugins && !steps.plan.outputs.registry_only }}
+      plugins: ${{ steps.plan.outputs.plugins }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
       - id: plan
         env:
           GH_TOKEN: ${{ github.token }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: python3 tools/release.py
 
   registry:
@@ -42,9 +46,62 @@ jobs:
       - run: python3 -m unittest discover -s tests -p test_release.py
       - run: python3 tools/registry.py --fetch
 
+  plugin:
+    needs: plan
+    if: needs.plan.outputs.plugins != ''
+    runs-on: ubuntu-latest
+    container: debian:trixie-slim
+    timeout-minutes: 10
+    steps:
+      - name: Install runtime dependencies
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates git python3 fonts-dejavu-core \
+            fontconfig libgl1 libegl1 libgbm1 libvulkan1 xkb-data curl jq
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify stable Linux packer
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd "$RUNNER_TEMP"
+          archive=RLOverlay-Linux-x86_64.tar.gz
+          curl -fsS --retry 3 -H "Authorization: Bearer $GH_TOKEN" \
+            https://api.github.com/repos/s1gh/RLOverlay/releases/latest > stable.json
+          tag=$(jq -er 'select(.draft == false and .prerelease == false) | .tag_name' stable.json)
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          digest=$(jq -er --arg name "$archive" '.assets[] | select(.name == $name) | .digest' stable.json)
+          [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+          curl -fsSL --retry 3 "https://github.com/s1gh/RLOverlay/releases/download/$tag/$archive" -o "$archive"
+          echo "${digest#sha256:}  $archive" | sha256sum -c -
+          tar -xzf "$archive"
+          QT_QPA_PLATFORM=offscreen ./RLOverlay/rloverlay --version | grep -Fx "rloverlay ${tag#v}"
+      - name: Validate and package changed widgets
+        shell: bash
+        env:
+          PLUGINS: ${{ needs.plan.outputs.plugins }}
+          RELEASE_TAG: ${{ needs.plan.outputs.tag }}
+        run: |
+          mkdir artifacts
+          for id in $PLUGINS; do
+            "$RUNNER_TEMP/RLOverlay/rloverlay" --pack-plugin "plugins/$id" --output "artifacts/$id.rlplugin"
+            python3 tools/registry.py --package "artifacts/$id.rlplugin" > artifacts/entry.json
+            if [[ -n "$RELEASE_TAG" ]]; then
+              test "$RELEASE_TAG" = "plugin-$id-v$(jq -er .version artifacts/entry.json)"
+            fi
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: needs.plan.outputs.tag != ''
+        with:
+          name: plugin
+          path: artifacts/
+          if-no-files-found: error
+
   windows:
     needs: plan
-    if: "!needs.plan.outputs.run_id && !startsWith(github.ref, 'refs/tags/plugin-')"
+    if: needs.plan.outputs.desktop == 'true'
     runs-on: windows-2022
     timeout-minutes: 35
     env:
@@ -109,7 +166,7 @@ jobs:
 
   linux:
     needs: plan
-    if: "!needs.plan.outputs.run_id"
+    if: needs.plan.outputs.desktop == 'true'
     runs-on: ubuntu-latest
     container: archlinux:base-devel
     steps:
@@ -133,7 +190,7 @@ jobs:
       # Report packaging failures in the same run. The job still fails on any
       # test failure and only successful jobs can upload or publish packages.
       - name: Build Arch package
-        if: "!cancelled() && steps.compile.outcome == 'success' && !startsWith(github.ref, 'refs/tags/plugin-')"
+        if: "!cancelled() && steps.compile.outcome == 'success'"
         shell: bash
         run: |
           useradd -m builder
@@ -142,17 +199,6 @@ jobs:
           mkdir -p artifacts
           cp build/packages/*.tar.* artifacts/
           sed -n 's/^CMAKE_PROJECT_VERSION:STATIC=//p' build/CMakeCache.txt > artifacts/version.txt
-      - name: Package one independently versioned widget
-        if: startsWith(github.ref, 'refs/tags/plugin-')
-        shell: bash
-        run: |
-          [[ "$GITHUB_REF_NAME" =~ ^plugin-([a-z][a-z0-9_-]*)-v([0-9]+\.[0-9]+\.[0-9]+)$ ]]
-          id=${BASH_REMATCH[1]}
-          version=${BASH_REMATCH[2]}
-          mkdir -p artifacts
-          build/rloverlay --pack-plugin "plugins/$id" --output "artifacts/$id.rlplugin"
-          python tools/registry.py --package "artifacts/$id.rlplugin" > artifacts/entry.json
-          test "$(python -c 'import json; print(json.load(open("artifacts/entry.json"))["version"])')" = "$version"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: linux
@@ -161,7 +207,7 @@ jobs:
 
   portable:
     needs: plan
-    if: "!needs.plan.outputs.run_id && !startsWith(github.ref, 'refs/tags/plugin-')"
+    if: needs.plan.outputs.desktop == 'true'
     runs-on: ubuntu-latest
     container: debian:trixie
     env:
@@ -247,7 +293,6 @@ jobs:
 
   arch-runtime:
     needs: linux
-    if: "!startsWith(github.ref, 'refs/tags/plugin-')"
     runs-on: ubuntu-latest
     container: archlinux:base
     steps:
@@ -294,15 +339,15 @@ jobs:
           python3 tests/packages.py packages/squashfs-root/AppRun packages/squashfs-root/usr/share/rloverlay/plugins
 
   release:
-    needs: [plan, registry, linux, windows-runtime, arch-runtime, portable-runtime]
+    needs: [plan, registry, plugin, linux, windows-runtime, arch-runtime, portable-runtime]
     concurrency: publish-${{ needs.plan.outputs.tag }}
     if: >-
       always() && !cancelled() && needs.plan.result == 'success' && needs.registry.result == 'success'
       && startsWith(github.ref, 'refs/tags/') && needs.plan.outputs.tag != ''
       && (github.event_name == 'push' || github.event_name == 'release')
-      && (needs.plan.outputs.run_id != '' ||
-          (needs.linux.result == 'success' && (startsWith(github.ref, 'refs/tags/plugin-') ||
-            (needs.windows-runtime.result == 'success' && needs.arch-runtime.result == 'success' && needs.portable-runtime.result == 'success'))))
+      && (needs.plan.outputs.run_id != '' || needs.plugin.result == 'success' ||
+          (needs.linux.result == 'success' && needs.windows-runtime.result == 'success' &&
+           needs.arch-runtime.result == 'success' && needs.portable-runtime.result == 'success'))
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -379,7 +424,7 @@ jobs:
           ref: main
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: linux
+          name: plugin
           path: ${{ runner.temp }}/widget
       - name: Propose the published plugin for review
         shell: bash
