@@ -192,7 +192,7 @@ void Launcher::addPortEditor(QHBoxLayout *line) {
 }
 
 bool Launcher::eventFilter(QObject *object, QEvent *event) {
-  // A draft must not outlive the page and overwrite a change in Game setup.
+  // A draft must not outlive the page and overwrite a change in Player setup.
   if (object == card && event->type() == QEvent::Hide)
     port->setChecked(false);
   return QWidget::eventFilter(object, event);

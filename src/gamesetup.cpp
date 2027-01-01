@@ -30,6 +30,34 @@ QString resolve(QString path, const QString &base) {
     path = "drive_c/" + path.mid(3);
   return QDir(base).absoluteFilePath(path);
 }
+
+struct SteamGame {
+  QString root, prefix;
+};
+
+QList<SteamGame> steamGames(const QStringList &steamRoots) {
+  QList<SteamGame> games;
+  const QRegularExpression paths(R"vdf("path"\s*"([^"]+)")vdf");
+  const QRegularExpression install(R"vdf("installdir"\s*"([^"]+)")vdf");
+  auto libraries = steamRoots;
+  for (const auto &root : steamRoots) {
+    auto text = QString::fromUtf8(read(root + "/steamapps/libraryfolders.vdf"));
+    auto matches = paths.globalMatch(text);
+    while (matches.hasNext())
+      libraries.append(
+          QDir::cleanPath(matches.next().captured(1).replace('\\', '/')));
+  }
+  libraries.removeDuplicates();
+  for (const auto &root : std::as_const(libraries)) {
+    const auto apps = root + "/steamapps/";
+    const auto manifest =
+        QString::fromUtf8(read(apps + "appmanifest_252950.acf"));
+    auto name = install.match(manifest).captured(1);
+    games.append({apps + "common/" + (name.isEmpty() ? "rocketleague" : name),
+                  apps + "compatdata/252950/pfx"});
+  }
+  return games;
+}
 } // namespace
 
 QString configFile(const QString &folder) {
@@ -48,6 +76,37 @@ QString configFile(const QString &folder) {
     }
   }
   return {};
+}
+
+QList<Target> detectWindows(const QStringList &steamRoots,
+                            const QString &programData,
+                            const QString &programFiles) {
+  QList<Target> result;
+  auto add = [&](const QString &launcher, QString root) {
+    root.replace('\\', '/');
+    if (!QDir::isAbsolutePath(root))
+      return;
+    auto file = configFile(root);
+    if (file.isEmpty())
+      return;
+    for (const auto &target : result)
+      if (!target.file.compare(file, Qt::CaseInsensitive))
+        return;
+    result.append({launcher, file});
+  };
+  for (const auto &game : steamGames(steamRoots))
+    add("Steam", game.root);
+  if (!programData.isEmpty()) {
+    QDir manifests(programData + "/Epic/EpicGamesLauncher/Data/Manifests");
+    for (const auto &item : manifests.entryList({"*.item"}, QDir::Files)) {
+      const auto game = json(manifests.filePath(item));
+      if (game["AppName"] == "Sugar")
+        add("Epic Games", game["InstallLocation"].toString());
+    }
+  }
+  if (!programFiles.isEmpty())
+    add("Epic Games", programFiles + "/Epic Games/rocketleague");
+  return result;
 }
 
 QList<Target> detect(const QString &home, const QString &config,
@@ -78,23 +137,9 @@ QList<Target> detect(const QString &home, const QString &config,
   const QStringList steamRoots{
       data + "/Steam", home + "/.steam/steam", home + "/.steam/root",
       home + "/.var/app/com.valvesoftware.Steam/.local/share/Steam"};
-  const QRegularExpression paths(R"vdf("path"\s*"([^"]+)")vdf");
-  const QRegularExpression install(R"vdf("installdir"\s*"([^"]+)")vdf");
-  auto libraries = steamRoots;
-  for (const auto &root : steamRoots) {
-    auto text = QString::fromUtf8(read(root + "/steamapps/libraryfolders.vdf"));
-    auto matches = paths.globalMatch(text);
-    while (matches.hasNext())
-      libraries.append(matches.next().captured(1));
-  }
-  libraries.removeDuplicates();
-  for (const auto &root : std::as_const(libraries)) {
-    const auto apps = root + "/steamapps/";
-    const auto manifest =
-        QString::fromUtf8(read(apps + "appmanifest_252950.acf"));
-    auto name = install.match(manifest).captured(1);
-    add("Steam", apps + "common/" + (name.isEmpty() ? "rocketleague" : name));
-    prefix("Steam", apps + "compatdata/252950/pfx");
+  for (const auto &game : steamGames(steamRoots)) {
+    add("Steam", game.root);
+    prefix("Steam", game.prefix);
   }
 
   for (const auto &root :

@@ -459,7 +459,7 @@ QString Plugins::execute(const QString &line) {
       return error;
     if (enable.value_or(false) && api.player.isEmpty() &&
         catalog().value(id).requiresPlayer)
-      return "Enabled " + id + ". Choose your account in Settings → Player.";
+      return "Enabled " + id + ". Choose your account in Settings → Player setup.";
     return (enable ? *enable ? "Enabled " : "Disabled " : "Reloaded ") +
            (id.isEmpty() ? QString("plugins") : id);
   }

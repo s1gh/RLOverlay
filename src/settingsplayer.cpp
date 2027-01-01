@@ -1,4 +1,6 @@
 #include "animationprofiles.h"
+#include "applog.h"
+#include <QDesktopServices>
 #include "overlay.h"
 #include "settings.h"
 #include "shortcutrecorder.h"
@@ -26,7 +28,7 @@ Settings::Roster Settings::roster() const {
   // Keep the rows under the pointer stable if the game reorders its scoreboard.
   std::sort(players.begin(), players.end());
   return {!app.live || app.feed.connected(), app.profile.inReplay(),
-          !app.profile.api.state.isEmpty(), players};
+          !app.profile.api.state.isEmpty(), players, app.profile.api.player};
 }
 
 bool Settings::playerNoticeVisible() const {
@@ -98,8 +100,12 @@ void Settings::updatePlayerNotice(bool reposition) {
 void Settings::updatePlayers() {
   if (!isVisible())
     return updatePlayerNotice(false);
-  if (page == PlayerPage && !pending && roster() != displayed)
-    refresh();
+  if (page == PlayerPage && !pending && roster() != displayed) {
+    if (refreshPlayer)
+      refreshPlayer();
+    else
+      refresh();
+  }
 }
 
 void Settings::playerSetup(QVBoxLayout *body) {
@@ -138,10 +144,6 @@ void Settings::playerSetup(QVBoxLayout *body) {
   if (!desktop) {
     done->hide();
     backToGame->show();
-  }
-  if (app.live) {
-    setupStatus->show();
-    message->setText("Port " + QString::number(app.connection.port));
   }
 }
 
@@ -280,12 +282,10 @@ void Settings::selectPlayer(const QString &id) {
                        : "Player selected for this test session.");
 }
 
-void Settings::connectionStatus(QHBoxLayout *head) {
+void Settings::connectionStatus(QHBoxLayout *head, QPushButton *advanced) {
   const bool online = displayed.connected;
-  const auto port = QString::number(app.connection.port);
   head->addWidget(label(online ? "●  Connected" : "●  Connecting",
                         online ? "connected" : "waiting"));
-  head->addWidget(label("Port " + port, "hint"));
   if (online && displayed.inMatch) {
     // A silent connection must also update its age. Stop with the page.
     auto *status = label({}, "hint");
@@ -296,6 +296,8 @@ void Settings::connectionStatus(QHBoxLayout *head) {
         status->fontMetrics().horizontalAdvance("888.8 Hz"));
     status->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
     head->addWidget(status);
+    status->setVisible(advanced->isChecked());
+    connect(advanced, &QPushButton::toggled, status, &QLabel::setVisible);
     auto *timer = new QTimer(status);
     auto updateRate = [this, status] {
       const auto text = app.rate.description(app.metrics.elapsed());
@@ -306,39 +308,6 @@ void Settings::connectionStatus(QHBoxLayout *head) {
     timer->start(1000);
     updateRate();
   }
-}
-
-void Settings::connectionHelp(QVBoxLayout *body) {
-#ifdef Q_OS_LINUX
-  if (app.live) {
-    body->addWidget(label("Waiting for Rocket League", "stepTitle"));
-    body->addWidget(label("Start Rocket League or check the port in Game "
-                          "setup. RLOverlay retries every two seconds."));
-    body->addWidget(button(
-                        "Open game setup", "openGameSetup",
-                        [this] { openGameSetup(); },
-                        "primary"),
-                    0, Qt::AlignLeft);
-    return;
-  }
-#endif
-  body->addWidget(label("Check your Stats API settings", "rowTitle"));
-  body->addWidget(
-      label("Close Rocket League. In the installation folder, open "
-            "TAGame/Config/TAStatsAPI.ini. "
-            "If it’s missing, open DefaultStatsAPI.ini in the same folder."));
-  body->addWidget(
-      label("Try 60 Hz for live widgets and match WebPort to the overlay. "
-            "Keep Port and WebPort different."));
-  auto *config =
-      label("[TAGame.MatchStatsExporter_TA]\nPacketSendRate=60\nWebPort=" +
-                QString::number(app.connection.port),
-            "config");
-  config->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
-  config->setTextInteractionFlags(Qt::TextSelectableByMouse);
-  body->addWidget(config);
-  body->addWidget(label("Restart Rocket League after editing. RLOverlay "
-                        "retries every two seconds."));
 }
 
 // Return the space beside the account card for the roster or setup guidance.
@@ -365,34 +334,114 @@ QVBoxLayout *Settings::selectedAccount(QVBoxLayout *body) {
   auto *right = new QVBoxLayout;
   right->setSpacing(12);
   split->addLayout(right, 1);
-  // Keep connection details below the instructions or the live roster.
-  auto *content = new QVBoxLayout;
-  content->setSpacing(12);
-  right->addLayout(content);
-  right->addStretch();
-  if (app.live) {
-    separator(right);
-    connectionStatus(row(right, "Stats API"));
-    right->addSpacing(16);
-  }
-  return content;
+  split->setAlignment(right, Qt::AlignTop);
+  return right;
 }
 
 void Settings::playerPage(QVBoxLayout *body) {
   displayed = roster();
+  if (!app.live)
+    return accountPage(body);
+
+  // Keep the connection editor alive across roster changes and reconnects.
+  auto *header = row(body);
+  auto *title = label({}, "title");
+  header->addWidget(title, 1);
+  auto *status = new QVBoxLayout;
+  header->addLayout(status);
+  auto *toggle = button("Advanced settings", "editConnection", {}, "quiet");
+  toggle->setCheckable(true);
+  header->addWidget(toggle);
+  auto *editor = new QWidget;
+  auto *form = new QVBoxLayout(editor);
+  form->setContentsMargins(0, 0, 0, 0);
+  body->addWidget(editor);
+  separator(body);
+  auto *account = new QVBoxLayout;
+  body->addLayout(account);
+  auto expand = [this, editor, form, toggle](bool open) {
+    if (open && !form->count()) {
+      form->addWidget(GameSetup::view(
+          app.configDir + "/game.json", app.connection, toggle, GameSetup::installations(),
+          [this] {
+            app.feed.setPort(app.connection.port);
+            if (app.launcher)
+              app.launcher->connectionChanged();
+            if (refreshPlayer)
+              refreshPlayer();
+          },
+          *app.console.appearance().theme, desktop));
+    }
+    editor->setVisible(open);
+  };
+  auto showEditor = [this, expand, toggle] {
+    expand(toggle->isChecked() ||
+           (!displayed.connected && displayed.selected.isEmpty()));
+  };
+  connect(toggle, &QPushButton::toggled, editor, showEditor);
+  refreshPlayer = [this, account, status, title, showEditor, toggle] {
+    displayed = roster();
+    showEditor();
+    title->setText(displayed.selected.isEmpty() ? "1. Connect to Rocket League"
+                                                : "Rocket League");
+    // Replace the two live sections without disturbing a path or port draft.
+    auto reset = [](QVBoxLayout *layout) {
+      if (auto *old = layout->takeAt(0)) {
+        old->widget()->hide();
+        old->widget()->deleteLater();
+        delete old;
+      }
+      auto *section = new QWidget;
+      layout->addWidget(section);
+      auto *box = new QVBoxLayout(section);
+      box->setContentsMargins(0, 0, 0, 0);
+      box->setSpacing(12);
+      return box;
+    };
+    connectionStatus(row(reset(status)), toggle);
+    done->show();
+    backToGame->hide();
+    accountPage(reset(account));
+  };
+  refreshPlayer();
+}
+
+void Settings::accountPage(QVBoxLayout *body) {
   const auto current = app.profile.api.player;
   const bool setup = current.isEmpty();
-  if (setup && displayed.connected && !displayed.inMatch && !displayed.replay)
-    return playerSetup(body);
+  if (setup && !displayed.connected) {
+    body->addWidget(label("2. Choose your account", "title"));
+    body->addWidget(label("Start Rocket League and enter Free Play. Select "
+                          "“This is me” beside your name here."));
+    return;
+  }
+  if (setup && !displayed.inMatch && !displayed.replay) {
+    if (!app.live)
+      return playerSetup(body);
+    auto *intro = playerIntro(body, width());
+    intro->addWidget(label("2. Choose your account", "setupTitle"));
+    intro->addWidget(label("Enter Free Play", "stepTitle"));
+    intro->addWidget(label("A private match with bots works too."));
+    const auto &key = app.shortcuts.bindings().front();
+    if (!desktop) {
+      done->hide();
+      backToGame->show();
+      intro->addWidget(
+          label(!key.key.isEmpty() && !app.cli.isSet("no-shortcuts")
+                    ? "Press " + key.text() + " when prompted to return here."
+                    : "Return to Player setup from Settings."));
+    }
+    intro->addWidget(label("Select “This is me” when your name appears here."));
+    intro->addStretch();
+    return;
+  }
 
   const bool single = displayed.connected && !displayed.replay &&
                       displayed.accounts.size() == 1 &&
                       (setup || displayed.accounts.first().first == current);
   if (setup) {
-    auto *head = row(body);
-    head->addWidget(label("Choose your account", "title"), 1);
-    if (app.live)
-      connectionStatus(head);
+    body->addWidget(label(
+        app.live ? "2. Choose your account" : "Choose your account", "title"));
     body->addWidget(label(app.live
                               ? "Track your results, personal bests and "
                                 "previous opponents on this device."
@@ -403,15 +452,11 @@ void Settings::playerPage(QVBoxLayout *body) {
     body = selectedAccount(body);
   }
   if (!displayed.connected) {
-#ifdef Q_OS_LINUX
-    if (setup && app.live) {
-      auto *intro = playerIntro(body, width());
-      connectionHelp(intro);
-      intro->addStretch();
-      return;
-    }
-#endif
-    return connectionHelp(body);
+    body->addWidget(label("Waiting for Rocket League", "stepTitle"));
+    body->addWidget(
+        label("Start the game to use this account. To switch accounts, enter "
+              "Free Play and select your name here."));
+    return;
   }
   const bool showIntro =
       single || displayed.accounts.isEmpty() || displayed.replay;
@@ -490,6 +535,12 @@ void Settings::dataPage(QVBoxLayout *body) {
     head->addWidget(player);
   }
   head->addStretch();
+  head->addWidget(button("Open logs folder", "openLogs", [this] {
+    const auto folder = AppLog::directory();
+    if (folder.isEmpty() || !QDir().mkpath(folder) ||
+        !QDesktopServices::openUrl(QUrl::fromLocalFile(folder)))
+      message->setText("Could not open the logs folder. " + folder);
+  }, "quiet"));
   head->addWidget(
       button(allAccounts ? "Back to player records" : "Manage all accounts",
              "dataScope", [this] {

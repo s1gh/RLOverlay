@@ -27,7 +27,7 @@ Use F1–F24, Grave or the vertical bar alone or with modifiers. On a standard N
 
 In normal play, shortcuts are registered only while the game or overlay has focus. Switching to another app releases them, even if the HUD remains visible on a different monitor. Standalone developer and preview modes bypass game focus. Use `--no-shortcuts` in those modes to leave desktop shortcuts free. Native Wayland on Lua-based Hyprland uses the [global shortcuts protocol](https://wiki.hypr.land/configuring/core/binds/globals/) and sends Lua commands directly to Hyprland’s IPC socket to add temporary bindings. It checks existing key combinations first, leaves conflicts alone, and removes its own binding handles on normal shutdown, including Ctrl+C. No dotfiles are changed. While tracking game focus, RLOverlay rechecks conflicts and restores its temporary bindings after a Hyprland configuration reload. Standalone previews skip the focus watcher, so restart a preview after reloading Hyprland. After a forced kill, restarting and quitting normally clears leftover handles.
 
-Other Wayland sessions request the shortcuts through the desktop GlobalShortcuts portal. The session closes on focus loss. The desktop can prompt again on return, change, or decline the proposed keys. Check the startup output or console `status` for registration results. Hyprland should report `3/3 confirmed` when all defaults are available. Use `--no-shortcuts` to opt out. The benchmark runner disables registration during trials. If the desktop does not support automatic assignment, the signal commands above still work and affect all running instances.
+Other Wayland sessions request the shortcuts through the desktop GlobalShortcuts portal. The session closes on focus loss. The desktop can prompt again on return, change, or decline the proposed keys. Check the [launcher log](#launcher-logs) or console `status` for registration results. Hyprland should report `3/3 confirmed` when all defaults are available. Use `--no-shortcuts` to opt out. The benchmark runner disables registration during trials. If the desktop does not support automatic assignment, the signal commands above still work and affect all running instances.
 
 The console requests focus while open. Escape closes it. Up and Down recall commands. Try `status`, `plugin.list`, `plugin.reload`, `overlay.toggle`, `clear`, `help` and `quit`. Start with `--console` if a shortcut is unavailable. For a first test use training and check focus before playing online.
 
@@ -47,11 +47,22 @@ Open the console with F2 and click **Settings** or enter `settings`. Press Ctrl+
   - **Copy from another monitor** appears when another monitor has saved presets. Copying keeps relative positions, widget scales and visibility. The copy is independent. Replacing a local preset requires confirmation.
   - **Delete** removes a custom preset from the displayed monitor after confirmation. Deleting the active preset switches to `default`. The default preset is protected. Animation profiles apply across all monitors and presets.
 - **Shortcuts** accepts the same keys as `bind`. Click **Record** and press a combination, or type it directly. Escape cancels recording and Delete enters `off`. Press Enter or click **Apply** to save. A key reserved by the desktop may need to be typed manually.
-- **Player** shows the Stats API connection and updates the roster automatically. The first time you open Settings in live mode without a selected account, this page opens first. See [Select your account](setup.md#select-your-account).
+- **Player setup** lets you configure Rocket League and select your account on the same page. The roster updates automatically. The first time you open Settings in live mode without a selected account, this page opens first. See [Select your account](setup.md#select-your-account).
 - **Updates** checks for new [app releases](releases.md) and reviewed plugins. Check manually, turn automatic checks on or off, and confirm each install. To install a trusted local [`.rlplugin` file](plugins/distribution.md), use **Plugins → Install from file**.
 - **Saved data** separates the selected player’s records from plugin storage across all accounts. Enabled plugins can offer individual resets, such as clearing your best demolition combo.
 
 Demo and live mode share installed plugin packages. Demo mode uses test plugin preferences and storage and a temporary player profile. **Layouts, animation profiles and shortcuts are shared with live play.** Use `--layout-file` in a separate directory to isolate those files too. Developer mode has its own single-widget console workflow.
+
+## Launcher logs
+
+Normal launches and `--setup` write diagnostics to `rloverlay.log`. Choose **Settings → Saved data → Open logs folder** to find it. The newest archive is `rloverlay.1.log`. RLOverlay keeps up to five files, each up to 2 MiB.
+
+- Linux uses `$XDG_STATE_HOME/rloverlay/logs`, defaulting to `~/.local/state/rloverlay/logs`.
+- Windows uses `%LOCALAPPDATA%\rloverlay\logs`.
+
+Run `./build/rloverlay --setup --verbose` to see the same messages in your terminal. Critical errors still appear there, and terminal output resumes if the log cannot be written. Plugin commands, previews, benchmarks and timed runs keep their usual terminal output.
+
+Logs can include local file paths and plugin error messages. Review them before sharing. A factory reset leaves these files in place.
 
 ## Developer console
 

@@ -7,6 +7,7 @@
 #include <QFile>
 #include <QLabel>
 #include <QLineEdit>
+#include <QListWidget>
 #include <QPushButton>
 #include <QTcpServer>
 #include <QTcpSocket>
@@ -165,16 +166,63 @@ int main(int argc, char **argv) {
   CHECK(games[0].file == root + ini && games[1].launcher.contains("prefix"));
   CHECK(games[2].launcher == "Heroic" && games[3].launcher == "Lutris");
 
+  // Steam escapes backslashes in libraryfolders.vdf. Epic uses JSON paths.
+  auto libraryPath = (home + "/Second Disk").replace("/", "\\\\");
+  put(data + "/Steam/steamapps/libraryfolders.vdf",
+      "\"path\" \"" + libraryPath.toUtf8() + "\"");
+  put(data + "/Epic/EpicGamesLauncher/Data/Manifests/rl.item",
+      "{\"AppName\":\"Sugar\",\"InstallLocation\":\"" +
+          (home + "/Custom Epic").replace("/", "\\\\").toUtf8() + "\"}");
+  auto windows = detectWindows({data + "/Steam"}, data, home);
+  CHECK(windows.size() == 2 && windows[0].file == root + ini);
+  CHECK(windows[1].launcher == "Epic Games" &&
+        windows[1].file == home + "/Custom Epic" + ini);
+
   // Test the actual form with an isolated configuration and a manual path.
   const auto prefs = home + "/game.json";
-  Connection c{root + ini, 49124};
+  QPushButton advanced;
+  advanced.setCheckable(true);
+  Connection c;
+  {
+    std::unique_ptr<QWidget> none(view(prefs, c, &advanced, {}));
+    none->show();
+    CHECK(none->findChild<QPushButton *>("chooseGame")->isVisible());
+    CHECK(!none->findChild<QListWidget *>("gameFiles")->isVisible());
+    CHECK(!none->findChild<QLineEdit *>("webPort")->isVisible());
+    none->findChild<QPushButton *>("chooseGame")->click();
+    CHECK(none->findChild<QLineEdit *>("configPath")->isVisible());
+    advanced.setChecked(false);
+  }
+  {
+    std::unique_ptr<QWidget> one(view(prefs, c, &advanced, {windows[1]}));
+    one->show();
+    CHECK(!one->findChild<QListWidget *>("gameFiles")->isVisible());
+    CHECK(!one->findChild<QPushButton *>("saveConnection")->isVisible());
+    auto *enable = one->findChild<QPushButton *>("applyGame");
+    CHECK(enable->isVisible() && enable->text() == "Enable live stats");
+    CHECK(!one->findChild<QLabel *>("setupDetail")->text().contains("49124"));
+    enable->click();
+    CHECK(inspect(windows[1].file, 49124).ready && load(prefs).seen);
+    CHECK(!enable->isVisible());
+    CHECK(one->findChild<QLabel *>("fileStatus")->text().contains("Game configured"));
+    CHECK(!one->findChild<QPushButton *>("restoreGame")->isVisible());
+    CHECK(restore(inspect(windows[1].file, 49124)).isEmpty());
+    CHECK(QFile::remove(prefs));
+  }
+  c = {root + ini, 49124};
   int reconnected = 0;
-  std::unique_ptr<QWidget> panel(view(prefs, c, [&] { reconnected = c.port; }));
+  std::unique_ptr<QWidget> panel(view(prefs, c, &advanced, windows, [&] { reconnected = c.port; }));
+  panel->show();
+  auto *list = panel->findChild<QListWidget *>("gameFiles");
+  CHECK(list->isVisible() && list->count() == 2);
+  list->setCurrentRow(1);
+  advanced.setChecked(true);
   auto *path = panel->findChild<QLineEdit *>("configPath");
   auto *port = panel->findChild<QLineEdit *>("webPort");
   auto *save = panel->findChild<QPushButton *>("saveConnection");
   auto *applyGame = panel->findChild<QPushButton *>("applyGame");
   auto *undo = panel->findChild<QPushButton *>("restoreGame");
+  CHECK(path->text() == windows[1].file);
   path->setText(home + "/Custom Epic");
   port->setText("65536");
   save->click();
@@ -196,7 +244,7 @@ int main(int argc, char **argv) {
   applyGame->click();
   CHECK(inspect(saved.path, 50100).ready && !undo->isHidden());
   CHECK(!applyGame->isEnabled());
-  CHECK(panel->findChild<QLabel *>("fileStatus")
+  CHECK(panel->findChild<QLabel *>("configuredRate")
             ->text()
             .contains("on port 50100."));
   port->setText("50101");

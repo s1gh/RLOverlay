@@ -22,7 +22,7 @@ Home and Settings share the same resizable window. Use the tabs to manage
 plugins, layouts, shortcuts, player settings, saved data, appearance and
 updates in the same window. Press **Esc** to return home. Click the port
 on **Home** to [change the Stats API connection](setup.md#launcher-connection-status).
-On Linux, **Game setup** can also configure Rocket League. Open the HUD editor in game.
+On both platforms, [Player setup](setup.md#player-setup) guides you through game configuration and account selection. Open the HUD editor in game.
 
 Minimize or close the window to keep the overlay running in the notification
 area. Click the RL icon or launch RLOverlay again to restore the window.

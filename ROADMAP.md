@@ -12,7 +12,7 @@ Keep the native event API tied to game packets and observable state changes. Put
 
 - Optional [Chat](docs/chat.md#chat) plugin with three message shortcuts, All and Team destinations and opt-in Auto GG.
 - Optional [Velocity](plugins/velocity) widget with live ball speed, match records and switchable units.
-- [Linux game setup](docs/setup.md#first-launch-on-linux) with launcher detection, manual config path and WebPort, automatic reconnect, backup and restore.
+- [Windows and Linux player setup](docs/setup.md#player-setup) with launcher detection, manual config path and WebPort, automatic reconnect, backup and restore.
 - [Player setup](docs/setup.md#select-your-account) with connection guidance, measured snapshot rate, automatic roster updates and explicit account selection.
 - Native [Settings](docs/overlay.md#settings) for on-demand animated previews, typed controls, layouts, shortcut recording, player selection and confirmed data resets.
 - [Starter widget](examples/starter), [Goal Gap example](examples/goalgap), LuaLS definitions and automated checks against the running plugin API.

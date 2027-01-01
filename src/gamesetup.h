@@ -9,6 +9,9 @@ struct Target {
 
 QList<Target> detect(const QString &home, const QString &config,
                      const QString &data);
+QList<Target> detectWindows(const QStringList &steamRoots,
+                            const QString &programData,
+                            const QString &programFiles);
 QString configFile(const QString &folder);
 
 struct Plan {

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(RLOverlay VERSION 0.1.7 LANGUAGES CXX)
+project(RLOverlay VERSION 0.1.8 LANGUAGES CXX)
 find_package(ZLIB REQUIRED)
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -12,7 +12,7 @@ endif()
 add_library(keybindings STATIC src/bindings.cpp)
 target_link_libraries(keybindings PUBLIC Qt6::Core)
 add_library(overlay_widgets STATIC
-  src/gamesetup.cpp src/setupview.cpp src/api.cpp src/events.cpp src/console.cpp src/consolecommands.cpp src/layout.cpp src/layoutstore.cpp src/platform.cpp
+  src/applog.cpp src/gamesetup.cpp src/setupview.cpp src/api.cpp src/events.cpp src/console.cpp src/consolecommands.cpp src/layout.cpp src/layoutstore.cpp src/platform.cpp
   src/motion.cpp src/chat.cpp src/plugins.cpp src/plugin.cpp src/manifest.cpp src/package.cpp src/installedplugins.cpp src/luabindings.cpp src/widgetrenderer.cpp src/widgetlayout.cpp src/option.cpp src/metrics.cpp)
 target_include_directories(overlay_widgets PUBLIC src PRIVATE ${LUA_INCLUDE_DIR})
 target_link_libraries(overlay_widgets PUBLIC keybindings Qt6::Sql Qt6::Widgets PRIVATE Qt6::Svg ZLIB::ZLIB ${LUA_LIBRARIES})
@@ -137,7 +137,7 @@ if(BUILD_TESTING)
     set_tests_properties(wayland_shortcuts wayland_compositor PROPERTIES TIMEOUT 10 ENVIRONMENT "QT_FORCE_STDERR_LOGGING=1")
   endif()
   find_package(Qt6 REQUIRED COMPONENTS Test)
-  foreach(name chat gamesetup layout console plugin plugins focus api events bindings sdk bingo)
+  foreach(name chat gamesetup applog layout console plugin plugins focus api events bindings sdk bingo)
     add_executable(${name}_tests tests/${name}.cpp)
     target_link_libraries(${name}_tests PRIVATE overlay_widgets Qt6::Test)
     add_test(NAME ${name} COMMAND ${name}_tests)
@@ -146,6 +146,7 @@ if(BUILD_TESTING)
       ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_FORCE_STDERR_LOGGING=1"
       TIMEOUT 10)
   endforeach()
+  add_test(NAME applog_verbose COMMAND applog_tests --verbose)
   target_sources(bingo_tests PRIVATE src/bingo.cpp)
   target_link_libraries(bingo_tests PRIVATE Qt6::WebSockets)
   if(NOT WIN32)
@@ -169,7 +170,7 @@ if(BUILD_TESTING)
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 15)
   add_executable(session_tests tests/session.cpp)
   target_link_libraries(session_tests PRIVATE overlay_app Qt6::Test)
-  add_test(NAME desktop_launcher COMMAND session_tests --no-shortcuts
+  add_test(NAME desktop_launcher COMMAND session_tests --setup --no-shortcuts
     --plugin-store ${CMAKE_CURRENT_BINARY_DIR}/test-launcher/plugins
     --layout-file ${CMAKE_CURRENT_BINARY_DIR}/test-launcher/layouts.json)
   set_tests_properties(desktop_launcher PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}

@@ -2,7 +2,7 @@
 
 A customizable Rocket League overlay for **Windows and Linux**. Track live match stats, arrange widgets around the field, and build your own with Lua.
 
-[Install and update](docs/releases.md) · [Build guide](docs/build.md) · [Game setup](docs/setup.md) · [Controls](docs/overlay.md) · [Plugin tutorial](docs/plugins/getting-started.md)
+[Install and update](docs/releases.md) · [Build guide](docs/build.md) · [Player setup](docs/setup.md#player-setup) · [Controls](docs/overlay.md) · [Plugin tutorial](docs/plugins/getting-started.md)
 
 ![Six widgets in a simulated Rocket League match showing the score, shots, ball speed, demolitions, session results, and player history](preview.png)
 
@@ -55,8 +55,8 @@ Use a compositing window manager on X11 or a [supported Wayland desktop](docs/ov
 
 RLOverlay connects to Rocket League's [Stats API](https://www.rocketleague.com/developer/stats-api) locally. It runs in a separate process without injecting code or reading game memory.
 
-1. [Enable the Stats API](docs/setup.md) and restart Rocket League. On Windows, use borderless or windowed mode.
-2. Launch `.\build-msvc\Release\rloverlay.exe` on Windows or `./build/rloverlay` on Linux.
+1. Launch `.\build-msvc\Release\rloverlay.exe` on Windows or `./build/rloverlay` on Linux.
+2. Open [Player setup](docs/setup.md#player-setup) to configure live stats. Start or restart Rocket League. On Windows, use borderless or windowed mode.
 3. Enter Free Play and [select your account](docs/setup.md#select-your-account) to enable personal stats. Start a match to see the scoreboard.
 
 If the HUD doesn't appear, check [game focus](docs/overlay.md#game-focus) and [monitor selection](docs/overlay.md#monitor-selection).

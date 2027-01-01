@@ -1,4 +1,5 @@
 #include "animationprofiles.h"
+#include "applog.h"
 #include "overlay.h"
 #include "package.h"
 #include <QApplication>
@@ -31,6 +32,7 @@ static void attachTerminal() {
 static void addOptions(QCommandLineParser &cli) {
   cli.addHelpOption();
   cli.addVersionOption();
+  cli.addOption({"verbose", "Also print launcher diagnostics to the terminal"});
   cli.addOption({"updates", "Open the update launcher without Rocket League"});
   cli.addOption({"pack-plugin",
                  "Validate and pack a trusted plugin as a .rlplugin ZIP",
@@ -52,10 +54,7 @@ static void addOptions(QCommandLineParser &cli) {
   cli.addOption(
       {"replay", "Play one Stats API JSON envelope per line at 60 Hz", "file"});
   cli.addOption({"preview", "Allow standalone UI without game focus"});
-#ifdef Q_OS_LINUX
-  cli.addOption(
-      {"setup", "Configure the game connection before starting the overlay"});
-#endif
+  cli.addOption({"setup", "Open Player setup in the launcher"});
   cli.addOption({"no-menu-click-through",
                  "Keep pointer capture outside panels in the "
                  "game menu on Windows and Wayland"});
@@ -98,8 +97,7 @@ static void addOptions(QCommandLineParser &cli) {
 
 int main(int argc, char **argv) {
 #ifdef Q_OS_WIN
-  if (argc > 1)
-    attachTerminal();
+  attachTerminal();
 #endif
 #ifdef Q_OS_LINUX
   sigset_t signalsToHandle;
@@ -122,7 +120,11 @@ int main(int argc, char **argv) {
 #ifdef Q_OS_WIN
   app.setWindowIcon(QIcon(":/packaging/rloverlay.ico"));
 #else
-  app.setDesktopFileName("rloverlay");
+  // Local builds and unintegrated archives have no desktop entry for the
+  // host portal to look up. Only advertise an installed application ID.
+  if (!QStandardPaths::locate(QStandardPaths::ApplicationsLocation,
+                             "rloverlay.desktop").isEmpty())
+    app.setDesktopFileName("rloverlay");
   app.setWindowIcon(QIcon(":/packaging/rloverlay.svg"));
 #endif
   QCoreApplication::setApplicationVersion(RLO_VERSION);
@@ -135,6 +137,16 @@ int main(int argc, char **argv) {
   QCommandLineParser cli;
   addOptions(cli);
   cli.process(app);
+  // Commands and timed runs keep their stdout/stderr contract for scripts.
+  if (cli.value("mode") == "live" && !cli.isSet("preview") &&
+      !cli.isSet("duration") && !cli.isSet("diagnostics") &&
+      !cli.isSet("simulate-hz") && !cli.isSet("replay") &&
+      !cli.isSet("list-monitors") && !cli.isSet("validate-plugin") &&
+      !cli.isSet("pack-plugin") && !cli.isSet("install-plugin") &&
+      !QStandardPaths::isTestModeEnabled()) {
+    AppLog::start(AppLog::directory(), cli.isSet("verbose"));
+    qInfo().noquote() << "RLOverlay" << RLO_VERSION << "started";
+  }
   if (cli.isSet("profile") && !animationProfiles.contains(cli.value("profile")))
     cli.showHelp(2);
 
@@ -198,10 +210,11 @@ int main(int argc, char **argv) {
     cli.showHelp(2);
   bool live = !cli.isSet("install-plugin") && mode == "live" &&
               !cli.isSet("replay") && !simulate;
-#ifdef Q_OS_LINUX
-  if (cli.isSet("setup") && !live)
+  if (cli.isSet("setup") &&
+      (!live || cli.isSet("updates") || cli.isSet("console") ||
+       cli.isSet("settings") || cli.isSet("edit") || cli.isSet("preview") ||
+       duration || cli.isSet("diagnostics")))
     cli.showHelp(2);
-#endif
   QString path = ":memory:";
   if (live && !cli.isSet("updates") && !QStandardPaths::isTestModeEnabled()) {
     auto dir =

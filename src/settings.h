@@ -22,7 +22,7 @@ public:
   void openShortcuts();
   void openHome();
   void openUpdates();
-  void openGameSetup();
+  void openPlayerSetup();
   void open();
   void fit();
   void releaseInput();
@@ -49,7 +49,6 @@ private:
     DataPage,
     AppearancePage,
     UpdatesPage,
-    GamePage,
     HomePage
   };
   Overlay &app;
@@ -63,7 +62,7 @@ private:
   void applyStyle();
   void appearancePage(QVBoxLayout *body);
   QScrollArea *scroll;
-  QLabel *message, *setupStatus;
+  QLabel *message;
   QPushButton *done, *backToGame, *confirm, *cancel;
   std::function<void()> pending;
 
@@ -92,6 +91,7 @@ private:
   struct Roster {
     bool connected, replay, inMatch;
     QList<QPair<QString, QString>> accounts;
+    QString selected;
     bool operator==(const Roster &) const = default;
   };
   Roster roster() const;
@@ -100,8 +100,9 @@ private:
   std::unique_ptr<QWidget> playerNotice;
   void playerSetup(QVBoxLayout *body);
   void playerPage(QVBoxLayout *body);
-  void connectionStatus(QHBoxLayout *line);
-  void connectionHelp(QVBoxLayout *body);
+  void connectionStatus(QHBoxLayout *line, QPushButton *advanced);
+  void accountPage(QVBoxLayout *body);
+  std::function<void()> refreshPlayer;
   void selectPlayer(const QString &id);
   QVBoxLayout *selectedAccount(QVBoxLayout *body);
   bool allAccounts = false;

@@ -180,6 +180,12 @@ int main(int argc, char **argv) {
   });
   listening.wait();
   CHECK(WaylandKeys::disableLayerAnimations());
+  static int reports = 0;
+  auto previous = qInstallMessageHandler(
+      [](QtMsgType type, const QMessageLogContext &, const QString &msg) {
+        if (type == QtInfoMsg && msg.startsWith("Shortcuts: Hyprland"))
+          ++reports;
+      });
   QList<int> actions;
   QObject owner;
   auto enable = WaylandKeys::start(owner, defaultBindings(),
@@ -198,6 +204,8 @@ int main(int argc, char **argv) {
   thread.join();
   wl_display_destroy_clients(server);
   wl_display_destroy(server);
+  qInstallMessageHandler(previous);
+  CHECK(reports == 1);
   CHECK(actions == QList<int>({1, 2, 3}));
   control.join();
   CHECK(!WaylandKeys::disableLayerAnimations());

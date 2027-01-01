@@ -20,6 +20,7 @@
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QTimeLine>
+#include <QWebSocket>
 #include <QWebSocketServer>
 #ifdef Q_OS_WIN
 #include <QPainter>
@@ -323,6 +324,7 @@ static void testSettings(Focus::Gate &gate, Console *console) {
   CHECK(panel->findChild<QPushButton *>("page-3")->isChecked());
   click("page-0");
   click("page-4");
+  CHECK(panel->findChild<QPushButton *>("openLogs"));
   CHECK(!panel->findChild<QPushButton *>("clear-demos"));
   click("dataScope");
   CHECK(!panel->findChild<QPushButton *>("clear-demos")->isEnabled());
@@ -865,6 +867,11 @@ void Focus::watch(QObject &owner, Gate &gate) {
   if (qEnvironmentVariableIsSet("TEST_LAUNCHER")) {
     auto *launcher = window<Launcher>();
     CHECK(launcher && launcher->isVisible() && !registered);
+    if (qApp->arguments().contains("--setup")) {
+      CHECK(launcher->findChild<QPushButton *>("page-3")->isChecked());
+      CHECK(launcher->findChild<QWidget *>("gameSetup")->isVisible());
+      launcher->options->openHome();
+    }
     const auto initialSize = Settings::preferredSize.boundedTo(
         launcher->screen()->availableGeometry().size() - QSize(20, 50));
     CHECK(launcher->minimumSize() == initialSize);
@@ -971,18 +978,32 @@ void Focus::watch(QObject &owner, Gate &gate) {
     if (auto path = qEnvironmentVariable("TEST_HUD_PNG"); !path.isEmpty())
       CHECK(launcher->grab().save(path));
     options->openPlugins();
-#ifdef Q_OS_LINUX
-    launcher->findChild<QPushButton *>("page-7")->click();
-    CHECK(options->findChild<QWidget *>("gameSetup"));
+    auto *player = launcher->findChild<QPushButton *>("page-3");
+    CHECK(player && player->text() == "Player setup");
+    player->click();
+    QCoreApplication::processEvents();
+    auto *form = options->findChild<QWidget *>("gameSetup");
+    auto *toggleConnection =
+        options->findChild<QPushButton *>("editConnection");
+    CHECK(form && form->isVisible() && toggleConnection);
+    CHECK(hasText("title", "Connect to Rocket League"));
+    if (auto path = qEnvironmentVariable("TEST_SETUP_PNG"); !path.isEmpty())
+      CHECK(launcher->grab().save(path));
     CHECK(options->findChild<QPushButton *>("browseConfig"));
     auto *port = options->findChild<QLineEdit *>("webPort");
     auto *save = options->findChild<QPushButton *>("saveConnection");
+    CHECK(!port->isVisible() && !save->isVisible());
+    toggleConnection->click();
+    CHECK(port->isVisible() && save->isVisible());
     port->setText("49212");
+    toggleConnection->click();
+    CHECK(form->isVisible() && !port->isVisible());
+    toggleConnection->click();
+    CHECK(port->isVisible() && port->text() == "49212");
     save->click();
     CHECK(badge->text().contains("49212"));
     port->setText("49124");
     save->click();
-#endif
     options->findChild<QPushButton *>("page-0")->click();
     CHECK(options->findChild<QPushButton *>("plugin-scoreboard"));
     auto *library = options->findChild<QWidget *>("pluginLibrary");
@@ -1057,6 +1078,35 @@ void Focus::watch(QObject &owner, Gate &gate) {
         if (auto path = qEnvironmentVariable("TEST_CONNECTED_PNG");
             !path.isEmpty())
           CHECK(launcher->grab().save(path));
+        player->click();
+        CHECK(hasText("setupTitle", "Choose your account"));
+        CHECK(!options->findChild<QWidget *>("gameSetup"));
+        auto *edit = options->findChild<QPushButton *>("editConnection");
+        edit->click();
+        auto *draft = options->findChild<QLineEdit *>("webPort");
+        CHECK(draft && draft->isVisible());
+        draft->selectAll();
+        QTest::keyClicks(draft, "49217");
+        auto *peer = api.nextPendingConnection();
+        CHECK(peer);
+        peer->sendTextMessage(
+            R"({"Event":"UpdateState","Data":{"Players":[{"Name":"Alex","PrimaryId":"Steam|123|0"}]}})");
+        QPushButton *pick = nullptr;
+        CHECK(QTest::qWaitFor([&] {
+          pick = options->findChild<QPushButton *>("player-Steam|123|0");
+          return pick && pick->isVisible();
+        }));
+        CHECK(options->findChild<QLineEdit *>("webPort") == draft &&
+              draft->text() == "49217");
+        edit->click();
+        QCoreApplication::processEvents();
+        if (auto path = qEnvironmentVariable("TEST_PICK_PNG"); !path.isEmpty())
+          CHECK(launcher->grab().save(path));
+        CHECK(!options->findChild<QPushButton *>("clearPlayer"));
+        pick->click();
+        CHECK(options->findChild<QPushButton *>("clearPlayer"));
+        CHECK(options->findChild<QPushButton *>("editConnection"));
+        options->openHome();
         badge->click();
         input->setText("49124");
         savePort->click();

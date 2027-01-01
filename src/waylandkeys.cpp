@@ -25,6 +25,11 @@ static void status(ShortcutStatus result) {
   if (!qApp || QCoreApplication::closingDown())
     return;
   shortcutStatus = result;
+  // Focus loss clears the UI state, but does not change the binding result.
+  static QString lastReport;
+  if (lastReport == result.detail)
+    return;
+  lastReport = result.detail;
   qInfo().noquote() << "Shortcuts:" << result.detail;
 }
 

@@ -83,7 +83,6 @@ void Settings::applyStyle() {
     #stepDetail {color:@muted;}
     #stepNumber, #firstStep {background:@surface;color:@text;border-radius:14px;font-weight:700;}
     #firstStep {background:@accent;color:@base;}
-    #setupStatus {font-size:13px;color:@accent;font-weight:600;}
     #backToGame {font-size:14px;padding:11px 23px;border-radius:8px;}
     #waitingTitle {font-size:21px;font-weight:700;color:@text;}
     #waitingText {font-size:14px;color:@muted;}
@@ -186,10 +185,8 @@ Settings::Settings(Overlay &session, QWidget *desktopOwner, QWidget *dashboard)
   auto *group = new QButtonGroup(tabs);
   QStringList names{"Plugins",    "HUD layout", "Shortcuts", "Player",
                     "Saved data", "Appearance", "Updates"};
-#ifdef Q_OS_LINUX
   if (app.live)
-    names << "Game setup";
-#endif
+    names[PlayerPage] = "Player setup";
   auto addTab = [&](const QString &name, Page i) {
     auto *tab = button(
         name, "page-" + QString::number(i),
@@ -266,9 +263,6 @@ Settings::Settings(Overlay &session, QWidget *desktopOwner, QWidget *dashboard)
   auto *foot = row(bottom);
   box->addWidget(footer);
   foot->setContentsMargins(0, 14, 0, 0);
-  setupStatus = label("●  Connected", "setupStatus");
-  setupStatus->setWordWrap(false);
-  foot->addWidget(setupStatus);
   autoCheck = automaticUpdatesButton();
   foot->addWidget(autoCheck);
   message = label({});
@@ -332,8 +326,9 @@ void Settings::openUpdates() {
     app.updates.check();
 }
 
-void Settings::openGameSetup() {
-  if (auto *tab = tabs->findChild<QPushButton *>("page-" + QString::number(GamePage)))
+void Settings::openPlayerSetup() {
+  if (auto *tab =
+          tabs->findChild<QPushButton *>("page-" + QString::number(PlayerPage)))
     tab->click();
 }
 
@@ -401,6 +396,7 @@ void Settings::hideEvent(QHideEvent *) {
 
 void Settings::clearPage() {
   bingoUpdate = {};
+  refreshPlayer = {};
   shortcutUpdates = {};
   saveChat = {};
   // A button on this page may still be handling its click.
@@ -453,7 +449,6 @@ void Settings::ask(const QString &question, std::function<void()> action) {
 
 void Settings::refresh(const QString &notice) {
   ask(notice, {});
-  setupStatus->hide();
   backToGame->hide();
   QString focusName;
   if (focusWidget() && scroll->isAncestorOf(focusWidget()))
@@ -504,16 +499,6 @@ void Settings::refresh(const QString &notice) {
     break;
   case UpdatesPage:
     updatesPage(body);
-    break;
-  case GamePage:
-    body->addWidget(GameSetup::view(
-        app.configDir + "/game.json", app.connection,
-          [this] {
-            app.feed.setPort(app.connection.port);
-            if (app.launcher)
-              app.launcher->connectionChanged();
-          },
-          *app.console.appearance().theme, desktop));
     break;
   }
   body->addStretch();

@@ -505,7 +505,6 @@ int Overlay::run() {
   const int duration = cli.value("duration").toInt();
   const int hz = cli.value("simulate-hz").toInt();
   const bool simulate = hz > 0;
-  bool onboarding = false;
   if (live) {
     const auto path = configDir + "/game.json";
     connection = GameSetup::load(path);
@@ -518,18 +517,11 @@ int Overlay::run() {
       if (!launcher->claim())
         return 0;
     }
-#ifdef Q_OS_LINUX
     const bool first = !connection.seen && profile.api.player.isEmpty() &&
-                       QCoreApplication::arguments().size() == 1;
-    if (first && launcher) {
-      launcher->options->openGameSetup();
-      onboarding = true;
-    } else if (cli.isSet("setup")) {
-      if (!GameSetup::welcome(path, connection))
-        return 0;
-      onboarding = profile.api.player.isEmpty();
-    }
-#endif
+                       QCoreApplication::arguments().size() ==
+                           (cli.isSet("verbose") ? 2 : 1);
+    if (launcher && (first || cli.isSet("setup")))
+      launcher->options->openPlayerSetup();
   }
   if (dev)
     updatePluginCommands();
@@ -562,7 +554,7 @@ int Overlay::run() {
       console.write("Type `plugin.preview` and press `Tab` to choose a widget.",
                     Console::Guide);
     else if (live && profile.api.player.isEmpty())
-      console.write("Select your account in Settings → Player.",
+      console.write("Select your account in Settings → Player setup.",
                     Console::Guide);
   }
   if (dev) {
@@ -585,11 +577,11 @@ int Overlay::run() {
 
   if (!listener) {
     watchMonitors();
-    pendingAction = dev                                     ? 1
-                    : (onboarding || cli.isSet("settings")) ? openSettings
-                    : cli.isSet("edit")                     ? 3
-                    : cli.isSet("console")                  ? 1
-                                                            : 0;
+    pendingAction = dev                     ? 1
+                    : cli.isSet("settings") ? openSettings
+                    : cli.isSet("edit")     ? 3
+                    : cli.isSet("console")  ? 1
+                                            : 0;
     installShortcuts();
     focus.changed = [this](bool active) {
       if (!active)
