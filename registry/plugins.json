@@ -1,4 +1,12 @@
 {
   "schema": 1,
-  "plugins": []
+  "plugins": [
+    {
+      "id": "velocity",
+      "version": "1.0.1",
+      "api": 1,
+      "repository": "s1gh/RLOverlay",
+      "sha256": "9fbff0eeb1a9a2e98ec33fcfa735e2b00ea5fdce16af249d0dce69d591145112"
+    }
+  ]
 }
