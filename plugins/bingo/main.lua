@@ -1,4 +1,4 @@
-local modes = { coop = "CO-OP", versus = "VERSUS", lockout = "LOCKOUT" }
+local modes = { solo = "SOLO", coop = "CO-OP", versus = "VERSUS", lockout = "LOCKOUT" }
 local names = {
     goals = "Goals", assists = "Assists", saves = "Saves", shots = "Shots",
     demos = "Demos", wins = "Wins", otWins = "OT win", score = "Points",
@@ -32,7 +32,7 @@ local function render(room)
     view.title = "BINGO   /   " .. modes[room.mode]
     view.count = count .. "  /  25"
     view.footer = "* One match    ·    Amber = click after play"
-    if room.mode ~= "coop" then
+    if room.mode == "versus" or room.mode == "lockout" then
         local rival = room.players[2 - room.me]
         local score = 0
         for i, square in ipairs(room.card) do

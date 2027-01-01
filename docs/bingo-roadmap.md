@@ -8,7 +8,7 @@
 
 - [x] Keep the server in the same repository with an independent Docker build. Run one .NET service with persistent room files and a Cloudflare Tunnel connector.
 - [x] Use the existing launcher for display names, room codes, joining, starting and leaving. Keep private reconnect tokens in Core and expose board state to the Bingo widget.
-- [x] Deal 5×5 cards. Versus uses identical layouts with independent progress. Co-op shares a card across two or three players. Lockout awards each tile once and ends at 13.
+- [x] Deal 5×5 cards. Solo deals a private card immediately. Versus uses identical layouts with independent progress. Co-op shares a card across two or three players. Lockout awards each tile once and ends at 13.
 - [x] Count goals, assists, shots, saves, demolitions, points, wins and overtime wins. Distinguish individual single-match totals from pooled session totals.
 - [x] Allow mouse claims and owner-only undo. Keep live gameplay click-through. Support the launcher card and post-match HUD.
 - [x] Load validated tiles when the host starts. Preserve the dealt card on disk. Test custom labels, disabled entries, larger pools, invalid edits and recovery.
@@ -23,7 +23,7 @@
 5. Break a connection during a claim, leave the room idle between games, then restart the container. Confirm the same card returns, pending actions apply once and offline claims cannot steal a tile.
 6. Repeat post-match and menu clicks on Windows, Linux X11 and supported Wayland desktops. Check keyboard and controller gameplay, focus changes, scaling and multiple monitors. Test with replays, training, spectators and late joins.
 
-**Ready when** the clients agree on the board and winner in all three modes, the reconnect tests pass over the hosted route and the HUD never intercepts gameplay input. Record the platform, playlist, server version and any missed events.
+**Ready when** the clients agree on the board and winner in all three multiplayer modes, the reconnect tests pass over the hosted route and the HUD never intercepts gameplay input. Record the platform, playlist, server version and any missed events.
 
 ## 2. Make sessions easier to manage
 

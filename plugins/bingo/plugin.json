@@ -2,11 +2,11 @@
   "$schema": "../../sdk/plugin.schema.json",
   "id": "bingo",
   "name": "Bingo",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "api": 1,
   "enabled": false,
   "requiresPlayer": true,
-  "description": "Play a shared card or compete with friends across matches.",
+  "description": "Play solo, share a card or compete with friends across matches.",
   "visibility": {
     "match": true,
     "postMatch": true,

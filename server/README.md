@@ -1,6 +1,6 @@
 # RLOverlay Bingo server
 
-A standalone .NET 10 service for private games between friends. The [Bingo client](../docs/widgets.md#bingo) ships with RLOverlay. This directory builds independently of the Qt application.
+A standalone .NET 10 service for solo play and private games between friends. The [Bingo client](../docs/widgets.md#bingo) ships with RLOverlay. This directory builds independently of the Qt application.
 
 ## Deploy through Dokploy
 
@@ -22,7 +22,7 @@ The hostname changes when the connector restarts. Check the logs again and updat
 
 Set a nonempty `TUNNEL_TOKEN` in Dokploy to select the remotely managed tunnel. Configure the public hostname in Cloudflare to route to `http://bingo:3000`. Enable WebSockets and avoid browser challenges on the desktop endpoint. Keep the token out of Git and desktop builds. A rejected token will fail the named connection without switching to a Quick Tunnel.
 
-Check `https://YOUR_HOST/health` and connect two clients to `wss://YOUR_HOST/v1/ws`. Start a game, then redeploy with the same hostname and verify room recovery.
+Check `https://YOUR_HOST/health` and connect two clients to `wss://YOUR_HOST/v1/ws`. To test alone, choose **Solo → Start solo** in Bingo, claim an amber square, then undo it. Start a game, then redeploy with the same hostname and verify room recovery.
 
 ### Room storage
 
@@ -49,7 +49,7 @@ These example entries illustrate the format. Keep at least 25 enabled entries in
 - **shortLabel** controls the HUD caption. Use up to 10 characters per line. Manual tiles allow two lines separated by `\n`. Automatic tiles reserve the second line for progress and default to the stat name. Use short words because glyph widths vary.
 - **stat** accepts `goals`, `assists`, `saves`, `shots`, `demos`, `score`, `wins`, `otWins` or `manual`. New kinds of automatic detection still require game data and code.
 - **target** is a positive integer. Manual tiles always use 1. Set **singleMatch** to true for an individual performance in one game. It defaults to false and cannot be used with wins or manual claims.
-- Set **enabled** to false to exclude an entry. Avoid duplicate automatic rules with the same stat, target and scope. The server samples without replacement. It supplies the free center for Versus and Co-op. Lockout uses all 25 slots.
+- Set **enabled** to false to exclude an entry. Avoid duplicate automatic rules with the same stat, target and scope. The server samples without replacement. It supplies the free center for Solo, Versus and Co-op. Lockout uses all 25 slots.
 
 See the [Bingo roadmap](../docs/bingo-roadmap.md) for planned editing and balancing tools.
 
@@ -78,13 +78,15 @@ For manual testing run `dotnet run --urls http://127.0.0.1:3000`. Override DATA_
 Send one JSON object per text message. Choose one opening message per connection.
 
 ```json
+{"type":"create","mode":"solo","name":"Alex"}
 {"type":"create","mode":"coop","name":"Alex"}
 {"type":"join","code":"ABC234","name":"Sam"}
 {"type":"resume","code":"ABC234","token":"PRIVATE_TOKEN"}
 ```
 
-The server sends a private session with code, player id, token and last accepted seq, followed by a state snapshot. Keep the token private. A resume replaces any previous connection for that player. Share only the room code. Player 0 starts the game after everyone joins. Membership locks at start.
+The server sends a private session with code, player id, token and last accepted seq, followed by a state snapshot. Keep the token private. A resume replaces any previous connection for that player. Share only the room code. In multiplayer, player 0 starts the game after everyone joins. Membership locks at start.
 
+- solo deals a private card on creation. Skip the start message and send the first manual or stats action with seq 1. The session token still supports reconnects.
 - coop supports 2–3 players. Personal totals combine, single-match objectives require one player, and wins count once per distinct match across the room. Players may play separate matches.
 - versus supports two players with the same layout and independent progress.
 - lockout supports two players. First accepted completion owns a square. Thirteen wins the room.

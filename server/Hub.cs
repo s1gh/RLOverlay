@@ -129,7 +129,7 @@ class Hub
         Room room;
         string token;
         int id;
-        if (r.Type == "create" && r.Mode is "coop" or "versus" or "lockout") {
+        if (r.Type == "create" && r.Mode is "solo" or "coop" or "versus" or "lockout") {
             if (rooms.Count >= 1000) throw new InvalidOperationException("capacity");
             string code;
             do { code = RandomNumberGenerator.GetString("ABCDEFGHJKLMNPQRSTUVWXYZ23456789", 6); }
@@ -155,6 +155,8 @@ class Hub
             token = RandomNumberGenerator.GetHexString(64);
             id = room.Players.Count;
             room.Players.Add(new Member { Name = name, KeyHash = Hash(token) });
+            // Deal before saving so a solo room is never open to joiners.
+            if (room.Mode == "solo") room.Card = TileCatalog.Deal(lockout: false);
             Save(room);
         }
         peer.Code = room.Code;

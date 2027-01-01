@@ -139,6 +139,8 @@ void Bingo::receive(const QJsonObject &data) {
   const auto type = data.value("type").toString();
   if (type == "error") {
     auto reason = data.value("error").toString().replace('_', ' ');
+    if (!ready && opening.value("mode") == "solo" && reason == "invalid room")
+      reason = "This server does not support Solo. Update the Bingo server.";
     if (!ready || reason == "bad sequence") {
       leave();
     } else if (sending) {

@@ -19,13 +19,15 @@ struct BingoTest {
     server.start("dotnet", {bridge});
     CHECK(server.waitForStarted() && server.waitForReadyRead(5000));
     CHECK(server.readLine().trimmed() == "ready");
-    Bingo a, b;
+    Bingo a, b, solo;
     auto pump = [&](int count) {
       while (count--) {
         while (!server.canReadLine())
           CHECK(server.waitForReadyRead(3000));
         auto line = server.readLine();
-        auto &client = line.startsWith("a ") ? a : b;
+        auto &client = line.startsWith("a ")   ? a
+                       : line.startsWith("b ") ? b
+                                               : solo;
         client.socket.textMessageReceived(QString::fromUtf8(line.mid(2)));
         CHECK(client.status().isEmpty());
       }
@@ -74,6 +76,18 @@ struct BingoTest {
     pump(3);
     a.render(widget);
     CHECK(label->property("state") == "manual");
+    attach(solo, "s ",
+           {{"type", "create"}, {"mode", "solo"}, {"name", "Alex"}});
+    pump(2);
+    CHECK(solo.playing() && solo.board.value("players").toArray().size() == 1);
+    solo.render(widget);
+    CHECK(widget.error.isEmpty());
+    CHECK(widget.findChild<QLabel *>("title")->text().contains("SOLO"));
+    solo.queue({{"type", "stats"},
+                {"match", "solo-test"},
+                {"stats", QJsonObject{{"goals", 1}}}});
+    pump(2);
+    CHECK(solo.sequence == 1 && solo.pending.isEmpty());
     server.closeWriteChannel();
     CHECK(server.waitForFinished(3000));
   }
@@ -143,6 +157,17 @@ struct BingoTest {
     CHECK(b.pending.size() == 1 && !b.pending.head().value("checked").toBool());
     b.receive({{"type", "ack"}, {"seq", 2}});
     CHECK(b.pending.isEmpty());
+    auto solo = state;
+    solo["mode"] = "solo";
+    solo["players"] = QJsonArray{me};
+    b.receive(solo);
+    b.render(plugin);
+    CHECK(plugin.error.isEmpty());
+    CHECK(plugin.findChild<QLabel *>("title")->text().contains("SOLO"));
+    solo["winner"] = "Sam";
+    b.receive(solo);
+    b.render(plugin);
+    CHECK(plugin.findChild<QLabel *>("footer")->text().contains("Sam won"));
     state["mode"] = "lockout";
     state["owners"] = QJsonObject{{"0", 1}};
     b.receive(state);

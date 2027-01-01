@@ -15,7 +15,7 @@ A customizable Rocket League overlay for **Windows and Linux**. Track live match
 In **Settings → Plugins**, choose when each [widget](docs/widgets.md) appears and enable any of the six optional widgets.
 
 - **Shot Tracker** shows each team's share of shots.
-- **[Bingo](docs/widgets.md#bingo)** lets friends race, share a card or play Lockout on a self-hosted server.
+- **[Bingo](docs/widgets.md#bingo)** lets you play solo, race friends, share a card or play Lockout on a self-hosted server.
 - **Velocity** shows live and peak ball speed and the fastest goal.
 - **Demolition Derby** tracks demolitions, combos, and personal bests.
 - **Session Tracker** shows wins, losses, win rate, and streaks.

@@ -47,12 +47,13 @@ void Settings::bingoPage(QVBoxLayout *body) {
   auto *hostRow = row(form);
   auto *description = label({}, "hint");
   hostRow->addWidget(description, 1);
-  const QStringList ids{"coop", "versus", "lockout"};
-  const QStringList titles{"Co-op", "Versus", "Lockout"};
+  const QStringList ids{"coop", "versus", "lockout", "solo"};
+  const QStringList titles{"Co-op", "Versus", "Lockout", "Solo"};
   const QStringList rules{
       "2–3 players share a card and complete a line together.",
       "2 players race to complete a line on separate cards.",
-      "2 players compete for the same squares. First to 13 wins."};
+      "2 players compete for the same squares. First to 13 wins.",
+      "Complete a row, column or diagonal on your own. Requires a server."};
   for (int i = 0; i < ids.size(); ++i) {
     auto *choice = button(titles[i], "bingo-" + ids[i], {});
     choice->setAccessibleName(titles[i]);
@@ -85,9 +86,14 @@ void Settings::bingoPage(QVBoxLayout *body) {
       config.setValue("name", name->text().trimmed());
     }
   };
-  hostRow->addWidget(button(
+  auto *create = button(
       "Create room", "createBingo", [=] { enter(ids[group->checkedId()]); },
-      "primary"));
+      "primary");
+  hostRow->addWidget(create);
+  connect(group->button(ids.indexOf("solo")), &QPushButton::toggled, create,
+          [create](bool solo) {
+            create->setText(solo ? "Start solo" : "Create room");
+          });
   auto *join = button("Join room", "joinBingo", [=] { enter("join"); });
   connect(code, &QLineEdit::returnPressed, join, &QPushButton::click);
   joinRow->addWidget(join);
@@ -131,17 +137,20 @@ void Settings::bingoPage(QVBoxLayout *body) {
     setup->setVisible(!client.active());
     room->setVisible(client.active());
     const int mode = ids.indexOf(state.value("mode").toString());
-    title->setText(state.isEmpty()
+    const bool solo = state.value("mode") == "solo";
+    title->setText(solo ? "Solo Bingo"
+                   : state.isEmpty()
                        ? "Bingo"
                        : "Room " + state.value("code").toString() +
                              (mode < 0 ? QString() : "  ·  " + titles[mode]));
-    copy->setVisible(!state.isEmpty());
+    copy->setVisible(!solo && !state.isEmpty());
     QStringList names;
     for (const auto p : state.value("players").toArray()) {
       auto entry = p.toObject();
       names << entry.value("name").toString() +
                    (entry.value("connected").toBool() ? "" : " (offline)");
     }
+    players->setVisible(!solo);
     players->setText(names.join("   ·   "));
     start->setVisible(client.host() && !client.playing() && !state.isEmpty());
     start->setEnabled(names.size() >= 2);

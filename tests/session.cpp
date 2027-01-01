@@ -1026,7 +1026,12 @@ void Focus::watch(QObject &owner, Gate &gate) {
     auto *lockout = options->findChild<QPushButton *>("bingo-lockout");
     auto *create = options->findChild<QPushButton *>("createBingo");
     CHECK(coop && versus && lockout && create && coop->isChecked());
+    auto *solo = options->findChild<QPushButton *>("bingo-solo");
+    CHECK(solo);
+    solo->click();
+    CHECK(solo->isChecked() && create->text() == "Start solo");
     versus->click();
+    CHECK(!solo->isChecked() && create->text() == "Create room");
     CHECK(!coop->isChecked() && versus->isChecked() && !lockout->isChecked());
     lockout->click();
     CHECK(!versus->isChecked() && lockout->isChecked() && create->isVisible());
