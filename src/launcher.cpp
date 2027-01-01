@@ -486,7 +486,7 @@ void Launcher::refreshStatus() {
     stats += QString("  ·  %1 early close%2")
                  .arg(progress.earlyCloses)
                  .arg(progress.earlyCloses == 1 ? "" : "s");
-  card->setToolTip(online ? stats : progress.detail + "\n" + stats);
+  pulse->setToolTip(online ? stats : progress.detail + "\n" + stats);
   for (int i = 0; i < 3; ++i) {
     const auto text = app.shortcuts.bindings()[i].text();
     keys[i]->setToolTip(text);

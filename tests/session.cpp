@@ -1392,13 +1392,13 @@ void Focus::watch(QObject &owner, Gate &gate) {
     auto *badge = launcher->findChild<QPushButton *>("port");
     CHECK(badge && badge->text().contains("49124"));
     auto *card = launcher->findChild<QWidget *>("connection");
-    CHECK(card && card->toolTip().contains("Attempt"));
+    CHECK(card && card->toolTip().isEmpty());
     for (auto *label : card->findChildren<QLabel *>()) {
       CHECK(!label->text().contains("Attempt"));
       CHECK(!label->text().contains("elapsed"));
     }
     auto *dot = card->findChild<QWidget *>("connectionDot");
-    CHECK(dot);
+    CHECK(dot && dot->toolTip().contains("Attempt"));
     auto *pulse = dot->findChild<QTimeLine *>();
     const bool motion = !qApp->arguments().contains("--no-motion");
     CHECK(pulse && (pulse->state() == QTimeLine::Running) == motion);
@@ -1496,6 +1496,20 @@ void Focus::watch(QObject &owner, Gate &gate) {
     CHECK(hasText("title", "Connect to Rocket League"));
     if (auto path = qEnvironmentVariable("TEST_SETUP_PNG"); !path.isEmpty())
       CHECK(launcher->grab().save(path));
+    for (auto size : {QSize(1920, 1080), initialSize}) {
+      launcher->resize(size);
+      QCoreApplication::processEvents();
+      auto *column = options->findChild<QWidget *>("setupSteps");
+      auto *field = options->findChild<QLabel *>("setupField");
+      CHECK(column && field && column->isAncestorOf(form));
+      CHECK(field->isVisible() == (options->width() >= 1180));
+      CHECK(column->width() <= 660);
+      if (field->isVisible()) {
+        CHECK(column->geometry().right() < field->x());
+        if (auto path = qEnvironmentVariable("TEST_SETUP_WIDE_PNG"); !path.isEmpty())
+          CHECK(launcher->grab().save(path));
+      }
+    }
     CHECK(options->findChild<QPushButton *>("browseConfig"));
     auto *port = options->findChild<QLineEdit *>("webPort");
     auto *save = options->findChild<QPushButton *>("saveConnection");

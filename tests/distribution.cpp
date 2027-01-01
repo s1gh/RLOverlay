@@ -231,8 +231,14 @@ int main(int argc, char **argv) {
                .isEmpty());
     meta["prerelease"] = false;
     meta["assets"] = QJsonArray{};
-    CHECK(!Updates::parseApp(QJsonDocument(meta).toJson(), platform, host)
-               .isEmpty());
+    CHECK(Updates::parseApp(QJsonDocument(meta).toJson(), platform, host)
+              .isEmpty());
+    CHECK(host.version.isEmpty());
+    asset["state"] = "starter";
+    meta["assets"] = QJsonArray{asset};
+    CHECK(Updates::parseApp(QJsonDocument(meta).toJson(), platform, host)
+              .isEmpty());
+    CHECK(host.version.isEmpty());
   }
 
   Api api;
@@ -280,6 +286,12 @@ int main(int argc, char **argv) {
     wait();
     CHECK(updates.registryIssue.isEmpty() && updates.appIssue.isEmpty());
     CHECK(updates.count() == 0 && updates.status == "No updates available");
+    responses["https://api.github.com/repos/s1gh/RLOverlay/releases/latest"] =
+        R"({"tag_name":"v2.0.0","assets":[]})";
+    updates.check();
+    wait();
+    CHECK(updates.appIssue.isEmpty() && updates.count() == 0);
+    CHECK(updates.status == "No updates available");
     responses = published;
     updates.check();
     wait();

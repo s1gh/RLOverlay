@@ -87,6 +87,7 @@ QWidget *view(const QString &file, Connection &connection,
   auto *body = new QVBoxLayout(panel);
   body->setContentsMargins(0, 0, 0, 0);
   body->setSpacing(9);
+  body->setAlignment(Qt::AlignTop);
   auto *list = new QListWidget;
   list->setObjectName("gameFiles");
   list->setAccessibleName("Rocket League installations");
@@ -101,7 +102,7 @@ QWidget *view(const QString &file, Connection &connection,
   }
   list->setFixedHeight(qMin(int(targets.size()) * 34 + 14, 150));
   if (targets.size() > 1)
-    body->addWidget(label("Select the copy of Rocket League you play."));
+    body->addWidget(label("Which installation do you use?"));
   body->addWidget(list);
   list->setVisible(targets.size() > 1);
 
@@ -250,7 +251,7 @@ QWidget *view(const QString &file, Connection &connection,
         status->setText("✓  Game configured");
         detail->setText(
             number == connection.port
-                ? "Launch Rocket League and enter Free Play to continue."
+                ? "Live stats are enabled for this installation."
                 : "Save the new overlay port in Advanced settings to connect.");
       } else {
         status->setText(launcher.isEmpty()
@@ -323,7 +324,7 @@ QWidget *view(const QString &file, Connection &connection,
     refresh();
     if (editGame)
       detail->setText(
-          "Start or restart Rocket League, then enter Free Play to continue.");
+          "Restart Rocket League to apply the new settings.");
     else
       report("Overlay settings saved. Game files are unchanged.", true);
     if (reconnect)

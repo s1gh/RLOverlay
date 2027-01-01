@@ -409,27 +409,23 @@ QVBoxLayout *Settings::selectedAccount(QVBoxLayout *body) {
   return list;
 }
 
-// Only the first-run instructions can share a row with the game editor.
-// Keep both sections alive while resizing so typed paths and ports survive.
+// Keep the form alive when resizing or receiving a new roster.
 void Settings::arrangeSetup(QWidget *content) {
-  auto *steps = content->findChild<QBoxLayout *>("setupSteps");
-  if (!steps)
+  auto *column = content->findChild<QWidget *>("setupSteps");
+  if (!column)
     return;
-  const bool split =
-      width() >= 1240 && !displayed.connected && displayed.selected.isEmpty();
-  steps->setDirection(split ? QBoxLayout::LeftToRight
-                            : QBoxLayout::TopToBottom);
-  steps->setSpacing(split ? 40 : 12);
-  steps->setStretch(0, split ? 1 : 0);
-  steps->setStretch(1, 1);
-  steps->setAlignment(steps->itemAt(0)->layout(), Qt::AlignTop);
-  steps->setAlignment(steps->itemAt(1)->layout(),
-                      split ? Qt::AlignTop : Qt::Alignment());
-  content->findChild<QWidget *>("setupDivider")->setVisible(!split);
-  if (auto *pitch = content->findChild<QLabel *>("setupField")) {
-    pitch->setVisible(split);
-    if (split) {
-      const int w = qMin(680, width() / 3);
+  const bool onboarding = !displayed.connected && displayed.selected.isEmpty();
+  auto *line = content->findChild<QHBoxLayout *>("setupLine");
+  column->setMaximumWidth(onboarding ? 660 : QWIDGETSIZE_MAX);
+  line->setAlignment(column, onboarding ? Qt::AlignVCenter : Qt::Alignment());
+  auto *pitch = content->findChild<QLabel *>("setupField");
+  const bool illustrate = onboarding && width() >= 1180;
+  pitch->setVisible(illustrate);
+  if (illustrate) {
+    line->setSpacing(qBound(40, width() / 18, 96));
+    const int w = qMin(680, width() * 36 / 100);
+    if (pitch->width() != w || pitch->pixmap().isNull()) {
+      pitch->setFixedWidth(w);
       pitch->setPixmap(
           QIcon(":/assets/player-field.svg").pixmap(w, w * 230 / 360));
     }
@@ -443,19 +439,28 @@ void Settings::playerPage(QVBoxLayout *body) {
     return;
   }
 
-  // Keep the connection editor alive across roster changes and reconnects.
-  auto *steps = new QBoxLayout(QBoxLayout::TopToBottom);
-  steps->setObjectName("setupSteps");
-  body->addLayout(steps);
+  auto *line = new QHBoxLayout;
+  line->setObjectName("setupLine");
+  body->addLayout(line);
+  auto *column = new QWidget;
+  column->setObjectName("setupSteps");
+  line->addStretch();
+  line->addWidget(column, 1);
+  auto *pitch = label({}, "setupField");
+  pitch->setAlignment(Qt::AlignCenter);
+  line->addWidget(pitch);
+  line->addStretch();
+  auto *steps = new QVBoxLayout(column);
+  steps->setContentsMargins(0, 0, 0, 0);
+  steps->setSpacing(12);
   auto *connection = new QVBoxLayout;
   connection->setSpacing(12);
   steps->addLayout(connection);
   auto *header = row(connection);
   auto *title = label({}, "title");
-  header->addWidget(title);
+  header->addWidget(title, 1);
   auto *status = new QVBoxLayout;
   header->addLayout(status);
-  header->addStretch();
   auto *toggle = button("Advanced settings", "editConnection", {}, "quiet");
   toggle->setCheckable(true);
   header->addWidget(toggle);
@@ -463,12 +468,9 @@ void Settings::playerPage(QVBoxLayout *body) {
   auto *form = new QVBoxLayout(editor);
   form->setContentsMargins(0, 0, 0, 0);
   connection->addWidget(editor);
-  auto *divider = new QWidget;
-  divider->setObjectName("setupDivider");
-  divider->setFixedHeight(1);
-  connection->addWidget(divider);
+  separator(connection);
   auto *account = new QVBoxLayout;
-  steps->addLayout(account);
+  steps->addLayout(account, 1);
   auto expand = [this, editor, form, toggle](bool open) {
     if (open && !form->count()) {
       form->addWidget(GameSetup::view(
@@ -525,12 +527,8 @@ void Settings::accountPage(QVBoxLayout *body) {
   const bool setup = current.isEmpty();
   if (setup && !displayed.connected) {
     body->addWidget(label("2. Choose your account", "title"));
-    body->addWidget(label("Start Rocket League and enter Free Play. Select "
-                          "“This is me” beside your name here."));
-    auto *pitch = label({}, "setupField");
-    pitch->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Preferred);
-    pitch->setAlignment(Qt::AlignCenter);
-    body->addWidget(pitch);
+    body->addWidget(label("Enter Free Play in Rocket League. When your name "
+                          "appears here, select “This is me”."));
     return;
   }
   if (setup && !displayed.inMatch && !displayed.replay)

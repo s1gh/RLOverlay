@@ -143,7 +143,8 @@ QString Updates::parseApp(const QByteArray &json, const QString &platform,
   r.url = downloadUrl(official, tag, r.filename);
   for (auto value : doc["assets"].toArray()) {
     const auto a = value.toObject();
-    if (a["name"].toString() != r.filename)
+    if (a["name"].toString() != r.filename ||
+        a["state"].toString("uploaded") != "uploaded")
       continue;
     auto digest = a["digest"].toString();
     if (!digest.startsWith("sha256:") || !validHash(digest.mid(7)))
@@ -153,7 +154,9 @@ QString Updates::parseApp(const QByteArray &json, const QString &platform,
     result = r;
     return {};
   }
-  return "No matching app package in " + tag;
+  // CI may still be publishing the package for this platform.
+  result = {};
+  return {};
 }
 
 bool Updates::verified(const QByteArray &bytes, const Release &r) {

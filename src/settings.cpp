@@ -159,7 +159,7 @@ void Settings::applyStyle() {
     #automaticUpdates {background:transparent;color:@muted;border:1px solid transparent;padding:5px 2px;}
     #automaticUpdates:hover {color:@text;}
     #automaticUpdates:focus {border-color:@accent;}
-    #separator, #setupDivider {background:@border;}
+    #separator {background:@border;}
     #connected {color:@accent;font-weight:600;}
     #waiting {color:@warning;font-weight:600;}
     #setupTitle, #confirmTitle {font-size:28px;font-weight:700;color:@text;}
