@@ -2,10 +2,13 @@
 #include "check.h"
 #include "hypr-shortcuts-server.h"
 #include <QCoreApplication>
-#include <QFile>
+#include <QDir>
 #include <QJsonObject>
+#include <QLocalServer>
+#include <QLocalSocket>
 #include <QTemporaryDir>
 #include <QTimer>
+#include <latch>
 #include <lua.hpp>
 #include <sys/socket.h>
 #include <thread>
@@ -110,18 +113,11 @@ int main(int argc, char **argv) {
   if (!app.arguments().contains("--compositor"))
     return 0;
 
-  // Isolated compositor connection. Never contact the user's hyprctl or
-  // display.
+  // Isolate both the Wayland display and Hyprland control socket.
   QTemporaryDir dir;
   CHECK(dir.isValid());
-  QFile ctl(dir.filePath("hyprctl"));
-  CHECK(ctl.open(QIODevice::WriteOnly));
-  ctl.write("#!/bin/sh\nif [ \"$1\" = eval ]; then echo \"$2\" >> "
-            "\"$PATH/calls\"; else echo '[]'; fi\n");
-  ctl.close();
-  CHECK(ctl.setPermissions(QFile::ReadOwner | QFile::WriteOwner |
-                           QFile::ExeOwner));
-  qputenv("PATH", dir.path().toUtf8());
+  CHECK(QDir(dir.path()).mkpath("hypr/test"));
+  qputenv("XDG_RUNTIME_DIR", dir.path().toUtf8());
   qputenv("HYPRLAND_INSTANCE_SIGNATURE", "test");
   int sockets[2];
   CHECK(socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, sockets) == 0);
@@ -143,6 +139,47 @@ int main(int argc, char **argv) {
   CHECK(wl_client_create(server, sockets[0]));
   qputenv("WAYLAND_SOCKET", QByteArray::number(sockets[1]));
   std::jthread thread([&] { wl_display_run(server); });
+  std::latch listening(1);
+  std::jthread control([&] {
+    QLocalServer ipc;
+    CHECK(ipc.listen(dir.filePath("hypr/test/.socket.sock")));
+    listening.count_down();
+    auto expect = [&](QByteArray command, QByteArray reply = "ok") {
+      CHECK(ipc.waitForNewConnection(2000));
+      auto *peer = ipc.nextPendingConnection();
+      CHECK(peer);
+      QByteArray received;
+      while (received.size() < command.size()) {
+        CHECK(peer->bytesAvailable() || peer->waitForReadyRead(1000));
+        received += peer->readAll();
+      }
+      CHECK(received == command);
+      CHECK(peer->write(reply) == reply.size());
+      peer->disconnectFromServer();
+      if (peer->state() != QLocalSocket::UnconnectedState)
+        CHECK(peer->waitForDisconnected(1000));
+      delete peer;
+    };
+    auto cleanup = "/eval " + WaylandKeys::cleanupScript().toUtf8();
+    QStringList taken;
+    auto install =
+        "/eval " +
+        WaylandKeys::installScript({}, taken, defaultBindings()).toUtf8();
+    auto assign = [&] {
+      expect("j/binds", "[" + QByteArray(65536, ' ') + "]");
+      expect(install);
+      expect("j/binds", "[]");
+    };
+    expect("/eval " + WaylandKeys::layerScript().toUtf8());
+    expect(cleanup);
+    assign();
+    expect(cleanup);
+    assign();
+    assign();
+    expect(cleanup);
+  });
+  listening.wait();
+  CHECK(WaylandKeys::disableLayerAnimations());
   QList<int> actions;
   QObject owner;
   auto enable = WaylandKeys::start(owner, defaultBindings(),
@@ -162,14 +199,6 @@ int main(int argc, char **argv) {
   wl_display_destroy_clients(server);
   wl_display_destroy(server);
   CHECK(actions == QList<int>({1, 2, 3}));
-  QFile calls(dir.filePath("calls"));
-  CHECK(calls.open(QIODevice::ReadOnly));
-  auto cleanup = WaylandKeys::cleanupScript().trimmed().toUtf8();
-  CHECK(calls.readLine().trimmed() == cleanup);
-  CHECK(calls.readLine().contains("hl.bind"));
-  CHECK(calls.readLine().trimmed() == cleanup);
-  CHECK(calls.readLine().contains("hl.bind"));
-  CHECK(calls.readLine().contains("hl.bind"));
-  CHECK(calls.readLine().trimmed() == cleanup);
-  CHECK(calls.atEnd());
+  control.join();
+  CHECK(!WaylandKeys::disableLayerAnimations());
 }

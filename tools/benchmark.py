@@ -9,6 +9,7 @@ import os
 import random
 import re
 import shutil
+import socket
 import statistics
 import subprocess
 import sys
@@ -177,10 +178,18 @@ def capture(args, path, seconds, measure=None):
 
 
 def monitors():
-    if not os.environ.get("HYPRLAND_INSTANCE_SIGNATURE") or not shutil.which("hyprctl"):
+    runtime = os.environ.get("XDG_RUNTIME_DIR")
+    instance = os.environ.get("HYPRLAND_INSTANCE_SIGNATURE")
+    if WINDOWS or not runtime or not instance:
         return None
     try:
-        data = subprocess.check_output(["hyprctl", "-j", "monitors"], timeout=2)
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
+            client.settimeout(2)
+            client.connect(f"{runtime}/hypr/{instance}/.socket.sock")
+            client.sendall(b"j/monitors")
+            data = bytearray()
+            while chunk := client.recv(65536):
+                data.extend(chunk)
         keys = (
             "name",
             "width",
@@ -192,7 +201,7 @@ def monitors():
             "directScanoutBlockedBy",
         )
         return [{k: m[k] for k in keys if k in m} for m in json.loads(data)]
-    except (OSError, ValueError, subprocess.SubprocessError):
+    except (OSError, ValueError):
         return None
 
 

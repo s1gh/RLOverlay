@@ -1,11 +1,12 @@
 #include "waylandkeys.h"
 #include "hypr-shortcuts.h"
 #include <QCoreApplication>
+#include <QDeadlineTimer>
 #include <QDebug>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QLocalSocket>
 #include <QPointer>
-#include <QProcess>
 #include <QSocketNotifier>
 #include <array>
 #include <libportal/portal.h>
@@ -72,17 +73,36 @@ QString installScript(const QJsonArray &bindings, QStringList &conflicts,
   return script;
 }
 
-static QByteArray ctl(QStringList args) {
-  QProcess process;
-  process.start("hyprctl", args);
-  if (!process.waitForFinished(1500) || process.exitCode() != 0 ||
-      process.exitStatus() != QProcess::NormalExit) {
-    process.kill();
-    process.waitForFinished(100);
+static QByteArray hyprRequest(const QByteArray &command) {
+  const auto runtime = qEnvironmentVariable("XDG_RUNTIME_DIR");
+  const auto instance = qEnvironmentVariable("HYPRLAND_INSTANCE_SIGNATURE");
+  if (runtime.isEmpty() || instance.isEmpty())
     return {};
+
+  QDeadlineTimer deadline(1500);
+  QLocalSocket socket;
+  socket.connectToServer(runtime + "/hypr/" + instance + "/.socket.sock");
+  if (!socket.waitForConnected(deadline.remainingTime()) ||
+      socket.write(command) != command.size())
+    return {};
+
+  // Hyprland closes the connection after the last chunk of each reply.
+  QByteArray reply;
+  while (socket.state() == QLocalSocket::ConnectedState) {
+    if (deadline.hasExpired())
+      return {};
+    if (!socket.waitForReadyRead(deadline.remainingTime()) &&
+        socket.error() != QLocalSocket::PeerClosedError)
+      return {};
+    reply += socket.readAll();
   }
-  return process.readAllStandardOutput();
+  return reply;
 }
+
+static QByteArray evalHypr(const QString &script) {
+  return hyprRequest("/eval " + script.toUtf8());
+}
+
 // Reuse a single rule across launches. Hyprland can animate a snapshot
 // even after the client has already unmapped the layer.
 QString layerScript() {
@@ -100,7 +120,7 @@ QString layerScript() {
 bool disableLayerAnimations() {
   if (qEnvironmentVariableIsEmpty("HYPRLAND_INSTANCE_SIGNATURE"))
     return false;
-  auto reply = ctl({"eval", layerScript()}).trimmed();
+  auto reply = evalHypr(layerScript()).trimmed();
   if (reply.isEmpty() || reply.toLower().contains("error")) {
     qWarning() << "Could not confirm Hyprland no_anim rule for RLOverlay"
                << reply;
@@ -110,7 +130,7 @@ bool disableLayerAnimations() {
 }
 
 static void assignHypr(const Bindings &keys) {
-  auto existing = QJsonDocument::fromJson(ctl({"-j", "binds"}));
+  auto existing = QJsonDocument::fromJson(hyprRequest("j/binds"));
   if (!existing.isArray()) {
     status({"Hyprland actions registered. Cannot check bindings, leaving keys "
             "unchanged.",
@@ -120,8 +140,8 @@ static void assignHypr(const Bindings &keys) {
   }
   QStringList conflicts;
   auto code = installScript(existing.array(), conflicts, keys);
-  ctl({"eval", code});
-  auto current = QJsonDocument::fromJson(ctl({"-j", "binds"})).array();
+  evalHypr(code);
+  auto current = QJsonDocument::fromJson(hyprRequest("j/binds")).array();
   QStringList bound, missing;
   int enabled = 0;
   for (const auto &key : keys) {
@@ -166,7 +186,7 @@ struct Hypr : QObject {
     if (active)
       assignHypr(keys);
     else
-      ctl({"eval", cleanupScript()});
+      evalHypr(cleanupScript());
   }
   ~Hypr() override {
     enable(false);
@@ -247,7 +267,7 @@ struct Hypr : QObject {
     });
     ready = true;
     // Drop stale temporary bindings left by a previously killed instance.
-    ctl({"eval", cleanupScript()});
+    evalHypr(cleanupScript());
     return true;
   }
 };
