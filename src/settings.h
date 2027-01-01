@@ -53,10 +53,11 @@ private:
   };
   Overlay &app;
   const bool desktop;
+  bool spacious = false;
   QWidget *home;
   PanelInput panelInput{*this};
   Page page = PluginsPage;
-  QString selected;
+  QString selected, selectedRelease;
   bool editingVisibility = false;
   QWidget *tabs, *surface;
   void applyStyle();
@@ -71,21 +72,23 @@ private:
   void ask(const QString &question, std::function<void()> action);
   void refreshPluginOptions(const QString &notice);
   void pluginPage(QVBoxLayout *body);
-  void bingoPage(QVBoxLayout *body, QHBoxLayout *actions);
+  void overviewCommand(const QString &name);
+  void resizePluginPage(QWidget *content);
+  void bingoPage(QVBoxLayout *body, QHBoxLayout *actions, const Plugin &plugin);
   void updatesPage(QVBoxLayout *body);
   QPushButton *autoCheck = nullptr;
   QPushButton *automaticUpdatesButton();
   void installPackage();
   void visibilityPage(QVBoxLayout *body, const Plugin &plugin, bool enabled);
   // Reserve room for navigation, the preset heading and animation controls.
-  int presetMapHeight() const { return qBound(164, height() - 375, 300); }
+  int presetMapHeight() const { return qBound(164, height() - 375, qMax(300, height() / 2)); }
   void layoutPage(QVBoxLayout *body);
   void activatePreset(LayoutStore next, const QString &notice);
   void deletePreset(const QString &name);
   void copyPreset(const QString &source, const QString &name);
   std::function<bool(bool enabled)> saveChat;
   bool commitChat();
-  void chatPage(QVBoxLayout *body);
+  void chatPage(QVBoxLayout *body, QHBoxLayout *heading);
   QPropertyNotifier shortcutUpdates;
   void shortcutPage(QVBoxLayout *body);
   struct Roster {
@@ -99,9 +102,11 @@ private:
   bool waitingForPlayer = false;
   std::unique_ptr<QWidget> playerNotice;
   void playerSetup(QVBoxLayout *body);
+  void arrangeSetup(QWidget *content);
   void playerPage(QVBoxLayout *body);
   void connectionStatus(QHBoxLayout *line, QPushButton *advanced);
   void accountPage(QVBoxLayout *body);
+  bool switchingAccount = false;
   std::function<void()> refreshPlayer;
   void selectPlayer(const QString &id);
   QVBoxLayout *selectedAccount(QVBoxLayout *body);

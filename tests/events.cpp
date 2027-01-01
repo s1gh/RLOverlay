@@ -1,6 +1,7 @@
 #include "events.h"
 #include "check.h"
 #include <QCoreApplication>
+#include <QThread>
 
 int main(int argc, char **argv) {
   QCoreApplication app(argc, argv);
@@ -9,7 +10,7 @@ int main(int argc, char **argv) {
   api.player = "Steam|123|0";
   Events events;
   QSet<QString> seen;
-  QJsonObject result;
+  QJsonObject result, touch;
   QString phase = "none";
   QJsonObject me{{"Name", "Twin"}, {"PrimaryId", api.player}, {"TeamNum", 0}};
   QJsonObject other{
@@ -32,6 +33,8 @@ int main(int argc, char **argv) {
       } else
         names << e.name;
       seen.insert(e.name);
+      if (e.name == "BallTouch")
+        touch = e.data;
       if (e.name == "MatchEnded")
         result = e.data;
     }
@@ -87,6 +90,15 @@ int main(int argc, char **argv) {
   CHECK(Events::player(api, other)["isOpponent"].toBool());
   CHECK(Events::player(api, other)["platform"] == "Epic");
   CHECK(Events::player(api, other)["previousMatches"].toInt(-1) == 0);
+  me["Touches"] = 7;
+  CHECK(!tick(0, 0).contains("BallTouch"));
+  me["Touches"] = 11;
+  CHECK(tick(0, 0) == "StateUpdated,BallTouch,PlayerStatsChanged");
+  CHECK(touch["amount"] == 4 && touch["player"].toObject()["isMe"].toBool());
+  CHECK(tick(0, 0) == "StateUpdated");
+  me["Touches"] = 0;
+  CHECK(tick(0, 0) == "StateUpdated,PlayerStatsChanged");
+  me.remove("Touches");
   me["Shots"] = 1;
   me["Boost"] = 20;
   game["Ball"] = QJsonObject{{"TeamNum", 0}};
@@ -119,15 +131,30 @@ int main(int argc, char **argv) {
         "AerialGoal", "BackwardsGoal", "BicycleGoal", "LongGoal",
         "TurtleGoal", "OvertimeGoal",  "PoolShot",    "HoopsSwishGoal",
         "OwnGoal",    "MVP",           "Playmaker",   "Savior",
-        "LowFive",    "HighFive"})
+        "LowFive",    "HighFive",      "Goal",        "Win"})
     CHECK(send("StatfeedEvent", {{"EventName", stat}, {"MainTarget", me}}) ==
           stat);
   for (QString name : {"ClockUpdatedSeconds", "PlayerJoined", "PlayerLeft",
                        "BoostPickup", "CrossbarHit"})
     CHECK(!send(name).isEmpty());
+  auto contact = [&](const QJsonObject &who, int speed) {
+    return send("CrossbarHit",
+                {{"BallSpeed", speed},
+                 {"BallLastTouch", QJsonObject{{"Player", who}}}});
+  };
+  CHECK(contact(me, 60) == "CrossbarContact,CrossbarHit");
+  CHECK(contact(me, 60) == "CrossbarContact");
+  CHECK(contact(me, 59) == "CrossbarContact");
+  CHECK(contact(other, 55) == "CrossbarContact,CrossbarHit");
+  send("BallHit");
+  CHECK(contact(other, 55) == "CrossbarContact,CrossbarHit");
+  QThread::msleep(120);
+  CHECK(contact(other, 55) == "CrossbarContact,CrossbarHit");
   CHECK(send("GoalScored") == "GoalScored,FirstGoal");
   CHECK(send("GoalScored") == "GoalScored");
   CHECK(send("GoalReplayStart") == "GoalReplayStarted" && phase == "replay");
+  CHECK(contact(me, 60).isEmpty());
+  CHECK(send("GoalScored").isEmpty());
   CHECK(send("GoalReplayWillEnd") == "GoalReplayWillEnd");
   CHECK(send("GoalReplayEnd") == "GoalReplayEnded");
   CHECK(send("CountdownBegin") == "CountdownStarted");
@@ -235,13 +262,33 @@ int main(int argc, char **argv) {
   CHECK(send("MatchDestroyed") == "MatchAbandoned,MatchDestroyed");
   CHECK(seen.size() == Events::names().size());
 
+  guid = "touches";
+  QJsonObject touchBot{
+      {"Name", "Bot"}, {"PrimaryId", "Unknown|0|0"}, {"TeamNum", 1}};
+  auto botTick = [&](int count, bool duplicate, bool replay) {
+    touchBot["Touches"] = count;
+    QJsonArray roster{touchBot};
+    if (duplicate)
+      roster.append(touchBot);
+    return send("UpdateState", {{"Game", QJsonObject{{"bReplay", replay}}},
+                                {"Players", roster}});
+  };
+  CHECK(!botTick(3, false, false).contains("BallTouch"));
+  CHECK(botTick(4, false, false).contains("BallTouch"));
+  CHECK(touch["amount"] == 1 && touch["player"].toObject()["isBot"].toBool());
+  CHECK(!botTick(6, true, false).contains("BallTouch"));
+  CHECK(!botTick(7, false, false).contains("BallTouch"));
+  CHECK(!botTick(0, false, true).contains("BallTouch"));
+  CHECK(!botTick(8, false, false).contains("BallTouch"));
+  send("MatchDestroyed");
+
   guid = "overtime-result";
   game = {{"PlaylistId", 6},
           {"bOvertime", true},
           {"Ball", QJsonObject{{"Speed", 128}}}};
   tick(0, 0);
   auto ball = events.updates(api);
-  CHECK(ball.first().data.value("ballSpeed") == 128);
+  CHECK(ball.first().data.value("ball").toObject().value("speed") == 128);
   CHECK(send("GoalScored", {{"Scorer", me}}).contains("MatchResult"));
   CHECK(!send("MatchEnded", {{"WinnerTeamNum", 0}}).contains("MatchResult"));
   send("MatchDestroyed");
@@ -322,4 +369,67 @@ int main(int argc, char **argv) {
   CHECK(initial[2].data["matchId"] == guid);
   CHECK(tick(0, 0) ==
         "StateUpdated,TeamShotsChanged,OpponentsChanged,RosterChanged");
+
+  // Never infer a single shooter from a contested collision or two shots.
+  Api isolated;
+  Events plays;
+  auto packet = [&](QString name, QJsonObject data = {}) {
+    auto batch = plays.process(isolated, name, data);
+    CHECK(!batch.isEmpty());
+    return batch.last().data;
+  };
+  auto award = [&](QString name, QJsonObject who) {
+    return packet("StatfeedEvent", {{"EventName", name}, {"MainTarget", who}});
+  };
+  packet("BallHit", {{"Players", QJsonArray{me, other}},
+                     {"Ball", QJsonObject{{"PostHitSpeed", 90}}}});
+  CHECK(!award("Shot", me).contains("ball"));
+  award("Shot", me);
+  CHECK(!award("Save", other).contains("shot"));
+  award("Shot", me);
+  CHECK(!award("EpicSave", me).contains("shot"));
+  award("Shot", me);
+  packet("RoundStarted");
+  CHECK(!award("Save", other).contains("shot"));
+  award("AerialGoal", me);
+  auto unknown = packet("GoalScored");
+  CHECK(!unknown.contains("scorer") && !unknown.contains("scoringTeam"));
+  CHECK(unknown["ball"].toObject().isEmpty());
+  CHECK(unknown["modifiers"].toObject().isEmpty());
+  packet("RoundStarted");
+  CHECK(!packet("GoalReplayStart").contains("goal"));
+  packet("GoalReplayEnd");
+  auto pickup = packet(
+      "BoostPickup", {{"Location", QJsonObject{{"X", 0}, {"Y", 1}, {"Z", 2}}}});
+  CHECK(pickup["location"].toObject()["x"] == 0);
+  CHECK(pickup["location"].toObject()["z"] == 2);
+
+  // A second shot needs a fresh impact, even after a save consumed the first.
+  auto hitBall = [&](int speed) {
+    packet("BallHit", {{"Players", QJsonArray{me}},
+                       {"Ball", QJsonObject{{"PostHitSpeed", speed}}}});
+  };
+  hitBall(70);
+  CHECK(award("Shot", me)["ball"].toObject()["speed"] == 70);
+  CHECK(award("Save", other)["shot"].toObject()["ball"].toObject()["speed"] ==
+        70);
+  CHECK(!award("Shot", me).contains("ball"));
+  hitBall(90);
+  CHECK(award("Shot", me)["ball"].toObject()["speed"] == 90);
+  CHECK(!award("Save", other).contains("shot"));
+
+  // A name by itself is insufficient, and a late award cannot attach to a new
+  // round.
+  QJsonObject ref{{"Name", "Scout"}, {"TeamNum", 1}, {"Shortcut", 4}};
+  award("LongGoal", QJsonObject{{"Name", "Scout"}});
+  CHECK(packet("GoalScored", {{"Scorer", ref}})["modifiers"]
+            .toObject()
+            .isEmpty());
+  packet("RoundStarted");
+  award("AerialGoal", ref);
+  QThread::msleep(Events::goalWindowMs + 20);
+  CHECK(packet("GoalScored", {{"Scorer", ref}})["modifiers"]
+            .toObject()
+            .isEmpty());
+  CHECK(!packet("MatchEnded", {{"WinnerTeamNum", 255}}).contains("winner"));
 }

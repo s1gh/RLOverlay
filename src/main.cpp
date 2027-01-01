@@ -53,6 +53,9 @@ static void addOptions(QCommandLineParser &cli) {
                  "ms", "0"});
   cli.addOption(
       {"replay", "Play one Stats API JSON envelope per line at 60 Hz", "file"});
+  cli.addOption({"record-events",
+                 "Record a private event timing trace to a new JSONL file",
+                 "file"});
   cli.addOption({"preview", "Allow standalone UI without game focus"});
   cli.addOption({"setup", "Open Player setup in the launcher"});
   cli.addOption({"no-menu-click-through",
@@ -64,7 +67,8 @@ static void addOptions(QCommandLineParser &cli) {
   cli.addOption(menuClickThrough);
   cli.addOption({"settings", "Open settings on launch"});
   cli.addOption({"console", "Show developer console on launch"});
-  cli.addOption({"no-motion", "Disable widget, console and launcher animations"});
+  cli.addOption(
+      {"no-motion", "Disable widget, console and launcher animations"});
   cli.addOption(
       {"snapshot", "Save a preview of visible widgets to PNG at exit", "path"});
   cli.addOption(
@@ -123,7 +127,8 @@ int main(int argc, char **argv) {
   // Local builds and unintegrated archives have no desktop entry for the
   // host portal to look up. Only advertise an installed application ID.
   if (!QStandardPaths::locate(QStandardPaths::ApplicationsLocation,
-                             "rloverlay.desktop").isEmpty())
+                              "rloverlay.desktop")
+           .isEmpty())
     app.setDesktopFileName("rloverlay");
   app.setWindowIcon(QIcon(":/packaging/rloverlay.svg"));
 #endif
@@ -140,10 +145,10 @@ int main(int argc, char **argv) {
   // Commands and timed runs keep their stdout/stderr contract for scripts.
   if (cli.value("mode") == "live" && !cli.isSet("preview") &&
       !cli.isSet("duration") && !cli.isSet("diagnostics") &&
-      !cli.isSet("simulate-hz") && !cli.isSet("replay") &&
-      !cli.isSet("list-monitors") && !cli.isSet("validate-plugin") &&
-      !cli.isSet("pack-plugin") && !cli.isSet("install-plugin") &&
-      !QStandardPaths::isTestModeEnabled()) {
+      !cli.isSet("record-events") && !cli.isSet("simulate-hz") &&
+      !cli.isSet("replay") && !cli.isSet("list-monitors") &&
+      !cli.isSet("validate-plugin") && !cli.isSet("pack-plugin") &&
+      !cli.isSet("install-plugin") && !QStandardPaths::isTestModeEnabled()) {
     AppLog::start(AppLog::directory(), cli.isSet("verbose"));
     qInfo().noquote() << "RLOverlay" << RLO_VERSION << "started";
   }
@@ -174,6 +179,9 @@ int main(int argc, char **argv) {
   auto mode = validating ? QString("dev") : cli.value("mode");
   if (cli.isSet("updates") && (mode != "live" || cli.isSet("install-plugin") ||
                                cli.isSet("replay") || cli.isSet("simulate-hz")))
+    cli.showHelp(2);
+  if (cli.isSet("record-events") &&
+      (mode != "live" || cli.isSet("updates") || cli.isSet("install-plugin")))
     cli.showHelp(2);
   const bool listener = mode == "listener";
   const bool dev = mode == "dev";

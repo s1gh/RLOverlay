@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(RLOverlay VERSION 0.1.12 LANGUAGES CXX)
+project(RLOverlay VERSION 0.1.13 LANGUAGES CXX)
 find_package(ZLIB REQUIRED)
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -13,20 +13,22 @@ add_library(keybindings STATIC src/bindings.cpp)
 target_link_libraries(keybindings PUBLIC Qt6::Core)
 add_library(overlay_widgets STATIC
   src/applog.cpp src/gamesetup.cpp src/setupview.cpp src/api.cpp src/events.cpp src/console.cpp src/consolecommands.cpp src/layout.cpp src/layoutstore.cpp src/platform.cpp
-  src/motion.cpp src/chat.cpp src/plugins.cpp src/plugin.cpp src/manifest.cpp src/package.cpp src/installedplugins.cpp src/luabindings.cpp src/widgetrenderer.cpp src/widgetlayout.cpp src/option.cpp src/metrics.cpp)
+  src/motion.cpp src/chat.cpp src/plugins.cpp src/plugin.cpp src/manifest.cpp src/overview.cpp src/package.cpp src/installedplugins.cpp src/luabindings.cpp src/widgetrenderer.cpp src/widgetlayout.cpp src/option.cpp src/metrics.cpp)
 target_include_directories(overlay_widgets PUBLIC src PRIVATE ${LUA_INCLUDE_DIR})
 target_link_libraries(overlay_widgets PUBLIC keybindings Qt6::Sql Qt6::Widgets PRIVATE Qt6::Svg ZLIB::ZLIB ${LUA_LIBRARIES})
 
+file(GLOB release_notes CONFIGURE_DEPENDS RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}" "docs/changelog/*.md")
 qt_add_resources(overlay_widgets hudassets PREFIX "/" FILES
-  sdk/plugin.schema.json plugins/bingo/cup.svg plugins/bingo/shield.svg
-  fonts/FiraSansCondensed-HeavyItalic.ttf fonts/FiraSans-SemiBold.ttf assets/player-field.svg
+  ${release_notes}
+  sdk/plugin.schema.json assets/chat.svg plugins/bingo/cup.svg plugins/bingo/shield.svg
+  fonts/FiraSansCondensed-HeavyItalic.ttf fonts/FiraSans-SemiBold.ttf assets/player-field.svg assets/player-stadium.png assets/night-match.png
   assets/platforms/steam.svg assets/platforms/epic.svg assets/platforms/switch.svg
   assets/platforms/xbox.svg assets/platforms/playstation.svg)
-add_library(overlay_app OBJECT src/main.cpp src/overlay.cpp src/launcher.cpp src/dispatch.cpp src/commands.cpp
+add_library(overlay_app OBJECT src/main.cpp src/overlay.cpp src/launcher.cpp src/dispatch.cpp src/eventtrace.cpp src/commands.cpp
   src/monitors.cpp src/settings.cpp src/settingscontrols.cpp src/settingsplayer.cpp
-  src/settingsplugins.cpp src/updates.cpp src/settingsupdates.cpp src/settingsinput.cpp src/widgetpreview.cpp src/shortcutrecorder.cpp
+  src/settingsplugins.cpp src/overviewform.cpp src/updates.cpp src/settingsupdates.cpp src/settingsinput.cpp src/widgetpreview.cpp src/shortcutrecorder.cpp
   src/feed.cpp src/preview.cpp src/scenarios.cpp src/bingo.cpp src/settingsbingo.cpp)
-target_link_libraries(overlay_app PUBLIC overlay_widgets Qt6::WebSockets)
+target_link_libraries(overlay_app PUBLIC overlay_widgets Qt6::WebSockets PRIVATE Qt6::Svg)
 target_compile_definitions(overlay_app PRIVATE RLO_VERSION="${PROJECT_VERSION}")
 add_executable(rloverlay src/focus.cpp src/shortcuts.cpp)
 target_link_libraries(rloverlay PRIVATE overlay_app)
@@ -137,7 +139,7 @@ if(BUILD_TESTING)
     set_tests_properties(wayland_shortcuts wayland_compositor PROPERTIES TIMEOUT 10 ENVIRONMENT "QT_FORCE_STDERR_LOGGING=1")
   endif()
   find_package(Qt6 REQUIRED COMPONENTS Test)
-  foreach(name chat gamesetup applog layout console plugin plugins focus api events bindings sdk bingo)
+  foreach(name chat gamesetup applog layout console plugin plugins overview focus api events bindings sdk bingo)
     add_executable(${name}_tests tests/${name}.cpp)
     target_link_libraries(${name}_tests PRIVATE overlay_widgets Qt6::Test)
     add_test(NAME ${name} COMMAND ${name}_tests)
@@ -147,6 +149,8 @@ if(BUILD_TESTING)
       TIMEOUT 10)
   endforeach()
   add_test(NAME applog_verbose COMMAND applog_tests --verbose)
+  target_sources(overview_tests PRIVATE src/overviewform.cpp src/settingscontrols.cpp)
+  target_link_libraries(overview_tests PRIVATE Qt6::Svg)
   target_sources(bingo_tests PRIVATE src/bingo.cpp)
   target_link_libraries(bingo_tests PRIVATE Qt6::WebSockets)
   if(NOT WIN32)
@@ -216,6 +220,7 @@ if(BUILD_TESTING)
   set_tests_properties(validate_plugins PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 30)
   add_test(NAME packages COMMAND Python3::Interpreter ${CMAKE_SOURCE_DIR}/tests/packages.py $<TARGET_FILE:rloverlay>)
   set_tests_properties(packages PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 35)
+  add_test(NAME event_trace COMMAND Python3::Interpreter ${CMAKE_SOURCE_DIR}/tests/event_trace.py $<TARGET_FILE:rloverlay>)
   add_test(NAME smoke COMMAND Python3::Interpreter ${CMAKE_SOURCE_DIR}/tests/smoke.py $<TARGET_FILE:rloverlay>)
   set_tests_properties(smoke PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} TIMEOUT 25)
 endif()

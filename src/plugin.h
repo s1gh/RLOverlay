@@ -3,8 +3,11 @@
 #include "layout.h"
 #include "motion.h"
 #include "option.h"
+#include "overview.h"
+#include <QElapsedTimer>
 #include <QLabel>
 #include <QWidget>
+#include <functional>
 #include <optional>
 enum class HudState;
 struct lua_State;
@@ -24,6 +27,11 @@ struct WidgetVisibility {
   bool allows(const QJsonObject &match) const;
 };
 
+struct PluginLog {
+  std::function<void(QtMsgType, QString)> write;
+  bool debug = false;
+};
+
 struct PluginMemory {
   QJsonObject session, match;
 };
@@ -32,7 +40,7 @@ class Plugin final : public QWidget {
 public:
   explicit Plugin(const QString &path, Api &game, bool allowCommands,
                   Motion &animator, const QJsonObject &config = {},
-                  PluginMemory memory = {});
+                  PluginMemory memory = {}, PluginLog log = {});
   ~Plugin() override;
   bool subscribed(const QString &name) const { return handlers.contains(name); }
   bool deliver(const QString &event, const QJsonObject &payload, bool animate);
@@ -41,6 +49,7 @@ public:
   QJsonObject defaults, settings, storage;
   PluginMemory memory;
   QMap<QString, PluginOption> options;
+  PluginOverview overview;
   QMap<QString, QString> consoleCommands;
   QString commandName(const QString &name) const {
     return "plugin." + id + "." + name;
@@ -77,6 +86,10 @@ protected:
 private:
   bool centerX = false;
   QMap<QString, QString> resetButtons;
+  PluginLog logger;
+  QElapsedTimer logWindow;
+  int logCount = 0;
+  void logMessage(lua_State *state, QtMsgType level);
   lua_State *vm = nullptr;
   QHash<QString, HudLabel *> labels;
   Motion &motion;

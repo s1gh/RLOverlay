@@ -161,8 +161,9 @@ std::unique_ptr<Plugin> Plugins::makePreview(const QString &id, Api &sample,
   auto config = saved.value(id).toObject();
   config["enabled"] = true;
   config.remove("storage");
-  auto widget =
-      std::make_unique<Plugin>(path(id), sample, false, animator, config);
+  auto widget = std::make_unique<Plugin>(path(id), sample, false, animator,
+                                         config, PluginMemory{},
+                                         logger.debug ? logger : PluginLog{});
   if (parent && widget->error.isEmpty()) {
     widget->setParent(parent);
     widget->show();
@@ -248,11 +249,19 @@ QString Plugins::loadImpl(QString id, std::optional<bool> enable,
     const auto memory = previous ? previous->memory : inactiveMemory.value(key);
     auto p = std::make_unique<Plugin>(path(key), api,
                                       allowed.contains(key) && !isPackage(key),
-                                      motion, config, memory);
+                                      motion, config, memory, logger);
     if (!p->enabled) {
       if (!id.isEmpty())
         return "Plugin disabled. Use plugin.enable " + id;
       continue;
+    }
+    // A previously installed room package may predate overview.json. Use
+    // the bundled plugin's form for that case, without embedding it in Qt.
+    if (isPackage(key) && !p->overview.custom() &&
+        root.exists(key + "/overview.json")) {
+      const auto bundled = PluginManifest::read(root.filePath(key));
+      if (bundled.error.isEmpty() && bundled.overview.room())
+        p->overview = bundled.overview;
     }
     initialize(*p, api);
     if (!p->error.isEmpty()) {

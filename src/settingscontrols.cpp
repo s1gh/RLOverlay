@@ -108,6 +108,35 @@ void separator(QBoxLayout *box) {
   box->addWidget(line);
 }
 
+// On wide screens leave the controls at a comfortable working width. The
+// preview can disappear while resizing without discarding an edited shortcut.
+QVBoxLayout *editorWithPreview(QVBoxLayout *body, QWidget *preview) {
+  class Split final : public QWidget {
+    QWidget *visual;
+
+  public:
+    explicit Split(QWidget *preview) : visual(preview) {}
+    void resizeEvent(QResizeEvent *) override {
+      visual->setVisible(width() >= 1100);
+      visual->setFixedHeight(qBound(330, width() / 4, 580));
+    }
+  };
+  auto *split = new Split(preview);
+  split->setObjectName("formSplit");
+  body->addWidget(split);
+  auto *columns = new QHBoxLayout(split);
+  columns->setContentsMargins(0, 0, 0, 0);
+  columns->setSpacing(40);
+  auto *fields = new QVBoxLayout;
+  fields->setObjectName("editorFields");
+  fields->setSpacing(body->spacing());
+  columns->addLayout(fields, 1);
+  columns->setAlignment(fields, Qt::AlignTop);
+  columns->addWidget(preview, 1, Qt::AlignTop);
+  preview->hide();
+  return fields;
+}
+
 // Keep the illustration in place as the first account arrives.
 QVBoxLayout *playerIntro(QVBoxLayout *body, int width) {
   body->addStretch();
@@ -118,8 +147,10 @@ QVBoxLayout *playerIntro(QVBoxLayout *body, int width) {
   copy->addStrut(304);
   center->addLayout(copy);
   if (width >= 760) {
-    const int w = qMin(404, width * 44 / 100);
+    const int w = qMin(740, width * 40 / 100);
     auto *pitch = label({}, "playerField");
+    pitch->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    pitch->setFixedWidth(w);
     pitch->setPixmap(
         QIcon(":/assets/player-field.svg").pixmap(w, qRound(w * 230. / 360)));
     center->addSpacing(width >= 900 ? 56 : 28);
@@ -238,6 +269,9 @@ void optionRow(QVBoxLayout *box, QScrollArea *scroll, const QString &key,
             if (other != opener && other->property("kind") == "picker")
               other->setChecked(false);
 
+          // Nested overview rows are too small to contain a popup.
+          if (picker->parentWidget() != scroll->widget())
+            picker->setParent(scroll->widget());
           const auto *viewport = scroll->viewport();
           const QPoint pos = opener->mapTo(viewport, QPoint());
           const int above = pos.y() - 6;

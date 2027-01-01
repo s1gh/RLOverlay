@@ -208,12 +208,15 @@ int main(int argc, char **argv) {
     QJsonObject asset{{"name", name},
                       {"digest", "sha256:" + coreHash},
                       {"browser_download_url", "https://invalid.example/test"}};
-    QJsonObject meta{{"tag_name", "v2.0.0"}, {"assets", QJsonArray{asset}}};
+    QJsonObject meta{{"body", "- New features"},
+                     {"tag_name", "v2.0.0"},
+                     {"assets", QJsonArray{asset}}};
     if (platform == Updates::platform())
       appResponse = QJsonDocument(meta).toJson();
     Release host;
     CHECK(Updates::parseApp(QJsonDocument(meta).toJson(), platform, host)
               .isEmpty());
+    CHECK(host.notes == "- New features");
     CHECK(host.url.toString() ==
           "https://github.com/s1gh/RLOverlay/releases/download/v2.0.0/" + name);
     meta["prerelease"] = true;
@@ -248,6 +251,7 @@ int main(int argc, char **argv) {
         "https://api.github.com/repos/owner/starter/releases/tags/v1.10.0";
     widgetRelease["tag_name"] = "v1.10.0";
     widgetRelease["prerelease"] = false;
+    widgetRelease["body"] = "- Plugin changes";
     responses[tagUrl] = QJsonDocument(widgetRelease).toJson();
     Updates updates(manager, std::move(github), tmp.path(), bin);
     auto wait = [&] {
@@ -280,6 +284,7 @@ int main(int argc, char **argv) {
     updates.check();
     wait();
     CHECK(updates.count() == 2 && updates.registryIssue.isEmpty());
+    CHECK(updates.registry.value("starter").notes == "- Plugin changes");
     responses[release.url.toString()] = first;
     updates.download(updates.registry.value("starter"));
     wait();

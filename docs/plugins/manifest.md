@@ -20,6 +20,14 @@ Only load **trusted local files**. Each directory under `--plugins PATH` contain
 
 Each plugin has a separate Lua state with limited base, math and string functions. A 100,000-instruction hook interrupts runaway Lua loops. Native library calls, memory use and stylesheets are not isolated. Plugins run on the UI thread. Do not install unreviewed plugins. Widgets support proportional and responsive resizing and label fades. Use `plugin.reload <id>` after editing a plugin, or `plugin.reload` to reload the whole directory.
 
+## Appearance in Plugins
+
+Set `name` and `description` in `plugin.json`. Keep the description to one short sentence. RLOverlay shows the same title, description, version and enable switch for every widget. It builds the controls from your [settings](settings.md) and [visibility](visibility.md) declarations.
+
+For a custom icon, place a static `icon.svg` of up to 64 KiB beside `plugin.json`. The packager includes it automatically. Use a transparent background and a square view box, as in [Session Tracker](../../plugins/session/icon.svg). RLOverlay fits the artwork inside a 32 px list tile and a 48 px inspector tile. Missing, invalid, oversized or animated icons use the default grid. The plugin’s `style.qss` applies only to its HUD widget.
+
+For illustrated modes, conditional settings and action buttons, see [Customize the plugin overview](overview.md).
+
 ## Resizing a widget
 
 Set `"centerX": true` at the top level to center a widget horizontally in the game area by default. It overrides the initial x offset and respects saved positions. A label with `"baseOnly": true` can be omitted from alternate layouts. Its geometry is empty while a variant is active.

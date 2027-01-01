@@ -1,5 +1,6 @@
 #pragma once
 #include "option.h"
+#include "overview.h"
 #include <QJsonObject>
 #include <QMap>
 
@@ -8,6 +9,7 @@
 struct PluginManifest {
   QJsonObject spec, defaults;
   QMap<QString, PluginOption> options;
+  PluginOverview overview;
   QString title, description, persistStorageWhen, error;
   bool requiresPlayer = false;
   static PluginManifest read(const QString &directory);

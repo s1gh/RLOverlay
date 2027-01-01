@@ -141,6 +141,7 @@ QString Updates::parseApp(const QByteArray &json, const QString &platform,
     if (!digest.startsWith("sha256:") || !validHash(digest.mid(7)))
       return "Missing release checksum";
     r.sha256 = digest.mid(7);
+    r.notes = doc["body"].toString().left(4096);
     result = r;
     return {};
   }
@@ -339,9 +340,13 @@ void Updates::check() {
       get(url, 1024 * 1024, [this, r](QByteArray data, QString e) {
         if (e.isEmpty())
           e = checkPluginRelease(data, r);
-        if (e.isEmpty())
-          registry.insert(r.id, r);
-        else if (registryIssue.isEmpty())
+        if (e.isEmpty()) {
+          auto release = r;
+          release.notes =
+              QJsonDocument::fromJson(data).object()["body"].toString().left(
+                  4096);
+          registry.insert(r.id, release);
+        } else if (registryIssue.isEmpty())
           registryIssue = r.id + " — " + e;
         complete();
       });

@@ -1,0 +1,91 @@
+{
+  "$schema": "../../sdk/overview.schema.json",
+  "version": 1,
+  "components": [
+    {
+      "type": "modeSelector",
+      "setting": "room.mode",
+      "options": [
+        {
+          "value": "coop",
+          "label": "Co-op",
+          "card": {
+            "eyebrow": "2–3 BINGO PLAYERS",
+            "title": "Complete a line together",
+            "description": "Share one card. Everyone’s progress counts toward the same row, column or diagonal.",
+            "illustration": "coop.svg"
+          }
+        },
+        {
+          "value": "versus",
+          "label": "Versus",
+          "card": {
+            "eyebrow": "2 BINGO PLAYERS",
+            "title": "Race to the first line",
+            "description": "You each get the same card. Finish a row, column or diagonal before your opponent.",
+            "illustration": "versus.svg"
+          }
+        },
+        {
+          "value": "lockout",
+          "label": "Lockout",
+          "card": {
+            "eyebrow": "2 BINGO PLAYERS",
+            "title": "Claim 13 squares first",
+            "description": "Share one card. Claim a square to lock your opponent out of it.",
+            "illustration": "lockout.svg"
+          }
+        },
+        {
+          "value": "solo",
+          "label": "Solo",
+          "card": {
+            "eyebrow": "1 BINGO PLAYER",
+            "title": "Play at your own pace",
+            "description": "Finish a row, column or diagonal on a private card. The center is free.",
+            "illustration": "solo.svg",
+            "actionLabel": "Start solo"
+          }
+        }
+      ]
+    },
+    {
+      "type": "segmentedControl",
+      "setting": "room.playlist",
+      "label": "Rocket League playlist",
+      "hint": "The playlist determines which challenges can appear. For example, 1v1 excludes assists.",
+      "options": [
+        {"value": "1", "label": "1v1"},
+        {"value": "2", "label": "2v2"},
+        {"value": "3", "label": "3v3"}
+      ]
+    },
+    {
+      "type": "segmentedControl",
+      "setting": "room.difficulty",
+      "label": "Difficulty",
+      "options": [
+        {"value": "casual", "label": "Casual"},
+        {"value": "standard", "label": "Standard"},
+        {"value": "challenging", "label": "Challenging"}
+      ]
+    },
+    {
+      "type": "toggle",
+      "setting": "room.activity",
+      "label": "Show friend activity on the card",
+      "when": ["coop", "versus", "lockout", "join"]
+    },
+    {
+      "type": "action",
+      "action": "createRoom",
+      "label": "Create room",
+      "joinLabel": "Join room",
+      "joinCard": {
+        "eyebrow": "ROOM CODE",
+        "title": "Join a friend",
+        "description": "Use the same server as your friend and enter their six-character code."
+      }
+    }
+  ]
+}

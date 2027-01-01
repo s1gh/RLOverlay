@@ -2,6 +2,7 @@
 #include "hudlabel.h"
 #include "plugin.h"
 #include <QJsonArray>
+#include <QSet>
 #include <QStyle>
 #include <algorithm>
 #include <cmath>
@@ -390,6 +391,96 @@ static QJsonObject &storeFor(lua_State *l) {
   return *static_cast<QJsonObject *>(lua_touserdata(l, lua_upvalueindex(2)));
 }
 
+// Inspect raw values only. Never invoke __pairs or __tostring from a log call.
+namespace {
+struct LogValues {
+  QSet<const void *> parents;
+  int remaining = 32;
+
+  QString value(lua_State *l, int index, int depth = 0) {
+    index = lua_absindex(l, index);
+    switch (lua_type(l, index)) {
+    case LUA_TBOOLEAN:
+      return lua_toboolean(l, index) ? "true" : "false";
+    case LUA_TNUMBER:
+      if (lua_isinteger(l, index))
+        return QString::number(lua_tointeger(l, index));
+      return QString::number(lua_tonumber(l, index), 'g', 14);
+    case LUA_TSTRING: {
+      size_t size;
+      const auto *bytes = lua_tolstring(l, index, &size);
+      auto text = QString::fromUtf8(bytes, std::min<size_t>(size, 1024));
+      if (size > 1024)
+        text += "…";
+      if (depth)
+        return "\"" + text.replace("\\", "\\\\").replace("\"", "\\\"") + "\"";
+      return text;
+    }
+    case LUA_TTABLE: {
+      const auto *key = lua_topointer(l, index);
+      if (parents.contains(key))
+        return "<cycle>";
+      if (depth >= 4 || remaining <= 0)
+        return "{…}";
+      parents.insert(key);
+      QStringList fields;
+      lua_pushnil(l);
+      while (lua_next(l, index)) {
+        if (remaining <= 0) {
+          fields << "…";
+          lua_pop(l, 2);
+          break;
+        }
+        --remaining;
+        auto name = value(l, -2, depth + 1);
+        fields << name + ": " + value(l, -1, depth + 1);
+        lua_pop(l, 1);
+      }
+      parents.remove(key);
+      return "{" + fields.join(", ") + "}";
+    }
+    default:
+      return QString::fromLatin1(luaL_typename(l, index));
+    }
+  }
+};
+} // namespace
+
+void Plugin::logMessage(lua_State *l, QtMsgType level) {
+  if (!logger.write || (level == QtDebugMsg && !logger.debug))
+    return;
+  if (!logWindow.isValid() || logWindow.hasExpired(999)) {
+    logWindow.start();
+    logCount = 0;
+  }
+  if (logCount > 10)
+    return;
+  QString line = "[" + id + "] ";
+  if (++logCount > 10) {
+    level = QtWarningMsg;
+    line += "Log limit reached. Further messages suppressed for this second.";
+  } else {
+    LogValues values;
+    for (int i = 1; i <= lua_gettop(l); ++i) {
+      if (i > 1)
+        line += ' ';
+      if (i > 32 || line.size() >= 1024) {
+        line += "…";
+        break;
+      }
+      line += values.value(l, i);
+    }
+  }
+  if (line.size() > 1024)
+    line = line.left(1023) + "…";
+  // Preserve a single console row and prevent terminal escape sequences.
+  for (auto &ch : line)
+    if (ch.category() == QChar::Other_Control || ch == QChar::LineSeparator ||
+        ch == QChar::ParagraphSeparator || ch.category() == QChar::Other_Format)
+      ch = ' ';
+  logger.write(level, line);
+}
+
 void Plugin::bindApi() {
   lua_newtable(vm);
   auto bind = [&](const char *name, lua_CFunction fn, bool raw = false) {
@@ -398,6 +489,24 @@ void Plugin::bindApi() {
     lua_pushcclosure(vm, fn, 2);
     lua_setfield(vm, -2, name);
   };
+  auto bindLog = [&](const char *name, QtMsgType level) {
+    lua_pushlightuserdata(vm, this);
+    lua_pushinteger(vm, level);
+    lua_pushcclosure(
+        vm,
+        [](lua_State *l) {
+          const auto severity =
+              static_cast<QtMsgType>(lua_tointeger(l, lua_upvalueindex(2)));
+          pluginFor(l)->logMessage(l, severity);
+          return 0;
+        },
+        2);
+    lua_setfield(vm, -2, name);
+  };
+  bindLog("log", QtInfoMsg);
+  bindLog("debug", QtDebugMsg);
+  bindLog("warn", QtWarningMsg);
+  bindLog("error", QtCriticalMsg);
   auto subscribe = [](lua_State *l) {
     auto *p = pluginFor(l);
     if (!p->loading)

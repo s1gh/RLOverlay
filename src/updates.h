@@ -13,6 +13,7 @@ class QProcess;
 struct Release {
   QString id, version, repository, filename, sha256;
   QUrl url;
+  QString notes;
   QString tag() const;
   bool newerThan(const QString &current) const;
 };

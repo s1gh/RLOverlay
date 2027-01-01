@@ -5,6 +5,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QTemporaryDir>
+#include <QSqlQuery>
 
 int main(int argc, char **argv) {
   QCoreApplication app(argc, argv);
@@ -25,6 +26,39 @@ int main(int argc, char **argv) {
   QJsonObject bot{{"PrimaryId", "Unknown|0|0"}, {"TeamNum", 1}};
   QJsonObject data{{"MatchGuid", "one"},
                    {"Players", QJsonArray{bot, me, rival, other}}};
+  // A selection saved before display names were persisted must survive upgrade.
+  const auto legacy = dir.filePath("legacy.sqlite");
+  {
+    auto db = QSqlDatabase::addDatabase("QSQLITE");
+    db.setDatabaseName(legacy);
+    CHECK(db.open());
+    QSqlQuery q(db);
+    CHECK(q.exec("CREATE TABLE identity(slot INTEGER PRIMARY KEY, player TEXT "
+                 "NOT NULL)"));
+    CHECK(q.exec("INSERT INTO identity VALUES(1,'Steam|123|1')"));
+  }
+  QSqlDatabase::removeDatabase("qt_sql_default_connection");
+  {
+    Profile p(legacy);
+    CHECK(p.api.player == "Steam|123|1" && p.playerName().isEmpty());
+    p.observe("UpdateState", data);
+    CHECK(p.playerName() == "Twin");
+    auto renamed = me;
+    renamed["Name"] = "Alex";
+    p.observe("UpdateState", {{"Players", QJsonArray{renamed}}});
+  }
+  QSqlDatabase::removeDatabase("qt_sql_default_connection");
+  {
+    Profile p(legacy);
+    CHECK(p.playerName() == "Alex" && p.api.me.isEmpty());
+    CHECK(p.selectAccount({}).isEmpty());
+  }
+  QSqlDatabase::removeDatabase("qt_sql_default_connection");
+  {
+    Profile p(legacy);
+    CHECK(p.api.player.isEmpty() && p.playerName().isEmpty());
+  }
+  QSqlDatabase::removeDatabase("qt_sql_default_connection");
   {
     Profile p(file);
     CHECK(p.console("player.list").contains("Free Play"));
@@ -90,6 +124,7 @@ int main(int argc, char **argv) {
   QSqlDatabase::removeDatabase("qt_sql_default_connection");
   Profile p(file);
   CHECK(p.api.finishedId == "one" && p.api.finishedSpectating);
+  CHECK(p.playerName() == "Twin" && p.api.me.isEmpty());
   p.observe("UpdateState", data);
   p.api.mode = "match";
   CHECK(!p.rememberFinish());

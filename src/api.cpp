@@ -5,6 +5,7 @@
 #include <QSet>
 #include <QSqlError>
 #include <QSqlQuery>
+#include <QSqlRecord>
 #include <algorithm>
 #include <cmath>
 
@@ -113,19 +114,23 @@ Profile::Profile(QString path) {
   q.exec("PRAGMA journal_mode=WAL");
   q.exec("PRAGMA synchronous=NORMAL");
   if (!q.exec("CREATE TABLE IF NOT EXISTS identity (slot INTEGER PRIMARY KEY, "
-              "player TEXT NOT NULL)") ||
+              "player TEXT NOT NULL, display_name TEXT)") ||
+      (!db.record("identity").contains("display_name") &&
+       !q.exec("ALTER TABLE identity ADD COLUMN display_name TEXT")) ||
       !q.exec("CREATE TABLE IF NOT EXISTS encounters (player TEXT, opponent "
               "TEXT, match_id TEXT, PRIMARY KEY(player,opponent,match_id)) "
               "WITHOUT ROWID") ||
       !q.exec(
           "CREATE TABLE IF NOT EXISTS last_finish (slot INTEGER PRIMARY KEY, "
           "match_id TEXT, spectating INTEGER)") ||
-      !q.exec("SELECT player FROM identity WHERE slot=1")) {
+      !q.exec("SELECT player, display_name FROM identity WHERE slot=1")) {
     qWarning() << "Profile unavailable" << db.lastError() << q.lastError();
     return;
   }
-  if (q.next())
+  if (q.next()) {
     api.player = q.value(0).toString();
+    lastName = q.value(1).toString();
+  }
   if (q.exec("SELECT match_id,spectating FROM last_finish WHERE slot=1") &&
       q.next()) {
     api.finishedId = q.value(0).toString();
@@ -187,8 +192,15 @@ void Profile::refresh() {
   }
   // Keep the last known name in menus, without treating it as a live player.
   const auto name = api.me.value("Name").toString();
-  if (!name.isEmpty() && name != lastName && !inReplay())
+  if (!name.isEmpty() && name != lastName && !inReplay()) {
     lastName = name;
+    QSqlQuery save(db);
+    save.prepare("UPDATE identity SET display_name=? WHERE slot=1 AND player=?");
+    save.addBindValue(name);
+    save.addBindValue(api.player);
+    if (!save.exec())
+      qWarning() << "Cannot save display name" << save.lastError();
+  }
   int team = api.me.value("TeamNum").toInt(-1);
   if (api.historyReplay || (team != 0 && team != 1) || guid.isEmpty() ||
       api.state.value("Game").toObject().value("bReplay").toBool())
@@ -392,7 +404,7 @@ QString Profile::selectAccount(const QString &id) {
       return "That account is no longer available.";
   }
   QSqlQuery q(db);
-  q.prepare("INSERT OR REPLACE INTO identity VALUES(1,?)");
+  q.prepare("INSERT OR REPLACE INTO identity(slot,player) VALUES(1,?)");
   q.addBindValue(id.isEmpty() ? QStringLiteral("") : id);
   if (!q.exec())
     return "Cannot save profile.";

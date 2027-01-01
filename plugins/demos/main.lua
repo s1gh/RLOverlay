@@ -94,12 +94,12 @@ local function restore(m)
     if rl.store.player.get(key .. "id") ~= m.matchId then
         return
     end
-    total = math.floor(rl.store.player.get(key .. "total") or 0)
-    last = rl.store.player.get(key .. "last") or ""
-    local hit = rl.store.player.get(key .. "time")
+    total = math.floor(tonumber(rl.store.player.get(key .. "total")) or 0)
+    last = tostring(rl.store.player.get(key .. "last") or "")
+    local hit = tonumber(rl.store.player.get(key .. "time"))
     local now = gameTime(m.seconds, m.isOvertime)
     if hit and now and now >= hit and now - hit < window and m.phase ~= "ended" and m.phase ~= "podium" then
-        combo = math.floor(rl.store.player.get(key .. "combo") or 0)
+        combo = math.floor(tonumber(rl.store.player.get(key .. "combo")) or 0)
         remaining = window - (now - hit)
     end
 end
@@ -190,7 +190,7 @@ end
 
 rl.on("PlayerDemolished", function(e)
     local id, victim = rl.player_id(), e.victim
-    if not id or not e.attacker.isMe or not victim or victim.isMe then
+    if not id or not e.attacker.isMe or e.isSelfDemo or not victim or victim.isMe then
         return
     end
     local phase = rl.match().phase

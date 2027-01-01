@@ -42,6 +42,25 @@ PluginManifest PluginManifest::read(const QString &directory) {
       doc.isObject() ? manifest.validate() : QString("Expected a JSON object");
   if (!problem.isEmpty())
     manifest.error = "plugin.json: " + problem;
+  if (!manifest.error.isEmpty())
+    return manifest;
+  QDir root(directory);
+  if (!root.exists("overview.json"))
+    return manifest;
+  if (manifest.spec["id"] == "bingo" && root.dirName() != "bingo") {
+    manifest.error = "overview.json: Room controls require the bingo directory";
+    return manifest;
+  }
+  auto read = [&](const QString &name) {
+    QFile file(root.filePath(name));
+    const QFileInfo info(file);
+    if (!info.isFile() || info.isSymLink() || !file.open(QIODevice::ReadOnly))
+      return QByteArray{};
+    return file.read(PluginOverview::limit + 1);
+  };
+  problem = manifest.overview.parse(read("overview.json"), manifest, read);
+  if (!problem.isEmpty())
+    manifest.error = "overview.json: " + problem;
   return manifest;
 }
 

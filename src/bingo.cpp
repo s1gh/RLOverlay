@@ -381,7 +381,7 @@ void Bingo::detectPlays(const Api &api, const QList<Event> &batch, bool won) {
       return data.value(key).toObject().value("isMe").toBool();
     };
     if (event.name == "GoalScored") {
-      const double speed = data.value("speed").toDouble();
+      const double speed = data.value("ball").toObject().value("speed").toDouble();
       if (speed > 0 && speed <= 25)
         mark("slowGoal");
       if (speed > 0 && speed < 20 && mine("scorer"))
@@ -392,7 +392,9 @@ void Bingo::detectPlays(const Api &api, const QList<Event> &batch, bool won) {
       mark("firstGoal");
     else if (event.name == "PlayerDemolished" && mine("victim"))
       mark("demolished");
-    else if (event.name == "CrossbarHit" && mine("lastTouch"))
+    else if (event.name == "CrossbarHit" &&
+             data.value("ball").toObject().value("lastTouch").toObject()
+                 .value("player").toObject().value("isMe").toBool())
       mark("crossbar");
     // Keep the original spectator keys for rooms dealt by older servers.
     else if (event.name == "TurtleGoal") {

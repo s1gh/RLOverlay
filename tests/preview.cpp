@@ -566,9 +566,20 @@ static void testPreview() {
         2000));
     CHECK(previous && text("clock") == "1:23");
     save("main.lua",
-         R"(rl.on("Preview", function() return {clock="fixed"} end))");
+         R"(rl.log("Plugin loaded")
+            rl.on("Preview", function()
+              rl.debug("Current score:", 3, 2)
+              rl.warn("Player not found")
+              rl.error("Invalid configuration")
+              return {clock="fixed"}
+            end))");
     CHECK(QTest::qWaitFor([&] { return !previous; }, 2000));
     CHECK(text("clock") == "fixed");
+    const auto logged = log->toPlainText().simplified();
+    CHECK(logged.contains("[scoreboard] Plugin loaded"));
+    CHECK(logged.contains("Debug [scoreboard] Current score: 3 2"));
+    CHECK(logged.contains("Warning [scoreboard] Player not found"));
+    CHECK(logged.contains("Error [scoreboard] Invalid configuration"));
     for (auto file : {"plugin.json", "style.qss", "panel.svg"}) {
       previous = widget();
       QFile in(QString("plugins/scoreboard/") + file);

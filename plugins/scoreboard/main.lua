@@ -37,8 +37,12 @@ local function lastGoal(view, team, seconds, overtime, name, speed)
     view["end"] = { visible = stamp < 0.88 }
 end
 
+local function goalCount()
+    return math.floor(tonumber(history.get("count")) or 0)
+end
+
 rl.on("Loaded", function()
-    local count = history.get("count") or 0
+    local count = goalCount()
     if count == 0 then
         return
     end
@@ -118,12 +122,12 @@ rl.on("GoalScored", function(event)
         return
     end
     local player = event.scorer or {}
-    local team = player.team == 0 and "blue" or player.team == 1 and "orange" or ""
+    local team = event.scoringTeam == 0 and "blue" or event.scoringTeam == 1 and "orange" or ""
     local seconds = math.max(0, math.floor(match.seconds))
     local overtime = event.isOvertime or match.isOvertime or false
-    local speed = type(event.speed) == "number" and event.speed >= 0 and event.speed or nil
+    local speed = event.ball.speed
     -- JSON-backed counters come back as floats. Label suffixes must be integers.
-    local count = math.floor(history.get("count") or 0) + 1
+    local count = goalCount() + 1
     local slot = (count - 1) % limit + 1
     local position = overtime and 1 or progress(seconds)
     history.set("count", count)
@@ -147,6 +151,7 @@ rl.on("Preview", function(match)
     if not match.score or match.score.blue ~= 3 or match.score.orange ~= 2 or match.seconds ~= 213 then
         return
     end
+    ---@type RL.View
     local view = { blueShots = 9, orangeShots = 6, blueSaves = 3, orangeSaves = 5 }
     for i, seconds in ipairs({ 291, 275, 259, 245, 229 }) do
         local team = (i == 2 or i == 3) and "orange" or "blue"

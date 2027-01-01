@@ -165,7 +165,66 @@ end)
 
     # Exercise enriched payloads across the actual packet decoder and Lua bridge.
     script.write_text("""
-local first = 0
+local first, hits, contacts, raw, touches, goals, wins = 0, 0, 0, 0, 0, 0, 0
+local shot, save, assist, replay, demo, possession = false, false, false, false, false, false
+local pickups, delivered = 0, 0
+rl.on("BoostPickedUp", function(event)
+    assert(event.type == "BoostType_Pill" and event.amount == 100 and event.player.isMe)
+    assert(event.location.x == 3 and event.location.y == 4 and event.location.z == 320)
+    pickups = pickups + 1
+end)
+rl.on("ClockUpdated", function()
+    assert(delivered == 1 and assist and first == 1)
+end)
+rl.on("Shot", function(event)
+    assert(event.ball.speed == 54 and event.ball.previousSpeed == 11 and event.ball.location.x == 3)
+    shot = true
+end)
+rl.on("EpicSave", function(event)
+    assert(event.player.isOpponent and event.shot.player.isMe and event.shot.ball.speed == 54)
+    save = true
+end)
+rl.on("Assist", function(event)
+    assert(event.goal.scorer.isMe and event.goal.modifiers.LongGoal and event.goal.ball.speed == 87.5)
+    assist = true
+end)
+rl.on("GoalReplayStarted", function(event)
+    assert(event.goal.modifiers.AerialGoal and event.goal.modifiers.LongGoal)
+    replay = true
+end)
+rl.on("PlayerDemolished", function(event)
+    assert(event.attacker.speed == 2260 and event.attacker.isSupersonic == true)
+    assert(event.victim.speed == nil and event.isTeamDemo == false and event.isSelfDemo == false)
+    demo = true
+end)
+rl.on("PossessionChanged", function(event)
+    assert(event.touch.player.isMe and event.touch.ball.speed == 54)
+    possession = true
+end)
+rl.raw.on("CrossbarHit", function()
+    raw = raw + 1
+end)
+rl.on("CrossbarContact", function(event)
+    assert(event.ball.lastTouch.player.isMe)
+    contacts = contacts + 1
+end)
+rl.on("CrossbarHit", function(event)
+    assert(event.ball.speed == 80 and event.ball.lastTouch.player.isMe)
+    assert(event.impactForce == -12 and event.ball.location.y == 4 and event.ball.lastTouch.speed == 44)
+    hits = hits + 1
+end)
+rl.on("BallTouch", function(event)
+    assert(event.amount == 4 and event.player.isMe and event.player.touches == 7)
+    touches = touches + 1
+end)
+rl.on("Goal", function(event)
+    assert(event.stat == "Goal" and event.player.isMe)
+    goals = goals + 1
+end)
+rl.on("Win", function(event)
+    assert(event.stat == "Win" and event.player.isMe)
+    wins = wins + 1
+end)
 rl.on("MatchPhaseChanged", function(event)
     assert(event.phase == rl.match().phase and event.previousPhase ~= event.phase)
 end)
@@ -174,8 +233,13 @@ rl.on("FirstGoal", function(event)
     first = first + 1
 end)
 rl.on("GoalScored", function(goal)
-    assert(goal.scorer.isMe and goal.lastTouch.isOpponent)
-    assert(rl.match().score.blue == 0)
+    delivered = delivered + 1
+    assert(goal.assister.name == "Lee" and goal.assister.shortcut == 3)
+    assert(goal.scorer.isMe and goal.ball.lastTouch.player.isOpponent)
+    assert(goal.roundSeconds == 127.5 and goal.ball.lastTouch.speed == 125)
+    assert(goal.ball.location.z == 320 and goal.ball.speed == 87.5)
+    assert(goal.scoringTeam == 0 and goal.concedingTeam == 1)
+    assert(goal.modifiers.AerialGoal and goal.modifiers.LongGoal and not goal.modifiers.TurtleGoal)
     return {clock="goal"}
 end)
 rl.on("TeamScoreChanged", function(event)
@@ -189,29 +253,76 @@ rl.on("AerialGoal", function(event)
     return {clock="aerial"}
 end)
 rl.on("MatchEnded", function(event)
+    assert(pickups == 1 and delivered == 1)
+    assert(shot and save and assist and replay and demo and possession)
+    assert(event.winnerName == "Blue Team")
+    assert(raw == 3 and contacts == 2 and hits == 1)
+    assert(touches == 1 and goals == 1 and wins == 1)
     assert(first == 1 and rl.match().phase == "ended")
     assert(event.won and event.winner == 0 and event.score.blue == 1)
     return {clock="win"}
 end)
 """)
-    blue = {"Name": "Blue", "PrimaryId": "Steam|123|0", "TeamNum": 0}
-    orange = {"Name": "Orange", "PrimaryId": "Epic|456|0", "TeamNum": 1}
+    # Only roster snapshots carry PrimaryId in the documented wire format.
+    shooter = {"Name": "Blue", "Shortcut": 1, "TeamNum": 0}
+    keeper = {"Name": "Orange", "Shortcut": 2, "TeamNum": 1}
+    teammate = {"Name": "Lee", "Shortcut": 3, "TeamNum": 0}
+    blue = dict(shooter, PrimaryId="Steam|123|0")
+    orange = dict(keeper, PrimaryId="Epic|456|0")
+    location = {"X": 3, "Y": 4, "Z": 320}
 
     def snapshot(points):
         return {
             "Players": [blue, orange],
-            "Game": {"Teams": [{"TeamNum": 0, "Score": points}, {"TeamNum": 1, "Score": 0}]},
+            "Game": {
+                "Teams": [{"TeamNum": 0, "Score": points, "Name": "Blue Team"}, {"TeamNum": 1, "Score": 0}],
+                "Ball": {"TeamNum": 1 if points == 0 else 0},
+            },
         }
 
     sequence = [
         ("MatchInitialized", {}),
         ("RoundStarted", {}),
-        ("UpdateState", snapshot(0)),
-        ("BallHit", {"Players": [blue], "Ball": {"PostHitSpeed": 54}}),
-        ("StatfeedEvent", {"EventName": "Shot", "MainTarget": blue}),
-        ("StatfeedEvent", {"EventName": "AerialGoal", "MainTarget": blue}),
-        ("GoalScored", {"Scorer": blue, "BallLastTouch": {"Player": orange}}),
-        ("UpdateState", snapshot(1)),
+        ("UpdateState", dict(snapshot(0), Players=[dict(blue, Touches=3, Speed=2260, bSupersonic=True), orange])),
+        ("StatfeedEvent", {"EventName": "Demolish", "MainTarget": shooter, "SecondaryTarget": keeper}),
+        ("BallHit", {"Players": [shooter], "Ball": {"PostHitSpeed": 54, "PreHitSpeed": 11, "Location": location}}),
+        ("UpdateState", {"Game": {"Ball": {"TeamNum": 0}}, "Players": [dict(blue, Touches=3), orange]}),
+        (
+            "CrossbarHit",
+            {
+                "BallSpeed": 80,
+                "ImpactForce": -12,
+                "BallLocation": location,
+                "BallLastTouch": {"Player": shooter, "Speed": 44},
+            },
+        ),
+        ("CrossbarHit", {"BallSpeed": 79, "BallLastTouch": {"Player": shooter}}),
+        ("CrossbarHit", {"bReplay": True}),
+        ("StatfeedEvent", {"EventName": "Shot", "MainTarget": shooter}),
+        ("StatfeedEvent", {"EventName": "EpicSave", "MainTarget": keeper}),
+        ("StatfeedEvent", {"EventName": "Goal", "MainTarget": shooter}),
+        ("StatfeedEvent", {"EventName": "AerialGoal", "MainTarget": shooter}),
+        ("StatfeedEvent", {"EventName": "TurtleGoal", "MainTarget": keeper}),
+        ("StatfeedEvent", {"EventName": "Assist", "MainTarget": teammate}),
+        (
+            "GoalScored",
+            {
+                "Scorer": shooter,
+                "Assister": teammate,
+                "GoalSpeed": 87.5,
+                "GoalTime": 127.5,
+                "ImpactLocation": location,
+                "BallLastTouch": {"Player": keeper, "Speed": 125},
+            },
+        ),
+        ("BoostPickup", {"Player": shooter, "Location": location, "BoostAmount": 100, "BoostType": "BoostType_Pill"}),
+        ("StatfeedEvent", {"EventName": "LongGoal", "MainTarget": shooter}),
+        # Let the timer deliver the goal before a replay can force a flush.
+        *[("UpdateState", dict(snapshot(1), Players=[dict(blue, Touches=7), orange]))] * 8,
+        ("ClockUpdatedSeconds", {"TimeSeconds": 120}),
+        ("GoalReplayStart", {}),
+        ("GoalReplayEnd", {}),
+        ("StatfeedEvent", {"EventName": "Win", "MainTarget": shooter}),
         ("MatchEnded", {"WinnerTeamNum": 0}),
         ("MatchEnded", {"WinnerTeamNum": 0}),
     ]

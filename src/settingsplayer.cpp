@@ -204,72 +204,124 @@ static QWidget *playerBadge(const QString &id, const QString &name,
   return badge;
 }
 
-// Render the emblem once when the selected account changes.
-static QPixmap accountEmblem(const PlayerPlatform &platform, int width,
-                             qreal scale, const Theme &theme) {
-  QPixmap art(QSize(width, 190) * scale);
-  art.setDevicePixelRatio(scale);
-  art.fill(Qt::transparent);
-  QPainter painter(&art);
-  painter.setPen(QColor(theme.hover));
-  for (int x = 14; x < width - 8; x += 14)
-    for (int y = 14; y < 190; y += 14)
-      painter.drawPoint(x, y);
-  painter.setRenderHint(QPainter::Antialiasing);
-  painter.translate(width / 2, 106);
-  painter.setBrush(QColor(theme.base));
-  painter.setPen(QPen(QColor(theme.border), 1.3));
-  painter.drawEllipse(QPoint(), 66, 66);
-  painter.setPen(QPen(QColor(theme.accent), 3));
-  painter.drawArc(QRect(-66, -66, 132, 132), 36 * 16, 72 * 16);
-  const QRect mark(-45, -45, 90, 90);
-  if (!platform.icon.isNull())
-    platform.icon.paint(&painter, mark);
-  else {
-    painter.setFont(QFont("Fira Sans", 32, QFont::Bold));
-    painter.drawText(mark, Qt::AlignCenter, platform.brand.left(1).toUpper());
-  }
-  return art;
-}
+// The painting is decorative. All identity and action controls remain native.
+class StadiumProfile final : public QWidget {
+  const QPixmap stadium{":/assets/player-stadium.png"};
+  const PlayerPlatform platform;
+  QLabel *mark, *name;
+  QVBoxLayout *column;
+  QPushButton *details;
+  QLineEdit *identifier;
+  QHBoxLayout *actions;
+  QString title;
 
-static QWidget *accountCard(const QString &id, const QString &name, int width,
-                            QPushButton *plugins, QPushButton *clear,
-                            const Theme &theme) {
-  const auto platform = playerPlatform(id);
-  auto *card = new QFrame;
-  card->setObjectName("playerCard");
-  card->setFixedSize(width, 430);
-  card->setToolTip(id);
-  auto *box = new QVBoxLayout(card);
-  box->setContentsMargins(6, 4, 6, 40);
-  box->setSpacing(0);
-  auto *icon = label({}, "accountEmblem");
-  icon->setPixmap(
-      accountEmblem(platform, width - 16, card->devicePixelRatioF(), theme));
-  icon->setAccessibleName(platform.brand);
-  box->addWidget(icon, 0, Qt::AlignHCenter);
-  const auto title = name.isEmpty() ? platform.brand + " account" : name;
-  auto *heading = label({}, "playerName");
-  auto font = heading->font();
-  font.setPixelSize(28);
-  font.setBold(true);
-  heading->setFont(font);
-  heading->setText(
-      heading->fontMetrics().elidedText(title, Qt::ElideRight, width - 32));
-  heading->setToolTip(title + "\n" + id);
-  heading->setWordWrap(false);
-  box->addSpacing(6);
-  box->addWidget(heading, 0, Qt::AlignHCenter);
-  box->addSpacing(6);
-  box->addWidget(label("Selected account", "connected"), 0, Qt::AlignHCenter);
-  box->addStretch();
-  for (auto *control : {plugins, clear}) {
-    control->setFixedSize(qMin(245, width - 32), 38);
-    box->addWidget(control, 0, Qt::AlignHCenter);
-    box->addSpacing(6);
+  void paintEvent(QPaintEvent *) override {
+    QPainter p(this);
+    p.setRenderHint(QPainter::SmoothPixmapTransform);
+    p.fillRect(rect(), QColor("#041124"));
+    if (stadium.isNull())
+      return;
+    // Anchor the car on the right and keep the wheels visible on wide screens.
+    const auto size =
+        stadium.size().scaled(this->size(), Qt::KeepAspectRatioByExpanding);
+    QRect target((width() - size.width()) * 2 / 5,
+                 (height() - size.height()) * 3 / 4, size.width(),
+                 size.height());
+    p.drawPixmap(target, stadium);
+    QLinearGradient shade(0, 0, width() * .6, 0);
+    shade.setColorAt(0, QColor(2, 13, 29, 225));
+    shade.setColorAt(.62, QColor(2, 13, 29, 155));
+    shade.setColorAt(1, Qt::transparent);
+    p.fillRect(rect(), shade);
   }
-  return card;
-}
+
+  void resizeEvent(QResizeEvent *) override {
+    const int inset = qBound(18, width() / 20, 128);
+    const int available = qMax(310, width() * 42 / 100);
+    const int unit = qBound(14, qMin(width() / 61, height() / 24), 32);
+    column->setContentsMargins(inset, 16, width() - available - inset, 16);
+    column->setSpacing(unit / 2);
+    actions->setSpacing(unit);
+    const int icon = unit * 2;
+    mark->setPixmap(
+        platform.icon.pixmap(QSize(icon, icon), devicePixelRatioF()));
+    int px = 4 * unit;
+    auto font = name->font();
+    font.setBold(true);
+    do {
+      font.setPixelSize(px);
+      if (QFontMetrics(font).horizontalAdvance(title) <= available)
+        break;
+      px -= 2;
+    } while (px >= 2 * unit);
+    const auto style = QString(R"(
+      QLabel#playerName {color:white;font-size:%1px;font-weight:700;}
+      QLabel#accountPlatform {color:white;font-size:%2px;font-weight:700;letter-spacing:2px;}
+      QPushButton {font-size:%2px;font-weight:600;}
+      QPushButton#accountDetails {color:#b8cee5;padding:4px 0;text-align:left;}
+      QPushButton#accountDetails:hover {color:white;background:transparent;}
+      QPushButton#switchPlayer {background:rgba(3,17,30,185);color:white;border:2px solid #7ce5ce;}
+      QPushButton#switchPlayer:hover {background:#20424d;}
+      QPushButton#switchPlayer:focus {border-color:white;}
+    )")
+                           .arg(font.pixelSize())
+                           .arg(unit);
+    if (styleSheet() != style)
+      setStyleSheet(style);
+    name->setText(
+        name->fontMetrics().elidedText(title, Qt::ElideRight, available));
+    for (int i = 0; i < actions->count(); ++i)
+      actions->itemAt(i)->widget()->setFixedHeight(unit * 3);
+  }
+
+public:
+  StadiumProfile(const QString &id, const QString &displayName,
+                 QPushButton *plugins, QPushButton *change)
+      : platform(playerPlatform(id)) {
+    setObjectName("playerCard");
+    setMinimumHeight(300);
+    setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+    column = new QVBoxLayout(this);
+    column->setSizeConstraint(QLayout::SetNoConstraint);
+    setMinimumWidth(340);
+    column->addStretch();
+    auto *brand = row(column);
+    mark = label({});
+    mark->setVisible(!platform.icon.isNull());
+    brand->addWidget(mark);
+    brand->addWidget(label(platform.brand.toUpper(), "accountPlatform"));
+    brand->addStretch();
+    title = displayName.isEmpty() ? "Name pending" : displayName;
+    name = label(title, "playerName");
+    name->setWordWrap(false);
+    name->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    name->setToolTip(title);
+    name->setAccessibleName(title);
+    column->addWidget(name);
+    if (displayName.isEmpty())
+      column->addWidget(label("Enter Free Play to update your display name."));
+    details = button("Account details  ›", "accountDetails", {}, "quiet");
+    details->setCheckable(true);
+    column->addWidget(details, 0, Qt::AlignLeft);
+    identifier = new QLineEdit;
+    identifier->setObjectName("accountId");
+    identifier->setAccessibleName("Rocket League player ID");
+    identifier->setReadOnly(true);
+    identifier->hide();
+    column->addWidget(identifier);
+    connect(details, &QPushButton::toggled, this, [this, id](bool open) {
+      details->setText(open ? "Hide account details  ‹" : "Account details  ›");
+      identifier->setText(open ? id : QString());
+      identifier->setCursorPosition(0);
+      identifier->setVisible(open);
+    });
+    column->addSpacing(16);
+    actions = row(column);
+    actions->addWidget(plugins, 1);
+    actions->addWidget(change, 1);
+    column->addStretch();
+  }
+};
 
 void Settings::selectPlayer(const QString &id) {
   const auto current = app.profile.api.player;
@@ -310,7 +362,7 @@ void Settings::connectionStatus(QHBoxLayout *head, QPushButton *advanced) {
   }
 }
 
-// Return the space beside the account card for the roster or setup guidance.
+// Keep the switcher open as the live roster changes.
 QVBoxLayout *Settings::selectedAccount(QVBoxLayout *body) {
   const auto current = app.profile.api.player;
   auto *clear = button(
@@ -323,28 +375,80 @@ QVBoxLayout *Settings::selectedAccount(QVBoxLayout *body) {
   auto *plugins = button(
       "Choose plugins", "choosePlugins",
       [this] { tabs->findChild<QPushButton *>("page-0")->click(); }, "primary");
-  auto *split = new QBoxLayout(width() >= 760 ? QBoxLayout::LeftToRight
-                                              : QBoxLayout::TopToBottom);
-  body->addLayout(split);
-  split->setSpacing(width() >= 900 ? 44 : 24);
-  const int cardWidth = qBound(270, width() * 37 / 100, 346);
-  split->addWidget(accountCard(current, app.profile.playerName(), cardWidth,
-                               plugins, clear, *app.console.appearance().theme),
-                   0, Qt::AlignTop | Qt::AlignHCenter);
-  auto *right = new QVBoxLayout;
-  right->setSpacing(12);
-  split->addLayout(right, 1);
-  split->setAlignment(right, Qt::AlignTop);
-  return right;
+  auto *change = button("Switch account", "switchPlayer", {});
+  auto *hero =
+      new StadiumProfile(current, app.profile.playerName(), plugins, change);
+  body->addWidget(hero, 1);
+  auto *picker = new QWidget;
+  body->addWidget(picker);
+  auto *list = new QVBoxLayout(picker);
+  list->setContentsMargins(0, 0, 0, 0);
+  list->setSpacing(12);
+  auto *head = row(list, "Switch account");
+  head->addWidget(clear);
+  auto *back = button("Back to profile", "backToProfile", {});
+  head->addWidget(back);
+  auto show = [this, hero, picker](bool switching) {
+    switchingAccount = switching;
+    if (switching)
+      hero->findChild<QPushButton *>("accountDetails")->setChecked(false);
+    hero->setVisible(!switching);
+    picker->setVisible(switching);
+  };
+  show(switchingAccount);
+  connect(change, &QPushButton::clicked, picker, [show, back] {
+    show(true);
+    back->setFocus();
+  });
+  connect(back, &QPushButton::clicked, hero, [show, change] {
+    show(false);
+    change->setFocus();
+  });
+  return list;
+}
+
+// Only the first-run instructions can share a row with the game editor.
+// Keep both sections alive while resizing so typed paths and ports survive.
+void Settings::arrangeSetup(QWidget *content) {
+  auto *steps = content->findChild<QBoxLayout *>("setupSteps");
+  if (!steps)
+    return;
+  const bool split =
+      width() >= 1240 && !displayed.connected && displayed.selected.isEmpty();
+  steps->setDirection(split ? QBoxLayout::LeftToRight
+                            : QBoxLayout::TopToBottom);
+  steps->setSpacing(split ? 40 : 12);
+  steps->setStretch(0, split ? 1 : 0);
+  steps->setStretch(1, split ? 1 : 0);
+  steps->setAlignment(steps->itemAt(0)->layout(), Qt::AlignTop);
+  steps->setAlignment(steps->itemAt(1)->layout(),
+                      split ? Qt::AlignTop : Qt::Alignment());
+  content->findChild<QWidget *>("setupDivider")->setVisible(!split);
+  if (auto *pitch = content->findChild<QLabel *>("setupField")) {
+    pitch->setVisible(split);
+    if (split) {
+      const int w = qMin(680, width() / 3);
+      pitch->setPixmap(
+          QIcon(":/assets/player-field.svg").pixmap(w, w * 230 / 360));
+    }
+  }
 }
 
 void Settings::playerPage(QVBoxLayout *body) {
   displayed = roster();
-  if (!app.live)
-    return accountPage(body);
+  if (!app.live) {
+    accountPage(body);
+    return;
+  }
 
   // Keep the connection editor alive across roster changes and reconnects.
-  auto *header = row(body);
+  auto *steps = new QBoxLayout(QBoxLayout::TopToBottom);
+  steps->setObjectName("setupSteps");
+  body->addLayout(steps);
+  auto *connection = new QVBoxLayout;
+  connection->setSpacing(12);
+  steps->addLayout(connection);
+  auto *header = row(connection);
   auto *title = label({}, "title");
   header->addWidget(title, 1);
   auto *status = new QVBoxLayout;
@@ -355,14 +459,18 @@ void Settings::playerPage(QVBoxLayout *body) {
   auto *editor = new QWidget;
   auto *form = new QVBoxLayout(editor);
   form->setContentsMargins(0, 0, 0, 0);
-  body->addWidget(editor);
-  separator(body);
+  connection->addWidget(editor);
+  auto *divider = new QWidget;
+  divider->setObjectName("setupDivider");
+  divider->setFixedHeight(1);
+  connection->addWidget(divider);
   auto *account = new QVBoxLayout;
-  body->addLayout(account);
+  steps->addLayout(account);
   auto expand = [this, editor, form, toggle](bool open) {
     if (open && !form->count()) {
       form->addWidget(GameSetup::view(
-          app.configDir + "/game.json", app.connection, toggle, GameSetup::installations(),
+          app.configDir + "/game.json", app.connection, toggle,
+          GameSetup::installations(),
           [this] {
             app.feed.setPort(app.connection.port);
             if (app.launcher)
@@ -379,7 +487,7 @@ void Settings::playerPage(QVBoxLayout *body) {
            (!displayed.connected && displayed.selected.isEmpty()));
   };
   connect(toggle, &QPushButton::toggled, editor, showEditor);
-  refreshPlayer = [this, account, status, title, showEditor, toggle] {
+  refreshPlayer = [this, account, status, title, showEditor, toggle, body] {
     displayed = roster();
     showEditor();
     title->setText(displayed.selected.isEmpty() ? "1. Connect to Rocket League"
@@ -401,7 +509,9 @@ void Settings::playerPage(QVBoxLayout *body) {
     connectionStatus(row(reset(status)), toggle);
     done->show();
     backToGame->hide();
-    accountPage(reset(account));
+    auto *section = reset(account);
+    accountPage(section);
+    arrangeSetup(body->parentWidget());
   };
   refreshPlayer();
 }
@@ -413,6 +523,10 @@ void Settings::accountPage(QVBoxLayout *body) {
     body->addWidget(label("2. Choose your account", "title"));
     body->addWidget(label("Start Rocket League and enter Free Play. Select "
                           "“This is me” beside your name here."));
+    auto *pitch = label({}, "setupField");
+    pitch->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Preferred);
+    pitch->setAlignment(Qt::AlignCenter);
+    body->addWidget(pitch);
     return;
   }
   if (setup && !displayed.inMatch && !displayed.replay) {
@@ -456,24 +570,20 @@ void Settings::accountPage(QVBoxLayout *body) {
     body->addWidget(
         label("Start the game to use this account. To switch accounts, enter "
               "Free Play and select your name here."));
+    body->addStretch();
     return;
   }
   const bool showIntro =
       single || displayed.accounts.isEmpty() || displayed.replay;
   if (!setup && showIntro) {
-    auto *pitch = label({}, "playerField");
-    const int w = qBound(250, width() * 36 / 100, 337);
-    pitch->setPixmap(
-        QIcon(":/assets/player-field.svg").pixmap(w, w * 230 / 360));
-    body->addWidget(pitch, 0, Qt::AlignHCenter);
-    body->addWidget(label("Switch accounts", "switchTitle"));
     const auto hint =
         displayed.replay ? "You can switch accounts when live play resumes."
         : displayed.inMatch
             ? "Other accounts will appear here when they join the match."
             : "Enter Free Play or join a match, then return here to select a "
               "different player.";
-    body->addWidget(label(hint, "switchDetail"));
+    body->addWidget(label(hint));
+    body->addStretch();
     return;
   }
   auto choose = [this, setup, current, single](const QString &id,
@@ -518,6 +628,7 @@ void Settings::accountPage(QVBoxLayout *body) {
     line->addWidget(playerBadge(id, name, false), 1);
     line->addWidget(choose(id, name));
   }
+  body->addStretch();
 }
 
 void Settings::dataPage(QVBoxLayout *body) {

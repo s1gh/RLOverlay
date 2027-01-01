@@ -45,9 +45,9 @@ bool WidgetVisibility::allows(const QJsonObject &m) const {
 
 Plugin::Plugin(const QString &path, Api &game, bool allowCommands,
                Motion &animator, const QJsonObject &config,
-               PluginMemory initial)
-    : memory(std::move(initial)), motion(animator), api(game),
-      commands(allowCommands) {
+               PluginMemory initial, PluginLog log)
+    : memory(std::move(initial)), logger(std::move(log)), motion(animator),
+      api(game), commands(allowCommands) {
   QDir dir(path);
   id = dir.dirName();
   auto read = [&](const QString &name) {
@@ -88,6 +88,7 @@ Plugin::Plugin(const QString &path, Api &game, bool allowCommands,
   if (!enabled)
     return;
   persistStorageWhen = manifest.persistStorageWhen;
+  overview = manifest.overview;
   if (spec.contains("visibility"))
     visibility.defaults = spec.value("visibility").toObject();
   const auto savedVisibility = config.value("visibility").toObject();
@@ -256,6 +257,10 @@ Plugin::Plugin(const QString &path, Api &game, bool allowCommands,
   applyStyle();
   panel->ensurePolished();
   loadScript(code);
+  for (const auto &control : overview.controls)
+    if (error.isEmpty() && control.type == "command" &&
+        !consoleCommands.contains(control.value))
+      error = "overview.json: Unknown plugin command " + control.value;
 }
 
 void Plugin::paintEvent(QPaintEvent *event) {

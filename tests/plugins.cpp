@@ -171,7 +171,8 @@ int main(int argc, char **argv) {
     auto *v = host.find("velocity");
     CHECK(v && v->error.isEmpty());
     auto update = [v](double speed) {
-      return v->deliver("StateUpdated", {{"ballSpeed", speed}}, false);
+      return v->deliver("StateUpdated",
+                        {{"ball", QJsonObject{{"speed", speed}}}}, false);
     };
     CHECK(update(90));
     CHECK(!update(90.1));
@@ -209,11 +210,14 @@ int main(int argc, char **argv) {
     }
     CHECK(update(0));
     CHECK(v->findChild<QLabel *>("speed")->text() == "0");
-    CHECK(v->deliver("StateUpdated", {}, false));
+    CHECK(v->deliver("StateUpdated", {{"ball", QJsonObject{}}}, false));
     CHECK(v->findChild<QLabel *>("speed")->text() == "—");
-    CHECK(!v->deliver("GoalScored", {{"speed", -20}}, false));
-    CHECK(!v->deliver("BallHit", {{"speed", 230}}, false));
-    CHECK(v->deliver("GoalScored", {{"speed", 90}}, false));
+    CHECK(!v->deliver("GoalScored", {{"ball", QJsonObject{{"speed", -20}}}},
+                      false));
+    CHECK(
+        !v->deliver("BallHit", {{"ball", QJsonObject{{"speed", 230}}}}, false));
+    CHECK(v->deliver("GoalScored", {{"ball", QJsonObject{{"speed", 90}}}},
+                     false));
     CHECK(v->findChild<QLabel *>("goal")->text() == "90");
     CHECK(v->findChild<QLabel *>("peak")->text() == "216");
     CHECK(v->deliver("MatchReset", {}, false));
@@ -705,7 +709,9 @@ int main(int argc, char **argv) {
       Plugins host(QDir("plugins"), path, game, motion, {});
       CHECK(host.load("velocity", true).isEmpty());
       CHECK(host.load("demos", true).isEmpty());
-      host.find("velocity")->deliver("GoalScored", {{"speed", 92}}, false);
+      host.find("velocity")
+          ->deliver("GoalScored", {{"ball", QJsonObject{{"speed", 92}}}},
+                    false);
       for (int n = 0; n < 2; ++n)
         host.find("demos")->deliver(
             "PlayerDemolished",
@@ -752,7 +758,8 @@ int main(int argc, char **argv) {
             {"MatchGuid", "first"},
             {"Game", QJsonObject{{"bReplay", replay},
                                  {"Ball", QJsonObject{{"Speed", 192}}}}}};
-        velocity->deliver("StateUpdated", Events::match(restart), false);
+        velocity->deliver("StateUpdated",
+                          Events{}.updates(restart).first().data, false);
         CHECK(velocity->findChild<QLabel *>("speed")->text() == "—");
         CHECK(velocity->findChild<QLabel *>("peak")->text() == "157");
         CHECK(velocity->findChild<QLabel *>("goal")->text() == "92");

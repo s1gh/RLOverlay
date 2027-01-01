@@ -1,5 +1,6 @@
 #pragma once
 #include "api.h"
+#include <QElapsedTimer>
 #include <QJsonArray>
 #include <QSet>
 #include <compare>
@@ -8,6 +9,9 @@
 class Events {
 public:
   static const QStringList &names();
+  static constexpr int goalWindowMs = 100;
+  void completeGoal(Event &event) const;
+  static QString awardName(const QString &stat);
   static const QStringList localEvents;
   static const QStringList playerEvents;
   static QJsonObject player(const Api &api, QJsonObject ref);
@@ -29,6 +33,20 @@ private:
   std::optional<QList<Member>> lastRoster;
   void playerChanges(const Api &api, QList<Event> &out);
   QHash<QString, QJsonObject> previous;
+  struct Recent {
+    QJsonObject data;
+    QElapsedTimer age;
+    void set(QJsonObject value) {
+      data = std::move(value);
+      age.start();
+    }
+    bool fresh(int ms) const { return age.isValid() && age.elapsed() <= ms; }
+  };
+  Recent hit, shot, goal;
+  bool hitUsedForShot = false;
+  QHash<QString, Recent> modifiers;
+  QElapsedTimer crossbar;
+  QString crossbarPlayer;
   int possession = -1;
   QString guid, beforePause = "unknown";
   QStringList observedStarts;

@@ -3,6 +3,7 @@
 #include "chat.h"
 #include "console.h"
 #include "events.h"
+#include "eventtrace.h"
 #include "feed.h"
 #include "focus.h"
 #include "layout.h"
@@ -16,6 +17,7 @@
 #include "launcher.h"
 #include <QCommandLineParser>
 #include <QPointer>
+#include <QTimer>
 #include <map>
 
 // One session owns the HUD, its inputs and the application callbacks.
@@ -58,6 +60,12 @@ private:
   void bingoInput(Plugin &plugin);
   Updates updates{manager};
   Events events;
+  QTimer goalTimer;
+  QList<Event> goalBatch;
+  void flushGoal();
+  void publish(const QList<Event> &batch, const QJsonObject &match,
+               bool phaseChanged, bool wasReady, const QString &event);
+  std::unique_ptr<EventTrace> trace;
   Feed feed;
   GameSetup::Connection connection;
   SnapshotRate rate;

@@ -115,7 +115,7 @@ local function render(roster)
         if p then
             count, state = countLabel(p)
             if notes and p.previousMatches ~= nil then
-                note = p.note or (p.id and rl.store.player.get(noteKey(p))) or ""
+                note = tostring(p.note or (p.id and rl.store.player.get(noteKey(p))) or "")
             end
         end
         view["row" .. i] = { visible = p ~= nil and not gold }

@@ -13,7 +13,7 @@ local function highlights(room, winner)
             if (winner.progress[i] or 0) >= room.card[i].target then complete = complete + 1 else missing = i end
         end
         best = math.max(best, complete)
-        if complete == 4 then chances[missing] = true end
+        if complete == 4 and missing then chances[missing] = true end
         if complete < 5 then return end
         lines[#lines + 1] = title
         for offset = 0, 4 do marked[first + offset * step] = offset end

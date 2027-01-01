@@ -26,7 +26,7 @@ The launcher stores path and port preferences in `game.json`. Use `--setup` to o
 
 In Free Play, run `player.list`, verify your account, then use `player.select 1` if you’re first. The list shows full IDs, so avoid showing it on stream. Use `player.status` to check the selection and `player.opponents` for previous meetings.
 
-Live profiles use `profile.sqlite` in Qt’s AppDataLocation, usually `~/.local/share/rloverlay` on Linux. History counts each observed match once per opponent, including unfinished and private matches. Demo and replay profiles stay in memory.
+Live profiles use `profile.sqlite` in Qt’s AppDataLocation, usually `~/.local/share/rloverlay` on Linux. The selected account’s last known display name is stored locally and updated from live play. Clearing the selection removes the saved name. History counts each observed match once per opponent, including unfinished and private matches. Demo and replay profiles stay in memory.
 
 ## Diagnostics
 

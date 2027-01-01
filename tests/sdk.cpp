@@ -16,6 +16,62 @@ static void compare(const char *kind, QStringList declared,
   }
 }
 
+static void testLogging() {
+  QTemporaryDir root;
+  CHECK(root.isValid());
+  auto path = root.filePath("sample");
+  CHECK(QDir().mkpath(path));
+  for (const auto *file : {"plugin.json", "style.qss"})
+    CHECK(QFile::copy(QString("examples/starter/") + file, path + "/" + file));
+  QFile script(path + "/main.lua");
+  CHECK(script.open(QIODevice::WriteOnly));
+  script.write(R"(
+    assert(print == nil and warn == nil)
+    rl.log("Plugin loaded")
+    rl.debug("Current score:", 3, 2)
+    rl.on("Loaded", function()
+      local t = {nested = {42, true}}
+      t.self = t
+      setmetatable(t, {__tostring = function() error("unexpected") end})
+      rl.log(t)
+      rl.warn("line\nnext\027[31m", false, nil)
+      rl.error("Invalid configuration")
+      rl.log("still running")
+      rl.log(string.rep("a", 4000))
+      for i = 1, 100 do rl.log(i) end
+    end)
+  )");
+  script.close();
+  Api api;
+  Motion motion;
+  Plugins plugins(QDir(root.path()), root.filePath("prefs.json"), api, motion,
+                  {});
+  QStringList lines;
+  QList<QtMsgType> levels;
+  plugins.logger.write = [&](QtMsgType level, const QString &text) {
+    levels << level;
+    lines << text;
+  };
+  CHECK(plugins.load("sample", true).isEmpty());
+  CHECK(plugins.find("sample") && plugins.find("sample")->error.isEmpty());
+  CHECK(lines.size() == 11 && lines.first() == "[sample] Plugin loaded");
+  CHECK(lines[1].contains("<cycle>") && lines[1].contains("nested") &&
+        lines[1].contains("42") && lines[1].contains("true"));
+  CHECK(lines[2] == "[sample] line next [31m false nil");
+  CHECK(levels[2] == QtWarningMsg && levels[3] == QtCriticalMsg);
+  CHECK(lines[4] == "[sample] still running" && levels[4] == QtInfoMsg);
+  CHECK(lines[5].size() == 1024 && lines[5].endsWith("…"));
+  CHECK(lines.last().contains("limit reached") &&
+        levels.last() == QtWarningMsg);
+  CHECK(!lines.join("").contains("Current score"));
+  lines.clear();
+  levels.clear();
+  plugins.logger.debug = true;
+  CHECK(plugins.preview("sample").isEmpty());
+  CHECK(lines.size() == 11 && levels[1] == QtDebugMsg);
+  CHECK(lines[1] == "[sample] Current score: 3 2");
+}
+
 static void testVisibility() {
   QTemporaryDir dir;
   CHECK(dir.isValid());
@@ -177,16 +233,21 @@ static void testBundledVisibility() {
 
 int main(int argc, char **argv) {
   QApplication app(argc, argv);
+  testLogging();
   testVisibility();
   testBundledVisibility();
   QFile sdk("sdk/rloverlay.lua");
   CHECK(sdk.open(QIODevice::ReadOnly));
-  QStringList events, raw, functions;
+  QStringList events, raw, functions, modifierFields;
   const QRegularExpression function(R"(^function (rl[.\w]+)\()");
   const QRegularExpression literal(R"re("([\w]+)")re");
-  bool rawAlias = false;
+  bool rawAlias = false, inModifiers = false;
   while (!sdk.atEnd()) {
     const auto line = QString::fromUtf8(sdk.readLine());
+    if (line.startsWith("---@class "))
+      inModifiers = line.trimmed() == "---@class RL.GoalModifiers";
+    if (inModifiers && line.startsWith("---@field "))
+      modifierFields.append(line.section(' ', 1, 1).chopped(1));
     auto match = function.match(line);
     if (match.hasMatch())
       functions.append(match.captured(1));
@@ -206,6 +267,22 @@ int main(int argc, char **argv) {
   }
   compare("events", events, Events::names() + Events::localEvents);
   compare("raw events", raw, Api::rawEvents);
+
+  // Exercise the actual award mapping, including events that must stay
+  // separate.
+  Api game;
+  const QJsonObject scorer{{"Name", "Player"}, {"TeamNum", 0}, {"Shortcut", 1}};
+  QStringList flags;
+  for (const auto &name : Events::names()) {
+    Events play;
+    play.process(game, "StatfeedEvent",
+                 {{"EventName", name}, {"MainTarget", scorer}});
+    auto goal =
+        play.process(game, "GoalScored", {{"Scorer", scorer}}).first().data;
+    if (goal["modifiers"].toObject()[name].toBool())
+      flags.append(name);
+  }
+  compare("goal modifiers", modifierFields, flags);
 
   // Inspect the actual Lua table, including functions installed by Lua helpers.
   QTemporaryDir dir;

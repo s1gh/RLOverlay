@@ -1,9 +1,9 @@
 #include "overlay.h"
+#include "overviewform.h"
 #include "settingscontrols.h"
 #include "widgetpreview.h"
 #include <QApplication>
 #include <QButtonGroup>
-#include <QCheckBox>
 #include <QClipboard>
 #include <QGridLayout>
 #include <QJsonArray>
@@ -14,51 +14,6 @@
 #include <QTimeLine>
 
 using namespace SettingsControls;
-
-// Illustrate the win condition without loading a live plugin or making a fake
-// deal.
-static QPixmap exampleBoard(const Theme &theme, const QString &mode) {
-  const bool lockout = mode == "lockout";
-  QPixmap image(248, 248);
-  image.setDevicePixelRatio(2);
-  image.fill(Qt::transparent);
-  QPainter painter(&image);
-  painter.setRenderHint(QPainter::Antialiasing);
-  for (int i = 0; i < 25; ++i) {
-    const QRectF tile(4 + (i % 5) * 24, 4 + (i / 5) * 24, 20, 20);
-    const bool line = i % 6 == 0;
-    const bool mine =
-        lockout ? (i * 7 % 25) < 13 : line || i == 2 || i == 9 || i == 15;
-    const bool other =
-        lockout ? !mine
-                : mode == "versus" && (i == 5 || i == 10 || i == 16 || i == 23);
-    painter.setPen(Qt::NoPen);
-    painter.setBrush(
-        QColor(other  ? theme.error
-               : mine ? (line || lockout ? theme.accent : theme.selected)
-                      : theme.hover));
-    painter.drawRoundedRect(tile, 4, 4);
-    if (mine || other) {
-      painter.setPen(
-          QPen(QColor(other || line || lockout ? theme.base : theme.accent),
-               1.8, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-      painter.save();
-      painter.translate(tile.center());
-      if (other) {
-        painter.drawLine(-3, -3, 3, 3);
-        painter.drawLine(-3, 3, 3, -3);
-      } else if (!lockout && i == 12) {
-        painter.drawLine(-4, 0, 4, 0);
-        painter.drawLine(0, -4, 0, 4);
-      } else if (mode == "coop" && i % 12 == 6) {
-        painter.drawEllipse(QPointF(), 3.5, 3.5);
-      } else
-        painter.drawPolyline(QPolygonF{{-4, 0}, {-1, 3}, {4, -3}});
-      painter.restore();
-    }
-  }
-  return image;
-}
 
 namespace {
 class ResultBanner final : public QWidget {
@@ -141,16 +96,41 @@ private:
 };
 } // namespace
 
-void Settings::bingoPage(QVBoxLayout *body, QHBoxLayout *actions) {
+void Settings::bingoPage(QVBoxLayout *body, QHBoxLayout *actions,
+                         const Plugin &plugin) {
   auto &client = app.bingo;
   const auto file = app.configDir + "/bingo.ini";
   const auto theme = *app.console.appearance().theme;
   QSettings saved(file, QSettings::IniFormat);
-  auto *setup = new QWidget;
-  auto *form = new QVBoxLayout(setup);
-  form->setContentsMargins(0, 0, 0, 0);
-  form->setSpacing(12);
-  auto *joinToggle = button(" Join room", "bingo-join", {}, "quiet");
+  // Preserve the original INI indices independently of display order.
+  const QStringList levels{"casual", "standard", "challenging"};
+  client.showActivity = saved.value("activity", true).toBool();
+  auto initial = plugin.settings;
+  initial["room.playlist"] =
+      QString::number(qBound(0, saved.value("playlist", 1).toInt(), 2) + 1);
+  initial["room.difficulty"] =
+      levels.value(saved.value("difficulty", 1).toInt(), "standard");
+  initial["room.activity"] = client.showActivity;
+  auto *setup = new OverviewForm(
+      plugin, theme, scroll, initial,
+      [this, file, levels, &client](QString key, QString value) {
+        QSettings prefs(file, QSettings::IniFormat);
+        if (key == "room.playlist")
+          prefs.setValue("playlist", value.toInt() - 1);
+        else if (key == "room.difficulty")
+          prefs.setValue("difficulty", int(levels.indexOf(value)));
+        else if (key == "room.activity") {
+          client.showActivity = value == "true";
+          prefs.setValue("activity", client.showActivity);
+          if (client.changed)
+            client.changed();
+        } else if (key != "room.mode")
+          refreshPluginOptions(app.manager.setOption("bingo", key, value));
+      },
+      [this](QString name) { overviewCommand(name); });
+  auto *content = setup->content;
+  const auto joinLabel = plugin.overview.joinLabel;
+  auto *joinToggle = button(" " + joinLabel, "bingo-join", {}, "quiet");
   joinToggle->setCheckable(true);
   QPixmap arrow(36, 36);
   arrow.setDevicePixelRatio(2);
@@ -165,138 +145,96 @@ void Settings::bingoPage(QVBoxLayout *body, QHBoxLayout *actions) {
   icon.end();
   joinToggle->setIcon(QIcon(arrow));
   actions->addWidget(joinToggle);
-  auto *modeRow = new QWidget;
-  auto *modes = new QHBoxLayout(modeRow);
-  modes->setContentsMargins(0, 0, 0, 0);
-  form->addWidget(modeRow);
-  modes->setSpacing(6);
-  auto *group = new QButtonGroup(setup);
-  const QStringList ids{"coop", "versus", "lockout", "solo"};
-  const QStringList titles{"Co-op", "Versus", "Lockout", "Solo"};
-  const QStringList headings{"Complete a line together",
-                             "Race to the first line", "Claim 13 squares first",
-                             "Play at your own pace"};
-  const QStringList sizes{"2–3 PLAYERS", "2 PLAYERS", "2 PLAYERS", "1 PLAYER"};
-  const QStringList rules{
-      "Share one card. Everyone’s progress counts toward the same row, column "
-      "or diagonal.",
-      "You each get the same card. Finish a row, column or diagonal before "
-      "your opponent.",
-      "Share one card. Claim a square to lock your opponent out of it.",
-      "Finish a row, column or diagonal on a private card. The center is "
-      "free."};
-  auto *panel = new QFrame;
-  panel->setObjectName("bingoSetup");
-  auto *main = new QHBoxLayout(panel);
-  main->setContentsMargins(20, 17, 20, 17);
-  main->setSpacing(20);
-  auto *copyBox = new QVBoxLayout;
-  main->addLayout(copyBox, 1);
-  copyBox->setSpacing(5);
-  auto *sizeLabel = label({}, "bingoSize");
-  auto *heading = label({}, "title");
-  auto *description = label({});
-  copyBox->addWidget(sizeLabel);
-  copyBox->addWidget(heading);
-  copyBox->addWidget(description);
-  copyBox->addSpacing(8);
-  auto *play = row(copyBox);
-  auto mask = [](QLineEdit *field) {
-    field->setEchoMode(QLineEdit::Password);
+  QStringList ids, titles;
+  for (const auto &mode : plugin.overview.modes) {
+    ids.append(mode.value);
+    titles.append(mode.label);
+  }
+  auto mask = [](QHBoxLayout *line, QLineEdit *field) {
     field->setStyleSheet("QLineEdit { lineedit-password-mask-delay: 0; }");
+    auto *reveal = button("Show", field->objectName() + "Reveal", {}, "quiet");
+    reveal->setCheckable(true);
+    reveal->setFixedWidth(62);
+    auto update = [field, reveal](bool visible) {
+      field->setEchoMode(visible ? QLineEdit::Normal : QLineEdit::Password);
+      reveal->setText(visible ? "Hide" : "Show");
+      reveal->setAccessibleName(reveal->text() + " " +
+                                field->accessibleName().toLower());
+    };
+    update(false);
+    QObject::connect(reveal, &QPushButton::toggled, field, update);
+    line->addWidget(reveal);
+    return reveal;
   };
+  auto *codeRow = new QWidget;
+  auto *codeLine = new QHBoxLayout(codeRow);
+  codeLine->setContentsMargins(0, 0, 0, 0);
   auto *code = new QLineEdit;
-  mask(code);
   code->setObjectName("bingoCode");
   code->setAccessibleName("Room code");
   code->setMaxLength(6);
   code->setPlaceholderText("6 characters");
   code->setMaximumWidth(148);
-  play->addWidget(code);
-  auto *example = label({});
-  example->setFixedSize(124, 124);
-  main->addWidget(example, 0, Qt::AlignVCenter);
-  form->addWidget(panel);
-  auto *options = new QWidget;
-  auto *choices = new QVBoxLayout(options);
-  choices->setContentsMargins(0, 0, 0, 0);
-  choices->setSpacing(6);
-  auto pick = [&](QString key, QString caption, QStringList values) {
-    auto *buttons = new QButtonGroup(options);
-    auto *line = row(choices);
-    line->setSpacing(6);
-    auto *text = label(caption, "rowTitle");
-    text->setFixedWidth(90);
-    line->addWidget(text);
-    for (int i = 0; i < values.size(); ++i) {
-      auto *item =
-          button(values[i], "bingo-" + values[i].toLower(), {}, "bingoMode");
-      item->setCheckable(true);
-      item->setAccessibleName(caption + " " + values[i]);
-      buttons->addButton(item, i);
-      line->addWidget(item, 1);
-    }
-    buttons
-        ->button(qBound(0, saved.value(key, 1).toInt(), int(values.size() - 1)))
-        ->setChecked(true);
-    connect(buttons, &QButtonGroup::idClicked, options, [file, key](int index) {
-      QSettings(file, QSettings::IniFormat).setValue(key, index);
-    });
-    return buttons;
-  };
-  auto *playlist = pick("playlist", "Playlist", {"1v1", "2v2", "3v3"});
-  auto *difficulty =
-      pick("difficulty", "Difficulty", {"Casual", "Standard", "Challenging"});
-  form->addWidget(options);
-  auto *connection = row(form);
+  codeLine->addWidget(code);
+  auto *showCode = mask(codeLine, code);
+  codeLine->addStretch();
+  setup->copy->addWidget(codeRow);
+  constexpr int labelWidth = 168;
+  separator(content);
+  auto *connection = row(content);
   auto *identity = label({}, "rowTitle");
-  auto *host = label({}, "hint");
-  host->setWordWrap(false);
-  host->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
   connection->addWidget(identity);
-  connection->addWidget(host, 1);
   auto *edit = button("Edit connection", "editBingo", {}, "quiet");
   edit->setCheckable(true);
   connection->addWidget(edit);
+  connection->addStretch();
   auto *fields = new QWidget;
   auto *inputs = new QVBoxLayout(fields);
   inputs->setContentsMargins(0, 0, 0, 0);
   auto input = [inputs](const QString &title, QString value, QString id) {
     auto *line = row(inputs);
     auto *caption = label(title, "rowTitle");
-    caption->setMinimumWidth(104);
+    line->setSpacing(6);
+    caption->setFixedWidth(labelWidth);
     line->addWidget(caption);
     auto *edit = new QLineEdit(value);
     edit->setObjectName(id);
     edit->setAccessibleName(title);
     line->addWidget(edit, 1);
-    return edit;
+    return std::pair{edit, line};
   };
   auto *name = input("Display name",
                      saved.value("name", app.profile.playerName()).toString(),
-                     "bingoName");
+                     "bingoName")
+                   .first;
   name->setMaxLength(24);
-  auto *address = input(
+  auto [address, addressLine] = input(
       "Server",
       saved.value("url", qEnvironmentVariable("RLO_BINGO_URL")).toString(),
       "bingoUrl");
-  mask(address);
+  auto *showAddress = mask(addressLine, address);
   address->setPlaceholderText("wss://your-server/v1/ws");
-  auto *password = input("Password", {}, "bingoPassword");
-  mask(password);
+  auto [password, passwordLine] = input("Password", {}, "bingoPassword");
+  auto *showPassword = mask(passwordLine, password);
   password->setMaxLength(128);
   password->setPlaceholderText("Server password · kept in memory only");
   connect(address, &QLineEdit::textChanged, password, &QLineEdit::clear);
   inputs->addWidget(label("All modes use a server. Only connect to one you "
                           "trust with your name, match totals and claims.",
                           "hint"));
-  form->addWidget(fields);
+  content->addWidget(fields);
   auto updateConnection = [=] {
     const bool open = edit->isChecked();
+    if (!open) {
+      showAddress->setChecked(false);
+      showPassword->setChecked(false);
+    }
     fields->setVisible(open);
-    identity->setText(open ? "Connection" : name->text().trimmed());
-    host->setText(open || address->text().isEmpty() ? ""
-                                                    : "Server address hidden");
+    const bool missing =
+        name->text().trimmed().isEmpty() || address->text().trimmed().isEmpty();
+    identity->setText(open      ? "Connection"
+                      : missing ? "Connection incomplete"
+                                : "Playing as " + name->text().trimmed());
     edit->setText(open ? "Done" : "Edit connection");
   };
   edit->setChecked(name->text().trimmed().isEmpty() ||
@@ -312,10 +250,10 @@ void Settings::bingoPage(QVBoxLayout *body, QHBoxLayout *actions) {
   });
   auto enter = [=, &client](QString mode) {
     client.enter(address->text(), name->text(), mode, code->text(),
-                 playlist->checkedId() + 1,
-                 difficulty->checkedButton()->text().toLower(),
-                 password->text());
+                 setup->value("room.playlist").toInt(),
+                 setup->value("room.difficulty"), password->text());
     if (client.active()) {
+      showCode->setChecked(false);
       QSettings config(file, QSettings::IniFormat);
       config.setValue("url", address->text().trimmed());
       config.setValue("name", name->text().trimmed());
@@ -326,52 +264,26 @@ void Settings::bingoPage(QVBoxLayout *body, QHBoxLayout *actions) {
       updateConnection();
     }
   };
-  auto *create = button(
-      "Create room", "createBingo", [=] { enter(ids[group->checkedId()]); },
-      "primary");
+  auto *create = setup->primary;
+  create->setObjectName("createBingo");
+  connect(create, &QPushButton::clicked, setup,
+          [=] { enter(setup->value("room.mode")); });
   auto *join =
-      button("Join room", "joinBingo", [=] { enter("join"); }, "primary");
+      button(joinLabel, "joinBingo", [=] { enter("join"); }, "primary");
   create->setMinimumWidth(148);
-  play->addWidget(create);
-  play->addWidget(join);
-  play->addStretch();
+  join->setMinimumWidth(148);
+  connection->addWidget(create);
+  connection->addWidget(join);
   connect(code, &QLineEdit::returnPressed, join, &QPushButton::click);
-  for (int i = 0; i < ids.size(); ++i) {
-    auto *choice = button(titles[i], "bingo-" + ids[i], {}, "bingoMode");
-    choice->setAccessibleName(titles[i]);
-    choice->setAccessibleDescription(rules[i]);
-    choice->setCheckable(true);
-    group->addButton(choice, i);
-    modes->addWidget(choice, 1);
-    connect(choice, &QPushButton::toggled, setup, [=](bool on) {
-      choice->setText(on ? "✓  " + titles[i] : titles[i]);
-      if (!on)
-        return;
-      sizeLabel->setText(sizes[i]);
-      heading->setText(headings[i]);
-      description->setText(rules[i]);
-      example->setPixmap(exampleBoard(theme, ids[i]));
-      create->setText(ids[i] == "solo" ? "Start solo" : "Create room");
-    });
-  }
-  group->button(0)->setChecked(true);
-  code->hide();
+  codeRow->hide();
   join->hide();
   connect(joinToggle, &QPushButton::toggled, setup, [=](bool joining) {
-    const int i = group->checkedId();
-    modeRow->setVisible(!joining);
-    options->setVisible(!joining);
-    example->setVisible(!joining);
-    create->setVisible(!joining);
-    code->setVisible(joining);
+    setup->setJoining(joining);
+    showCode->setChecked(false);
+    codeRow->setVisible(joining);
     join->setVisible(joining);
-    joinToggle->setText(joining ? "Cancel" : " Join room");
+    joinToggle->setText(joining ? "Cancel" : " " + joinLabel);
     joinToggle->setIcon(joining ? QIcon() : QIcon(arrow));
-    sizeLabel->setText(joining ? "ROOM CODE" : sizes[i]);
-    heading->setText(joining ? "Join a friend" : headings[i]);
-    description->setText(joining ? "Use the same server as your friend and "
-                                   "enter their six-character code."
-                                 : rules[i]);
     if (joining)
       code->setFocus();
     else
@@ -493,17 +405,6 @@ void Settings::bingoPage(QVBoxLayout *body, QHBoxLayout *actions) {
       client.render(card->sample(), false);
   });
   body->addWidget(room);
-  auto *alerts = new QCheckBox("Show friend activity on the card");
-  alerts->setObjectName("bingoActivity");
-  client.showActivity = saved.value("activity", true).toBool();
-  alerts->setChecked(client.showActivity);
-  connect(alerts, &QCheckBox::toggled, alerts, [file, &client](bool enabled) {
-    QSettings(file, QSettings::IniFormat).setValue("activity", enabled);
-    client.showActivity = enabled;
-    if (client.changed)
-      client.changed();
-  });
-  inputs->addWidget(alerts);
   auto *status = label({}, "waiting");
   body->addWidget(status);
   body->addStretch();

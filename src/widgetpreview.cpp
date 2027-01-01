@@ -48,7 +48,10 @@ void WidgetPreview::paintEvent(QPaintEvent *) {
   QPainter p(this);
   p.setRenderHint(QPainter::Antialiasing);
   p.setPen(QColor(look.theme->border));
-  p.setBrush(QColor(look.theme->base).darker(125));
+  QRadialGradient light(width() / 2., 0, qMax(width() / 2., double(height())));
+  light.setColorAt(0, QColor(look.theme->hover));
+  light.setColorAt(1, QColor(look.theme->base).darker(115));
+  p.setBrush(light);
   p.drawRoundedRect(rect().adjusted(0, 0, -1, -1), 9, 9);
   if (!widget->error.isEmpty()) {
     p.setPen(QColor(look.theme->error));
@@ -56,15 +59,15 @@ void WidgetPreview::paintEvent(QPaintEvent *) {
                Qt::AlignCenter | Qt::TextWordWrap, widget->error);
     return;
   }
-  p.setPen(QColor(look.theme->surface));
-  for (int x = 12; x < width() - 8; x += 16)
-    for (int y = 12; y < height() - 8; y += 16)
-      p.drawPoint(x, y);
-  p.setPen(QPen(QColor(look.theme->border), 1.5));
-  for (int x : {-1, 1})
-    for (int y : {-1, 1}) {
-      QPoint corner(x < 0 ? 13 : width() - 13, y < 0 ? 13 : height() - 13);
-      p.drawLine(corner, corner - QPoint(8 * x, 0));
-      p.drawLine(corner, corner - QPoint(0, 8 * y));
-    }
+  const auto title = QStringLiteral("HUD PREVIEW");
+  auto font = p.font();
+  font.setPixelSize(11);
+  font.setBold(true);
+  font.setLetterSpacing(QFont::AbsoluteSpacing, 1);
+  p.setFont(font);
+  const auto caption = p.fontMetrics().boundingRect(title).translated(18, 26);
+  if (!widget->geometry().intersects(caption.adjusted(-8, -8, 8, 8))) {
+    p.setPen(QColor(look.theme->muted));
+    p.drawText(18, 26, title);
+  }
 }

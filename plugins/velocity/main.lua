@@ -91,7 +91,7 @@ local function snapshot(match)
     end
 
     local wasFast = fast(current)
-    current = match.ballSpeed
+    current = match.ball.speed
     if not replay and current and (not peak or current > peak) then
         if rounded(current) ~= rounded(peak) then
             shown = nil
@@ -109,8 +109,9 @@ rl.on("PodiumStarted", finish)
 rl.on("StateUpdated", snapshot)
 rl.on("GoalScored", function(e)
     selectMatch(e.matchId)
-    if not finished and speed(e.speed) and (not goal or e.speed > goal) then
-        goal = e.speed
+    local value = e.ball.speed
+    if not finished and speed(value) and (not goal or value > goal) then
+        goal = value
         saveRecords()
         return render()
     end

@@ -142,12 +142,15 @@ public:
       const auto box = QRectF(QPointF(boxes[i].topLeft()) * scale,
                               QSizeF(boxes[i].size()) * scale);
 
-      p.setPen(QPen(QColor(theme.base), 1));
-      p.setBrush(QColor(color(i)));
+      const auto outline = QColor(color(i));
+      auto fill = outline;
+      fill.setAlpha(44);
+      p.setPen(QPen(outline, 1.5));
+      p.setBrush(fill);
       p.drawRoundedRect(box, 3, 3);
       if (box.height() >= fontMetrics().height() &&
           box.width() >= fontMetrics().horizontalAdvance(titles[i]) + 8) {
-        p.setPen(QColor(theme.base));
+        p.setPen(outline);
         p.drawText(box, Qt::AlignCenter, titles[i]);
       }
     }
@@ -371,30 +374,31 @@ void Settings::layoutPage(QVBoxLayout *body) {
       }
     }
   }
-  library->addStretch();
-  if (!compact)
-    body->addSpacing(8);
-  separator(body);
-  auto *modes = row(body);
+  separator(library);
   auto *scope = new QVBoxLayout;
   scope->setSpacing(4);
   scope->addWidget(label("Widget animations", "stepTitle"));
   scope->addWidget(label("All monitors and presets", "hint"));
-  modes->addLayout(scope, 1);
+  library->addLayout(scope);
+  auto *profiles = row(library);
+  profiles->setSpacing(5);
   auto *group = new QButtonGroup(body);
   for (const auto &name : animationProfiles) {
     int fps = profileFps(name);
     auto *choice = button(
-        profileTitle(name) + (fps ? QString("   %1 FPS").arg(fps) : "   Off"),
+        profileTitle(name) + (fps ? QString("\n%1 FPS").arg(fps) : "\nOff"),
         "motion-" + name, [this, name] { refresh(app.applyProfile(name)); });
     choice->setCheckable(true);
     choice->setChecked(name == app.rendering);
     choice->setEnabled(!app.noMotion);
     group->addButton(choice);
-    modes->addWidget(choice);
+    choice->setProperty("kind", "motionProfile");
+    choice->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+    profiles->addWidget(choice, 1);
   }
   if (app.noMotion)
-    body->addWidget(label("Animations were disabled at launch."));
+    library->addWidget(label("Animations were disabled at launch."));
+  library->addStretch();
 }
 
 bool Settings::captureShortcut(int id) {
@@ -412,20 +416,12 @@ bool Settings::commitChat() {
   return !saveChat || saveChat(app.chat.config.enabled);
 }
 
-void Settings::chatPage(QVBoxLayout *body) {
+void Settings::chatPage(QVBoxLayout *body, QHBoxLayout *actions) {
   const auto &config = app.chat.config;
-  auto *heading = row(body);
-  heading->addWidget(label("Chat", "title"), 1);
   if (config.enabled)
-    heading->addWidget(button("Shortcuts", "chatShortcuts", [this] {
+    actions->addWidget(button("Shortcuts", "chatShortcuts", [this] {
       tabs->findChild<QPushButton *>("page-2")->click();
-    }));
-  heading->addWidget(enableSwitch(
-      *app.console.appearance().theme, config.enabled ? "disableChat" : "enableChat",
-      "Chat", config.enabled, [this] {
-        if (saveChat(!app.chat.config.enabled))
-          refresh();
-      }));
+    }, "quiet"));
   body->addWidget(
       label("Keep chat closed. The overlay opens it and presses Enter for you. "
             "It can’t tell if you’re already typing.",
@@ -523,18 +519,89 @@ void Settings::chatPage(QVBoxLayout *body) {
   body->addStretch();
 }
 
+namespace {
+// Show the keys that are already in use, including bindings outside the
+// standard function row. Draft text never changes this map until Apply.
+class KeyMap final : public QWidget {
+  const Bindings &keys;
+  Theme theme;
+  bool chat;
+
+public:
+  KeyMap(const Bindings &saved, const Theme &look, bool chatEnabled)
+      : keys(saved), theme(look), chat(chatEnabled) {
+    setObjectName("keyMap");
+    setAccessibleName("Keys used by saved shortcuts");
+  }
+  void paintEvent(QPaintEvent *) override {
+    QPainter p(this);
+    p.setRenderHint(QPainter::Antialiasing);
+    const auto &t = theme;
+    QStringList used;
+    for (const auto &binding : keys)
+      if (!binding.key.isEmpty() && (chat || !binding.name.startsWith("chat")))
+        used.append(binding.parts());
+    QStringList rows = {"Esc F1 F2 F3 F4 F5 F6 F7 F8 F9 F10 F11 F12",
+                        "Grave 1 2 3 4 5 6 7 8 9 0 - =",
+                        "Tab Q W E R T Y U I O P [ ] Bar",
+                        "Caps A S D F G H J K L ; ' Enter",
+                        "Shift Z X C V B N M , . / Shift",
+                        "Ctrl Super Alt Space Alt Super Ctrl"};
+    for (int i = 13; i <= 24; ++i)
+      if (used.contains("F" + QString::number(i))) {
+        rows.prepend("F13 F14 F15 F16 F17 F18 F19 F20 F21 F22 F23 F24");
+        break;
+      }
+    const qreal unit = qMin(width() / 15.5, height() / (rows.size() + 2.3));
+    auto f = font();
+    f.setPixelSize(qRound(unit * .36));
+    f.setWeight(QFont::DemiBold);
+    p.setFont(f);
+    p.setPen(QColor(t.accent));
+    p.drawText(QRectF(0, 0, width(), unit), Qt::AlignCenter,
+               "Keys used by saved shortcuts");
+    qreal y = unit * 1.45;
+    for (const auto &line : rows) {
+      const auto parts = line.split(' ');
+      const qreal step = unit * 14 / parts.size();
+      qreal x = (width() - unit * 14) / 2;
+      for (const auto &key : parts) {
+        const bool on = used.contains(key);
+        QRectF cap(x + 3, y + 3, step - 6, unit - 7);
+        p.setPen(Qt::NoPen);
+        p.setBrush(QColor(on ? t.accent : t.border));
+        p.drawRoundedRect(cap.translated(0, 3), 5, 5);
+        p.setPen(QColor(on ? t.accent : t.border));
+        p.setBrush(QColor(on ? t.selected : t.surface));
+        p.drawRoundedRect(cap, 5, 5);
+        p.setPen(QColor(on ? t.accent : t.muted));
+        p.drawText(cap, Qt::AlignCenter,
+                   key == "Grave" ? "`"
+                   : key == "Bar" ? "|"
+                                  : key);
+        x += step;
+      }
+      y += unit;
+    }
+  }
+};
+} // namespace
+
 void Settings::shortcutPage(QVBoxLayout *body) {
+  auto *map = new KeyMap(app.shortcuts.bindings(),
+                         *app.console.appearance().theme, app.chatEnabled());
+  body = editorWithPreview(body, map);
   auto *heading = row(body);
-  heading->addWidget(label("Global shortcuts", "title"), 1);
+  auto *status = label({}, "shortcutSummary");
+  heading->addWidget(status, 1);
   heading->addWidget(button("Restore defaults", "resetKeys", [this] {
     ask(app.confirmation("bind reset"),
         [this] { refresh(app.applyShortcut("reset")); });
   }));
   body->addWidget(
       label("Record or type a shortcut, then select Apply to save it."));
-  body->setSpacing(10);
+  body->setSpacing(spacious ? 20 : 10);
   auto *warning = label({}, "waiting");
-  auto *status = label({}, "shortcutSummary");
   warning->hide();
   for (const auto &binding : app.shortcuts.bindings()) {
     if (binding.name.startsWith("chat") && !app.chatEnabled())
@@ -544,12 +611,14 @@ void Settings::shortcutPage(QVBoxLayout *body) {
       body->addWidget(
           label(binding.name == "console" ? "OVERLAY" : "CHAT", "section"));
     auto *line = row(body, binding.description);
+    line->itemAt(0)->widget()->setMaximumWidth(360);
     auto *input =
         field(line, binding.text(), "key-" + binding.name, "Apply",
-              [this, body, line, warning, status,
+              [this, body, line, warning, status, map,
                &binding](const QString &value) {
                 const auto error =
                     app.applyShortcut(binding.name + " " + value);
+                map->update();
                 // Always show the saved shortcut, even when Apply rejects a
                 // draft.
                 findChild<QLineEdit *>("key-" + binding.name)
@@ -573,10 +642,14 @@ void Settings::shortcutPage(QVBoxLayout *body) {
     record->setObjectName("record-" + binding.name);
     record->setAccessibleName("Record shortcut for " + binding.description);
     line->insertWidget(2, record);
+    input->setMaximumWidth(QWIDGETSIZE_MAX);
+    line->setStretch(1, 1);
   }
   separator(body);
   body->addWidget(warning);
-  body->addWidget(status);
+  body->addWidget(label("Use a function key or combine a letter or number with "
+                        "Ctrl, Alt or Super. Type “off” to clear a shortcut.",
+                        "hint"));
   auto updateStatus = [this, status] {
     const auto &report = shortcutStatus.value();
     const auto &theme = *app.console.appearance().theme;
@@ -584,7 +657,8 @@ void Settings::shortcutPage(QVBoxLayout *body) {
                        : report.state == ShortcutStatus::Warning ? theme.warning
                                                                  : theme.muted;
     status->setStyleSheet("font-weight:600;color:" + color);
-    status->setText(report.state == ShortcutStatus::Active
+    status->setText(report.summary.isEmpty() ? "In-game shortcuts"
+                    : report.state == ShortcutStatus::Active
                         ? "●  " + report.summary
                         : report.summary);
   };

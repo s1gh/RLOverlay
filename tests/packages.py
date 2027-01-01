@@ -38,6 +38,8 @@ with tempfile.TemporaryDirectory() as folder:
                 assert z.testzip() is None
                 assert json.loads(z.read("plugin.json"))["id"] == plugin.name
                 assert all(not x.startswith("/") for x in z.namelist())
+                if plugin.name == "bingo":
+                    assert z.read("overview.json") == (root / "plugins/bingo/overview.json").read_bytes()
     sample = tmp / "starter.rlplugin"
     output = subprocess.check_output(
         [sys.executable, root / "tools/registry.py", "--package", sample, "--repository", "demo/widgets"]

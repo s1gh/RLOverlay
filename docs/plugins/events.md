@@ -20,8 +20,8 @@ Register `rl.on(name, callback)` when your plugin loads. Names are case sensitiv
 
 ```lua
 rl.on("StateUpdated", function(state)
-    if state.ballSpeed then
-        return {speed = math.floor(state.ballSpeed + 0.5)}
+    if state.ball.speed then
+        return {speed = math.floor(state.ball.speed + 0.5)}
     end
 end)
 ```
@@ -30,7 +30,7 @@ Use `MatchChanged` for scores and whole seconds. It excludes ball speed to avoid
 
 Callbacks run in registration order. The plugin receives `Loaded` once on load or reload, even outside a match. If a snapshot exists, the host then sends the current values for subscribed `StateUpdated`, `MatchChanged`, `TeamShotsChanged` and the live roster handlers `RosterChanged` and `OpponentsChanged`. Historical goals and encounters are never replayed. Use `fadeMs: 0` for a steady clock.
 
-Try `events.list`, `events.watch GoalScored` and `events.stop` in the console. Watching prints one event type with its JSON fields while the console is visible. Watch `StateUpdated` in demo mode for a quick test.
+Use [`rl.debug("Event:", event)`](getting-started.md#log-to-the-console) inside a handler to inspect its values. Try `events.list`, `events.watch GoalScored` and `events.stop` in the console. Watching prints one event type with its JSON fields while the console is visible. Watch `StateUpdated` in demo mode for a quick test.
 
 ```lua
 rl.on("GoalScored", function(event)
@@ -41,7 +41,7 @@ end)
 
 rl.on("OpponentEncountered", function(event)
     local p = event.player
-    if p.previousMatches > 0 then
+    if p.previousMatches and p.previousMatches > 0 then
         return {title = (p.name or "Opponent") .. " ×" .. p.previousMatches}
     end
 end)
@@ -51,7 +51,9 @@ end)
 
 - `rl.match()` always returns a table with `mode` and `phase`. The optional `winner` is the team index when `Game.bHasWinner` is true and `Game.Winner` matches a unique team name. The optional `playlistId` is the raw `Game.PlaylistId`. Before a snapshot arrives, other fields can be nil. Snapshot fields include `matchId`, `seconds`, `isOvertime`, `isReplay` and `score.blue` / `score.orange`.
 - `rl.players()`, `rl.teammates()` and `rl.opponents()` return one-based lists. Team filters require a selected player in the roster. `rl.me()` returns that player or nil. `rl.player_id()` returns the selected account ID even outside a match.
-- Player fields include `id`, `platform` (the account ID prefix, such as `Steam`), `name`, `team` (0 blue, 1 orange), `isMe`, `isTeammate`, `isOpponent`, `isBot`, `previousMatches`, `score`, `goals`, `shots`, `assists`, `saves`, `touches`, `demos` and `boost`. Unknown fields are nil. Identity uses the full account ID or a unique roster match using the available name, team and shortcut. Ambiguous names stay unresolved. Previous meetings are available for identified opponents only. The optional `isBot` field uses `bBot` when present. When the flag is missing, a named player with the shared `Unknown|0|0` ID is treated as a bot. This fallback comes from observed behavior and does not create a persistent account.
+- Player fields include `shortcut`, `id`, `platform` (the account ID prefix, such as `Steam`), `name`, `team` (0 blue, 1 orange), `isMe`, `isTeammate`, `isOpponent`, `isBot`, `previousMatches`, `score`, `goals`, `shots`, `assists`, `saves`, `touches`, `demos` and `boost`. Unknown fields are nil. Identity uses the full account ID or a unique roster match using the available name, team and shortcut. Ambiguous names stay unresolved. Only identified opponents have encounter history. Other valid IDs report zero. The optional `isBot` field uses `bBot` when present. When the flag is missing, a named player with the shared `Unknown|0|0` ID is treated as a bot. This fallback comes from observed behavior and does not create a persistent account.
+
+Player snapshots can also include `speed`, `isSupersonic`, `isBoosting`, `isOnGround`, `isOnWall` and `isDemolished` when spectating. Missing values are nil.
 
 ### Match phases
 
@@ -102,11 +104,15 @@ Events carry `matchId` when known. Use `MatchChanged` for the score. Goal notifi
 
 | Event | Fields and timing |
 | --- | --- |
+| Loaded | Once when the widget loads, before any cached snapshot |
+| SettingsChanged | Current settings keyed by name |
+| MatchReset | Match storage has cleared on a match change, disconnect or replay load |
+| Preview | Sample match data when the host previews the widget |
 | BingoState | RLOverlay sends this event directly to the Bingo widget. It includes the card, players, progress, local player index (`me`), connection status and animation flags. Other widgets do not receive it. |
 | Connected, Disconnected | Live connection status changes |
 | IdentityChanged | `id` is empty when cleared |
 | HistoryReset | `id` identifies the account whose encounter history was cleared. Opponent counts are already refreshed. |
-| StateUpdated, ClockUpdated | Match snapshot on every update with optional `ballSpeed` in km/h, or just `seconds` and `isOvertime` on clock packets |
+| StateUpdated, ClockUpdated | Match snapshot on every update with `ball.speed` and last-touch `ball.team` when known, or just `seconds` and `isOvertime` on clock packets |
 | MatchChanged | First match snapshot and subsequent snapshots where the clock, score, match ID, phase, overtime or replay flags changed. `seconds` is rounded down to a whole second |
 | TeamShotsChanged | Initial `blue` and `orange` shot totals and subsequent changes. Includes bots and players without account IDs. Freezes during a goal replay, refreshes on the next live snapshot and follows playback in saved replays. |
 | RosterChanged | First live roster, first live snapshot after replay and changes to player IDs, names, teams or bot flags. Read `rl.players()` for both teams. Stat updates and list reordering alone do not trigger it |
@@ -116,50 +122,98 @@ Events carry `matchId` when known. Use `MatchChanged` for the score. Goal notifi
 | MatchPhaseChanged | `previousPhase` and `phase` from the transition above |
 | MatchAbandoned | MatchDestroyed after an observed start without MatchEnded, a winner flag or podium. A disconnect alone never triggers it. This means the result is unknown and says nothing about intent or a loss |
 | CountdownStarted, RoundStarted | Each kickoff |
-| OvertimeStarted | First observed live overtime snapshot per match |
+| OvertimeStarted | First observed live overtime snapshot per match, with the same fields as StateUpdated |
 | MatchResult | Personal result with `matchId`, `winner` and `won`. See [count a personal result](#count-a-personal-result). |
-| MatchEnded | `winner` and last observed live `score`. `won` is true for a win, false for a loss and nil when the local team or winner is unknown |
+| MatchEnded | Winning team index `winner`, team name `winnerName` from the latest team snapshot and last observed live `score`, when known. `won` is true for a win, false for a loss and nil when the local team or winner is unknown |
 | TeamScoreChanged, ScoreEqualized, LeadChanged | `previousScore` and `score`. Taking a lead includes `team`. Initial snapshots establish a baseline |
 | PlayerJoined, PlayerLeft | `player` from the roster packet, enriched where possible |
 | OpponentEncountered | `player` once per identified opponent per match, including first meetings. Changing identity restarts detection |
 | PlayerStatsChanged | `player` and `delta` with only changed score, goals, assists, shots, saves, touches or demos |
 | PlayerRespawned | `player` when the observed demolition flag changes from true to false |
-| BoostPickedUp | `player`, `amount`, `type` from the pickup packet |
+| BoostPickedUp | Spectator only. `player`, `amount`, `type` (`BoostType_Pad` or `BoostType_Pill`) and `location` |
 | BoostConsumed, BoostDepleted, BoostFull | `player` on a visible boost decrease, reaching zero or reaching 100. Consumption reports the observed net decrease as `amount` |
-| PossessionChanged | `previousTeam` and `team` when the last touch changes sides |
-| BallHit, FirstTouch | `players`, `speed`, `previousSpeed`. First touch fires once after each round start |
-| CrossbarHit | `speed`, `lastTouch` |
-| GoalScored | `scorer`, `assister`, `lastTouch`, `speed`, `roundSeconds` and the latest `isOvertime` when available |
+| PossessionChanged | `previousTeam` and `team` when the last touch changes sides. Optional `touch.player` and `touch.ball` from a matching hit within 250 ms |
+| BallHit, FirstTouch | `players`, `ball.speed`, `ball.previousSpeed`, `ball.location`. First touch fires once after each round start |
+| BallTouch | `player` and `amount` when the game credits one or more touches |
+| CrossbarHit | `ball.speed`, `ball.location`, `ball.lastTouch` and `impactForce` from the first contact in a group |
+| CrossbarContact | Same fields as CrossbarHit for every live crossbar packet |
+| GoalScored | `scorer`, `assister`, `scoringTeam`, `concedingTeam`, `ball`, `modifiers`, previous round duration (`roundSeconds`) and latest `isOvertime` when available |
 | FirstGoal | Same payload as GoalScored, once after observing the initial countdown or a round start at 0–0. Skipped if the opening goal cannot be established |
+| Goal, Win | `stat`, `player` and optional `other` for the scorer or each winning player |
 | StatAwarded | `stat`, `player`, optional `other` for awards without a dedicated event |
-| Shot, Save, EpicSave, Assist, Center, Clear, BicycleHit, FlipReset, HatTrick | Same fields as StatAwarded when Rocket League sends that exact award name |
+| Shot, Save, EpicSave, Assist | Award fields plus optional `ball` on Shot, `shot` on saves and `goal` on Assist |
+| Center, Clear, BicycleHit, FlipReset, HatTrick | Same fields as StatAwarded when Rocket League sends that exact award name |
 | AerialGoal, BackwardsGoal, BicycleGoal, LongGoal, TurtleGoal, OvertimeGoal, PoolShot, HoopsSwishGoal, OwnGoal | `player`, `stat` and optional `other` from the exact statfeed award. Availability depends on the game and mode |
 | MVP, Playmaker, Savior, HighFive, LowFive | `stat`, `player`, optional `other` for the matching statfeed name |
-| PlayerDemolished | `attacker`, `victim` on a Demolish award |
-| GoalReplayStarted, GoalReplayWillEnd, GoalReplayEnded | Goal replay notifications |
+| PlayerDemolished | `attacker`, `victim` and, when identifiable, `isSelfDemo` and `isTeamDemo` |
+| GoalReplayStarted, GoalReplayWillEnd, GoalReplayEnded | GoalReplayStarted includes the previous `goal` if observed within 10 seconds in the same play |
 | ReplayCreated | `fileName`, `date` when a Match History replay loads. This does not report a file save |
 
-Speeds retain the game's original units. Snapshot comparisons require consecutive visible values. Replay and disconnect boundaries reset player comparisons. Some values such as boost and demolition state may only be visible to spectators. A net boost decrease is an estimate of usage between samples.
+Speeds pass through unchanged. The [Stats API](https://www.rocketleague.com/developer/stats-api) lists Unreal units per second for snapshot and goal speeds. Velocity and Scoreboard treat those numbers as km/h based on observed gameplay. Snapshot comparisons require consecutive visible values. Replay and disconnect boundaries reset player comparisons. Some values such as boost and demolition state may only be visible to spectators. A net boost decrease is an estimate of usage between samples.
 
 ### Award names and verification
 
-The [official StatfeedEvent reference](https://www.rocketleague.com/developer/stats-api) gives examples such as `Demolish` and `Save`. It does not enumerate all possible awards. RLOverlay matches the exact `EventName`, independent of the localized `Type`. Names including `MVP`, `Playmaker`, `Savior`, `HighFive` and `LowFive` are supported when reported. They were present in RLToolkit's registry and still need confirmation in live matches. Watch `StatAwarded` to discover other names. Awards can arrive after MatchEnded.
+The [official StatfeedEvent reference](https://www.rocketleague.com/developer/stats-api) gives examples such as `Demolish` and `Save`. It does not enumerate all possible awards. RLOverlay matches the exact `EventName`, independent of the localized `Type`. Live matches confirmed `MVP`, `HatTrick`, `Savior`, `AerialGoal`, `LongGoal` and `BackwardsGoal`. `Playmaker`, `HighFive` and `LowFive` still need live confirmation. Check `event.stat` in a `StatAwarded` handler for other names. Awards can arrive after MatchEnded.
 
 `MatchPhaseChanged`, `FirstGoal` and `MatchAbandoned` are local interpretations. They have no corresponding raw packet. Observation gaps can cause missed milestones. The game can omit MatchGuid outside online and LAN play. The decoder also accepts lowercase envelope keys, stringified data and `ReplayWillEnd` as compatibility inputs.
 
 ### Goal awards
 
-Use `GoalScored` to count goals. A single goal can earn several separate awards, and awards can arrive in either order relative to the goal. Each callback fires when its packet arrives. For example, to celebrate your own aerials, use this handler in a widget with a `title` label.
+Use `GoalScored` to print the modifiers for one goal. Each matching award sets a key to true. Missing keys mean no matching award was observed.
 
 ```lua
-rl.on("AerialGoal", function(event)
-    if event.player.isMe then return {title = "AERIAL GOAL!"} end
+rl.on("GoalScored", function(goal)
+    rl.log("Goal modifiers", goal.modifiers)
+    if goal.modifiers.AerialGoal then return {title = "AERIAL GOAL!"} end
 end)
 ```
 
+Possible keys are `AerialGoal`, `BackwardsGoal`, `BicycleGoal`, `LongGoal`, `TurtleGoal`, `OvertimeGoal`, `PoolShot` and `HoopsSwishGoal`. A separate `FlipReset` does not prove a flip reset goal.
+
+RLOverlay matches awards to the scorer within 100 ms before or after the goal. `GoalScored` and `FirstGoal` can wait 100 ms for late awards. An `Assist` can wait up to 100 ms for the goal and then share that delay. A replay, kickoff, winner snapshot or match end can end the wait early. `MatchResult` can arrive before the overtime goal callback. Raw packets and individual modifier callbacks arrive immediately.
+
+### Ball and shot details
+
+`goal.ball.speed` comes from `GoalSpeed`. When `goal.ball.location` is present, its `z` field gives impact height. On goals and crossbar contacts, check `ball.lastTouch` before reading its optional `player` or `speed`. The last player to touch the ball can differ from the scorer.
+
+The game supplies no shared shot ID. A shot can include `ball` from a recent single-player hit by the shooter. A save can include `shot.player` and optionally `shot.ball` from one recent opposing shot. Each link uses a two-second window. A contested hit has no single shooter, and multiple pending shots leave `save.shot` unset. Check for nil before use.
+
+### Count touches
+
+Use `BallHit` for collision details. Use `BallTouch` to count credited touches. One snapshot can report several at once. The first snapshot establishes a baseline. Players need a stable ID or a unique bot name on their team.
+
+```lua
+rl.on("BallTouch", function(event)
+    if event.player.isMe then
+        rl.debug("Touches added:", event.amount)
+    end
+end)
+```
+
+For a single effect on impact, use `CrossbarHit`. Contacts up to 100 ms apart stay grouped until another `BallHit`, a change of last player or a break in play. Use `CrossbarContact` for every live contact.
+
+### Trace repeated events
+
+Close RLOverlay, then start it from a terminal with a new filename. Play a private match, watch one goal replay, skip another, then quit RLOverlay. Run the second command from the repository root.
+
+```sh
+./build-ui/rloverlay --record-events match.trace.jsonl
+python3 tools/event_trace.py match.trace.jsonl --timeline
+```
+
+Replace the executable path with your build or AppImage. Omit `--timeline` for a summary with findings. Add `--window-ms 15000` to compare packets across a longer replay.
+
+- **REPEAT** means identical decoded event data arrived within two seconds by default. Separate plays can look identical. The report shows what RLOverlay emitted before Lua subscriptions ran. `filtered` means no normalized event was emitted.
+- **BURST** groups consecutive live `BallHit` or `CrossbarHit` events with matching player references when available. Adjust the maximum gap with `--burst-ms 100`. A burst can include several legitimate contacts.
+- **REVIEW** flags unexpected timing, repeated match milestones or a score decrease. Check the surrounding plays before deciding whether anything was counted twice.
+
+New traces show unknown award identifiers, ball speeds, crossbar force and position when provided. Compare each player's `BallHit` appearances with observed increases in `Touches`. Older traces support timing analysis only for contacts.
+
+Player aliases such as `P1` apply to one recording. Matching bots and incomplete references is best effort. The recorder omits player names, account IDs and raw payloads. It stops at 64 MiB. Use original Stats API packets for `--replay`.
+
 ### Count a personal result
 
-Use `MatchResult` for a win or loss. The host combines an overtime goal with an identified scorer, a unique winner in a match snapshot, or a winning team on `MatchEnded`. The first conclusive observation wins. The event needs a match ID and a selected player on a known team. Spectators, saved replays and an ordinary lead do not produce results.
+Use `MatchResult` for your own win or loss. `Win` fires for each player who receives the award. The host combines an overtime goal with an identified scorer, a unique winner in a match snapshot, or a winning team on `MatchEnded`. The first conclusive observation wins. The event needs a match ID and a selected player on a known team. Spectators, saved replays and an ordinary lead do not produce results.
 
 ```lua
 rl.on("MatchResult", function(result)

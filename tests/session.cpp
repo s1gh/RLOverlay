@@ -231,12 +231,15 @@ static void testSettings(Focus::Gate &gate, Console *console) {
   CHECK(automatic && automatic->isVisible() && automatic->isCheckable());
   auto *updateGroup = panel->findChild<QWidget *>("updateGroup");
   CHECK(updateGroup && updateGroup->isVisible());
-  CHECK(panel->findChildren<QLabel *>("versionTag").size() == 2);
+  CHECK(updateGroup->findChildren<QLabel *>("versionTag").size() == 8);
+  click("release-velocity");
   // Leave room beside a scrolling registry, then reclaim it on a short list.
   auto *updatesArea = panel->findChild<QScrollArea *>();
   auto *updatesBody = updatesArea->widget()->layout();
   auto *updatesBar = updatesArea->verticalScrollBar();
-  CHECK(updatesBar->maximum() == 0 && updatesBody->contentsMargins().right() == 0);
+  CHECK(QTest::qWaitFor([&] {
+    return updatesBar->maximum() == 0 && updatesBody->contentsMargins().right() == 0;
+  }));
   const int minHeight = updateGroup->minimumHeight();
   updateGroup->setMinimumHeight(panel->height());
   CHECK(QTest::qWaitFor([&] {
@@ -405,7 +408,9 @@ static void testSettings(Focus::Gate &gate, Console *console) {
   CHECK(session && session->storage.isEmpty() && session->isVisible());
   CHECK(previewRect() == sessionPreview);
 
-  click("pluginVisibility");
+  CHECK(panel->findChild<QWidget *>("pluginSummary"));
+  click("editVisibility");
+  CHECK(panel->findChild<QPushButton *>("pluginVisibility")->isChecked());
   auto visibilityOption = [panel](QString key) {
     auto *control = panel->findChild<QPushButton *>("visibility-" + key);
     CHECK(control && control->isVisible() &&
@@ -593,6 +598,7 @@ static void testSettings(Focus::Gate &gate, Console *console) {
   CHECK(!plugin("rivals") &&
         !panel->findChild<QPushButton *>("clear-rivals")->isEnabled());
   click("page-3");
+  click("switchPlayer");
   click("clearPlayer");
   click("confirm");
   CHECK(!panel->findChild<QPushButton *>("clearPlayer"));
@@ -803,8 +809,8 @@ static void testBingoCard(Launcher *launcher) {
   CHECK(password && password->echoMode() == QLineEdit::Password);
   password->setText("test-bingo-password");
   button("bingo-solo")->click();
-  button("bingo-1v1")->click();
-  button("bingo-challenging")->click();
+  button("bingo-room.playlist-1")->click();
+  button("bingo-room.difficulty-challenging")->click();
   QJsonObject claim, opening;
   QWebSocket *peer = nullptr;
   int connections = 0;
@@ -980,6 +986,7 @@ static void testUpdates(Launcher *launcher) {
   updates.app.repository = "s1gh/RLOverlay";
   Release velocity;
   velocity.id = "velocity";
+  velocity.notes = "- Updated speed display";
   velocity.version = "1.0.2";
   velocity.repository = updates.app.repository;
   if (!velocity.newerThan(plugins.catalog().value(velocity.id).version))
@@ -990,14 +997,14 @@ static void testUpdates(Launcher *launcher) {
   // transfers.
   auto *area = launcher->options->findChild<QScrollArea *>();
   auto *original = area->takeWidget();
-  QString requested;
+  QString requested, selection;
   auto render = [&] {
     auto *page = new QWidget;
     auto *body = new QVBoxLayout(page);
     body->setContentsMargins(0, 20, 0, 20);
-    SettingsControls::updateContent(body, updates, plugins,
-                                    *window<Console>()->appearance().theme,
-                                    [&](Release r) { requested = r.id; });
+    SettingsControls::updateContent(
+        body, updates, plugins, *window<Console>()->appearance().theme,
+        [&](Release r) { requested = r.id; }, selection);
     body->addStretch();
     area->setWidget(page);
     page->show();
@@ -1007,13 +1014,21 @@ static void testUpdates(Launcher *launcher) {
   auto *page = render();
   CHECK(page->findChild<QPushButton *>("update-velocity"));
   CHECK(page->findChild<QPushButton *>("source-velocity"));
+  CHECK(std::ranges::any_of(
+      page->findChildren<QLabel *>("hint"), [](QLabel *item) {
+        return item->isVisible() && item->text() == "Updated speed display";
+      }));
   CHECK(area->horizontalScrollBar()->maximum() == 0);
   if (auto path = qEnvironmentVariable("TEST_UPDATES_PNG"); !path.isEmpty())
     CHECK(launcher->grab().save(path));
-  CHECK(page->findChild<QLabel *>("releaseName")->text() == "Velocity");
-  auto *toggle = page->findChild<QPushButton *>("showVersions");
-  toggle->click();
-  CHECK(page->findChild<QWidget *>("installedVersions")->isVisible());
+  auto *appRow = page->findChild<QPushButton *>("release-@app");
+  auto *pluginRow = page->findChild<QPushButton *>("release-velocity");
+  CHECK(pluginRow && pluginRow->isChecked() && appRow);
+  appRow->click();
+  CHECK(!page->findChild<QPushButton *>("update-velocity")->isVisible());
+  CHECK(page->findChild<QPushButton *>("appReleases")->isVisible());
+  pluginRow->click();
+  CHECK(page->findChild<QPushButton *>("update-velocity")->isVisible());
   updates.action = velocity;
   updates.actionIssue = "Checksum mismatch";
   Release optional = velocity;
@@ -1038,8 +1053,31 @@ static void testUpdates(Launcher *launcher) {
   updates.checking = true;
   CHECK(updates.count() == 0);
   page = render();
-  CHECK(!page->findChild<QWidget *>("pendingReleases"));
+  CHECK(!page->findChild<QPushButton *>("update-velocity"));
   CHECK(!page->findChild<QWidget *>("availableReleases"));
+  updates.checking = false;
+  updates.registry.clear();
+  selection.clear();
+  const auto current = updates.app.version;
+  updates.app.version = "9999.0.0";
+  page = render();
+  CHECK(page->findChild<QPushButton *>("applyUpdate")->isVisible());
+  CHECK(area->horizontalScrollBar()->maximum() == 0);
+  updates.app.version = current;
+  page = render();
+  CHECK(!page->findChild<QPushButton *>("applyUpdate"));
+  CHECK(page->findChild<QPushButton *>("appReleases")->isVisible());
+  if (const auto dir = qEnvironmentVariable("TEST_ACCOUNT_DIR");
+      !dir.isEmpty()) {
+    const auto previous = launcher->size();
+    for (auto size : {previous, QSize(1280, 800), QSize(2520, 1220)}) {
+      launcher->resize(size);
+      QCoreApplication::sendPostedEvents(nullptr, QEvent::LayoutRequest);
+      CHECK(launcher->grab().save(
+          dir + QString("/checked-%1.png").arg(size.width())));
+    }
+    launcher->resize(previous);
+  }
   area->setWidget(original);
   original->show();
 }
@@ -1086,6 +1124,8 @@ void Focus::watch(QObject &owner, Gate &gate) {
     }
     auto *key = launcher->findChild<QLabel *>("consoleKey");
     CHECK(key && key->width() >= key->fontMetrics().horizontalAdvance(key->text()) + 16);
+    QCoreApplication::processEvents();
+    CHECK(card->height() >= initialSize.height() / 3);
     if (auto path = qEnvironmentVariable("TEST_LAUNCHER_PNG"); !path.isEmpty())
       CHECK(launcher->grab().save(path));
     auto *home = launcher->findChild<QWidget *>("dashboard");
@@ -1188,18 +1228,70 @@ void Focus::watch(QObject &owner, Gate &gate) {
     options->findChild<QPushButton *>("page-0")->click();
     CHECK(options->findChild<QPushButton *>("plugin-scoreboard"));
     auto *library = options->findChild<QWidget *>("pluginLibrary");
-    CHECK(library && library->findChild<QPushButton *>("installPlugin"));
-    CHECK(library->findChild<QPushButton *>("browseUpdates"));
+    CHECK(library && options->findChild<QPushButton *>("installPlugin"));
+    CHECK(options->findChild<QPushButton *>("browseUpdates"));
     auto *toggle = options->findChild<QPushButton *>("togglePlugin");
-    CHECK(toggle && toggle->isCheckable() && !library->isAncestorOf(toggle));
+    auto *inspector = options->findChild<QWidget *>("pluginInspector");
+    CHECK(toggle && toggle->isCheckable() && inspector && inspector->isAncestorOf(toggle));
+    auto *description = library->findChild<QLabel *>("pluginDescription");
+    CHECK(description && !description->isVisible());
+    auto *area = options->findChild<QScrollArea *>();
+    for (auto size : {QSize(1746, 956), QSize(2530, 1384), initialSize}) {
+      launcher->resize(size);
+      QCoreApplication::processEvents();
+      CHECK(description->isVisible() == (size != initialSize));
+      CHECK(library->geometry().right() < inspector->geometry().left());
+      CHECK(library->y() == inspector->y());
+      CHECK(area->horizontalScrollBar()->maximum() == 0);
+    }
     if (auto path = qEnvironmentVariable("TEST_PLUGINS_PNG"); !path.isEmpty()) {
       QCoreApplication::processEvents();
       CHECK(launcher->grab().save(path));
     }
-    options->findChild<QPushButton *>("plugin-bingo")->click();
+    // Plugin-specific controls must never move or restyle the shared header.
+    const auto dir = qEnvironmentVariable("TEST_ACCOUNT_DIR");
+    for (auto size : {QSize(1746, 956), initialSize}) {
+      launcher->resize(size);
+      QList<QPoint> reference;
+      for (auto id : {"scoreboard", "@chat", "session", "velocity", "demos",
+                      "shots", "rivals", "bingo"}) {
+        options->findChild<QPushButton *>("plugin-" + QString(id))->click();
+        QCoreApplication::processEvents();
+        auto *panel = options->findChild<QWidget *>("pluginInspector");
+        auto *header = panel->findChild<QWidget *>("pluginHeader");
+        auto *icon = header->findChild<QLabel *>("pluginMark");
+        auto *name = header->findChild<QLabel *>("pluginName");
+        auto *about = header->findChild<QLabel *>("pluginAbout");
+        auto *enable = header->findChild<QPushButton *>();
+        auto *tab = panel->findChild<QPushButton *>("pluginOverview");
+        CHECK(icon && icon->size() == QSize(48, 48));
+        CHECK(name && name->font().pixelSize() == 22 && !name->text().isEmpty());
+        CHECK(about && about->font().pixelSize() == 14 && !about->text().isEmpty());
+        CHECK(enable && tab && tab->isChecked());
+        QList<QPoint> positions;
+        for (QWidget *part : QList<QWidget *>{icon, name, about, enable, tab})
+          positions.append(part->mapTo(panel, QPoint()));
+        if (reference.isEmpty())
+          reference = positions;
+        CHECK(positions == reference);
+        CHECK(area->horizontalScrollBar()->maximum() == 0);
+        if (!dir.isEmpty() && size != initialSize)
+          CHECK(launcher->grab().save(dir + "/inspector-" + id + ".png"));
+      }
+    }
     auto *enableBingo = options->findChild<QPushButton *>("togglePlugin");
     if (!enableBingo->isChecked())
       enableBingo->click();
+    const auto visibleText = [options](const QString &text) {
+      for (auto *label : options->findChildren<QLabel *>())
+        if (label->isVisible() && label->text().contains(text))
+          return true;
+      return false;
+    };
+    CHECK(visibleText("Play solo, share a card"));
+    options->findChild<QPushButton *>("pluginVisibility")->click();
+    CHECK(visibleText("Play solo, share a card"));
+    options->findChild<QPushButton *>("pluginOverview")->click();
     CHECK(options->findChild<QLineEdit *>("bingoUrl"));
     CHECK(options->findChild<QPushButton *>("joinBingo"));
     auto *coop = options->findChild<QPushButton *>("bingo-coop");
@@ -1232,26 +1324,59 @@ void Focus::watch(QObject &owner, Gate &gate) {
       editBingo->click();
     capture("TEST_BINGO_FIELDS");
     options->findChild<QLineEdit *>("bingoName")->setText("Alex");
+    auto *serverUrl = options->findChild<QLineEdit *>("bingoUrl");
+    serverUrl->setText("wss://bingo-old.example.com");
     auto *secret = options->findChild<QLineEdit *>("bingoPassword");
+    auto reveal = [options](QLineEdit *field) {
+      auto *toggle =
+          options->findChild<QPushButton *>(field->objectName() + "Reveal");
+      CHECK(toggle && toggle->isVisible() && toggle->text() == "Show");
+      CHECK(field->echoMode() == QLineEdit::Password);
+      toggle->click();
+      CHECK(field->echoMode() == QLineEdit::Normal && toggle->text() == "Hide");
+    };
     secret->setText("do-not-forward-to-a-different-host");
-    options->findChild<QLineEdit *>("bingoUrl")
-        ->setText("wss://bingo-new.example.com");
+    reveal(serverUrl);
+    CHECK(secret->echoMode() == QLineEdit::Password);
+    reveal(secret);
+    serverUrl->setText("wss://bingo-new.example.com");
     CHECK(secret->text().isEmpty());
     editBingo->click();
+    CHECK(serverUrl->echoMode() == QLineEdit::Password);
+    CHECK(secret->echoMode() == QLineEdit::Password);
+    CHECK(visibleText("Playing as Alex"));
+    CHECK(!visibleText("bingo-new.example.com"));
     capture("TEST_BINGO_SOLO");
+    coop->click();
+    auto *activity = options->findChild<QPushButton *>("option-room.activity");
+    CHECK(activity && activity->isVisible() && !activity->icon().isNull());
+    const bool enabled = activity->isChecked();
+    activity->click();
+    CHECK(activity->isChecked() != enabled);
+    activity->click();
+    capture("TEST_BINGO_COOP");
+    solo->click();
     options->findChild<QPushButton *>("bingo-join")->click();
     CHECK(codeField->isVisible() && joinButton->isVisible() &&
           !create->isVisible());
     capture("TEST_BINGO_JOIN");
+    reveal(codeField);
     CHECK(solo->isChecked());
     options->findChild<QPushButton *>("bingo-join")->click();
     CHECK(solo->isChecked() && create->isVisible() && !joinButton->isVisible());
+    CHECK(!activity->isVisible() &&
+          codeField->echoMode() == QLineEdit::Password);
     editBingo->click();
     CHECK(options->findChild<QLineEdit *>("bingoUrl")->isVisible() ==
           editBingo->isChecked());
     editBingo->click();
     versus->click();
     CHECK(!solo->isChecked() && create->text() == "Create room");
+    auto *triples = options->findChild<QPushButton *>("bingo-room.playlist-3");
+    triples->click();
+    CHECK(triples->isChecked() && visibleText("2 BINGO PLAYERS"));
+    CHECK(visibleText("Rocket League playlist"));
+    capture("TEST_BINGO_VERSUS");
     CHECK(!coop->isChecked() && versus->isChecked() && !lockout->isChecked());
     lockout->click();
     CHECK(!versus->isChecked() && lockout->isChecked() && create->isVisible());
@@ -1280,6 +1405,48 @@ void Focus::watch(QObject &owner, Gate &gate) {
     CHECK(options->size() == resized && launcher->size() == resized);
     launcher->resize(initialSize);
     testUpdates(launcher);
+    for (int w : {initialSize.width(), 1280}) {
+      launcher->resize(w, w == 1280 ? 800 : initialSize.height());
+      for (int index : {7, 0, 1, 2, 3, 4, 5, 6}) {
+        options->findChild<QPushButton *>("page-" + QString::number(index))
+            ->click();
+        QCoreApplication::processEvents();
+        auto *area = options->findChild<QScrollArea *>();
+        CHECK(index == 7 || area->horizontalScrollBar()->maximum() == 0);
+        if (index == 2 || index == 5)
+          CHECK(options
+                    ->findChild<QWidget *>(index == 2 ? "keyMap"
+                                                      : "appearancePreview")
+                    ->isVisible() == (w == 1280));
+        if (!dir.isEmpty())
+          CHECK(launcher->grab().save(dir +
+                                      QString("/%1-%2.png").arg(w).arg(index)));
+      }
+    }
+    launcher->resize(2520, 1220);
+    auto *footer = options->findChild<QWidget *>("pageFooter");
+    auto *viewport = options->findChild<QScrollArea *>();
+    for (int index : {7, 0, 1, 2, 3, 4, 5, 6}) {
+      options->findChild<QPushButton *>("page-" + QString::number(index))
+          ->click();
+      QCoreApplication::processEvents();
+      auto *content = index == 7 ? home : viewport;
+      CHECK(content->width() >= launcher->width() * 9 / 10);
+      CHECK(content->mapTo(launcher, QPoint()).y() < 160);
+      auto *bottom = index == 7 ? home : footer;
+      CHECK(bottom->mapTo(launcher, bottom->rect().bottomLeft()).y() >
+            launcher->height() - 60);
+      CHECK(index == 7 || viewport->horizontalScrollBar()->maximum() == 0);
+      if (index == 7) {
+        auto *deck = home->findChild<QWidget *>("homeDeck");
+        CHECK(deck && deck->height() < card->height());
+        CHECK(deck->width() == card->width());
+        CHECK(home->findChild<QPushButton *>("editLayout")->isVisible());
+      }
+      if (auto dir = qEnvironmentVariable("TEST_ACCOUNT_DIR"); !dir.isEmpty())
+        CHECK(launcher->grab().save(dir + "/page-" + QString::number(index) +
+                                    ".png"));
+    }
     launcher->resize(resized);
     options->findChild<QPushButton *>("done")->click();
     CHECK(home->isVisible() && launcher->size() == resized);
@@ -1304,6 +1471,16 @@ void Focus::watch(QObject &owner, Gate &gate) {
         if (auto path = qEnvironmentVariable("TEST_CONNECTED_PNG");
             !path.isEmpty())
           CHECK(launcher->grab().save(path));
+        if (auto dir = qEnvironmentVariable("TEST_ACCOUNT_DIR"); !dir.isEmpty()) {
+          const auto previous = launcher->size();
+          for (auto size : {QSize(936, 660), QSize(2530, 1384)}) {
+            launcher->resize(size);
+            QCoreApplication::processEvents();
+            CHECK(launcher->grab().save(dir + "/night-" +
+                                        QString::number(size.width()) + ".png"));
+          }
+          launcher->resize(previous);
+        }
         player->click();
         CHECK(hasText("setupTitle", "Choose your account"));
         CHECK(!options->findChild<QWidget *>("gameSetup"));
@@ -1332,6 +1509,37 @@ void Focus::watch(QObject &owner, Gate &gate) {
         pick->click();
         CHECK(options->findChild<QPushButton *>("clearPlayer"));
         CHECK(options->findChild<QPushButton *>("editConnection"));
+        const auto previous = launcher->size();
+        for (const auto size :
+             {initialSize, QSize(2520, 1220), QSize(2530, 1384), initialSize}) {
+          launcher->resize(size);
+          QCoreApplication::processEvents();
+          auto *card = options->findChild<QWidget *>("playerCard");
+          CHECK(card &&
+                card->findChild<QLabel *>("playerName")->text() == "Alex");
+          auto *details = card->findChild<QPushButton *>("accountDetails");
+          auto *id = card->findChild<QLineEdit *>("accountId");
+          CHECK(details && id && id->text().isEmpty() && !id->isVisible());
+          CHECK(QTest::qWaitFor(
+              [card] {
+                return card->visibleRegion().boundingRect() == card->rect();
+              },
+              500));
+          if (auto dir = qEnvironmentVariable("TEST_ACCOUNT_DIR");
+              !dir.isEmpty())
+            CHECK(launcher->grab().save(
+                dir + "/account-" + QString::number(size.width()) + ".png"));
+          CHECK(card->width() > size.width() * 0.9);
+          CHECK(card->height() > size.height() / 2);
+          details->click();
+          CHECK(id->isVisible() && id->text() == "Steam|123|0");
+          details->click();
+        }
+        options->findChild<QPushButton *>("switchPlayer")->click();
+        CHECK(options->findChild<QPushButton *>("clearPlayer")->isVisible());
+        options->findChild<QPushButton *>("backToProfile")->click();
+        CHECK(options->findChild<QWidget *>("playerCard")->isVisible());
+        launcher->resize(previous);
         options->openHome();
         badge->click();
         input->setText("49124");

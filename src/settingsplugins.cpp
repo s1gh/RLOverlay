@@ -1,19 +1,24 @@
 #include "animationprofiles.h"
 #include "overlay.h"
+#include "overviewform.h"
 #include "settings.h"
 #include "shortcutrecorder.h"
 #include "widgetpreview.h"
 #include <QApplication>
 #include <QButtonGroup>
+#include <QFile>
+#include <QFileInfo>
 #include <QFontDatabase>
 #include <QIcon>
 #include <QKeyEvent>
 #include <QPainter>
+#include <QPointer>
 #include <QRegularExpression>
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QShortcut>
 #include <QSlider>
+#include <QSvgRenderer>
 #include <QVBoxLayout>
 #include <algorithm>
 
@@ -27,8 +32,8 @@ static QIcon libraryIcon(const Theme &theme, bool install) {
   image.fill(Qt::transparent);
   QPainter p(&image);
   p.setRenderHint(QPainter::Antialiasing);
-  p.setPen(QPen(QColor(theme.accent), 1.6, Qt::SolidLine,
-                Qt::RoundCap, Qt::RoundJoin));
+  p.setPen(QPen(QColor(theme.accent), 1.6, Qt::SolidLine, Qt::RoundCap,
+                Qt::RoundJoin));
   if (install) {
     p.drawLine(9, 2, 9, 11);
     p.drawPolyline(QPolygonF{{5, 7}, {9, 11}, {13, 7}});
@@ -41,6 +46,96 @@ static QIcon libraryIcon(const Theme &theme, bool install) {
   return QIcon(image);
 }
 
+// The plugin contributes only artwork. The launcher owns the tile, padding
+// and scale, including for icons with non-square view boxes.
+QLabel *SettingsControls::pluginMark(const Plugins &plugins, const QString &id,
+                                     const Theme &theme, int size) {
+  const auto path = id == "@chat" ? QString(":/assets/chat.svg")
+                                  : QDir(plugins.path(id)).filePath("icon.svg");
+  QFile file(path);
+  const QFileInfo info(file);
+  QSvgRenderer svg;
+  constexpr int maxBytes = 64 * 1024;
+  if (info.isFile() && !info.isSymLink() && info.size() <= maxBytes &&
+      file.open(QIODevice::ReadOnly))
+    svg.load(file.read(maxBytes));
+
+  QPixmap pixmap(size * 2, size * 2);
+  pixmap.setDevicePixelRatio(2);
+  pixmap.fill(Qt::transparent);
+  QPainter painter(&pixmap);
+  painter.setRenderHint(QPainter::Antialiasing);
+  painter.setBrush(QColor(theme.hover));
+  painter.setPen(Qt::NoPen);
+  painter.drawRoundedRect(QRectF(0, 0, size, size), size / 4., size / 4.);
+  const auto box = svg.viewBoxF().size();
+  if (svg.isValid() && !svg.animated() && !box.isEmpty()) {
+    QRectF bounds(QPointF(),
+                  box.scaled(size * .6, size * .6, Qt::KeepAspectRatio));
+    bounds.moveCenter(QPointF(size / 2., size / 2.));
+    svg.render(&painter, bounds);
+  } else {
+    painter.scale(size / 40., size / 40.);
+    painter.setBrush(Qt::NoBrush);
+    painter.setPen(QPen(QColor(theme.accent), 1.8));
+    for (int x : {11, 22})
+      for (int y : {11, 22})
+        painter.drawRoundedRect(QRectF(x, y, 7, 7), 1, 1);
+  }
+  painter.end();
+  auto *icon = label({}, "pluginMark");
+  icon->setPixmap(pixmap);
+  icon->setFixedSize(size, size);
+  return icon;
+}
+
+void Settings::resizePluginPage(QWidget *content) {
+  auto *library = content->findChild<QWidget *>("pluginLibrary");
+  if (!library)
+    return;
+  // Keep room for custom forms at the launcher's minimum size.
+  const int listWidth = qMax(176, qMin(width() * 35 / 100, width() - 715));
+  library->setFixedWidth(listWidth);
+  const bool descriptions = listWidth >= 340;
+  const int itemHeight = descriptions ? qBound(62, height() / 12, 98) : 42;
+  for (auto *item : library->findChildren<QPushButton *>()) {
+    item->setFixedHeight(itemHeight);
+    item->findChild<QLabel *>("pluginDescription")->setVisible(descriptions);
+    item->findChild<QLabel *>("pluginMark")->setVisible(listWidth >= 210);
+  }
+  auto *inspector = content->findChild<QWidget *>("pluginInspector");
+  const int margin = qBound(10, (width() - 600) / 40, 32);
+  inspector->layout()->setContentsMargins(margin, margin, margin, margin);
+  if (auto *preview = inspector->findChild<QWidget *>("widgetPreview"))
+    preview->setFixedHeight(qBound(200, height() * 28 / 100, 460));
+}
+
+static QString visibilityName(const QString &key) {
+  static const QMap<QString, QString> names{{"match", "Matches"},
+                                            {"goalReplay", "Goal replays"},
+                                            {"postMatch", "After the match"},
+                                            {"spectator", "While spectating"},
+                                            {"freeplay", "Free Play"},
+                                            {"training", "Custom Training"},
+                                            {"savedReplay", "Saved replays"}};
+  return names.value(key, key);
+}
+
+void Settings::overviewCommand(const QString &name) {
+  QPointer<Plugin> plugin = app.manager.find(selected);
+  if (!plugin || !plugin->consoleCommands.contains(name))
+    return;
+  const auto prompt = app.confirmation(plugin->commandName(name));
+  auto run = [this, plugin, name] {
+    if (plugin && app.manager.find(selected) == plugin)
+      refreshPluginOptions(plugin->runCommand(name, {}));
+  };
+  if (prompt.isEmpty())
+    run();
+  else
+    ask(prompt, run);
+}
+
 void Settings::pluginPage(QVBoxLayout *body) {
   auto plugins = app.manager.catalog();
   const QString chatId = "@chat";
@@ -51,23 +146,39 @@ void Settings::pluginPage(QVBoxLayout *body) {
   const auto &theme = *app.console.appearance().theme;
   if (!plugins.contains(selected))
     selected = firstWidget;
+  auto *toolbar = row(body);
+  toolbar->addWidget(
+      label(QString("%1 installed  ·  %2 enabled")
+                .arg(plugins.size())
+                .arg(app.manager.active.size() + int(app.chatEnabled())),
+            "stepTitle"));
+  toolbar->addStretch();
+  if (!app.manager.storePath().isEmpty()) {
+    auto *install = button(
+        "  Install from file", "installPlugin",
+        [this] {
+          if (commitChat())
+            installPackage();
+        },
+        "libraryAction");
+    auto *browse = button(
+        "  Browse updates", "browseUpdates", [this] { openUpdates(); },
+        "libraryAction");
+    for (auto *action : {install, browse}) {
+      action->setIcon(libraryIcon(theme, action == install));
+      action->setIconSize({18, 18});
+      toolbar->addWidget(action);
+    }
+  }
+
   auto *columns = row(body);
-  columns->setSpacing(24);
-  auto *library = new QFrame;
+  columns->setSpacing(16);
+  auto *library = new QWidget;
   library->setObjectName("pluginLibrary");
   auto *list = new QVBoxLayout(library);
-  list->setContentsMargins(9, 12, 9, 9);
-  list->setSpacing(3);
-  columns->addWidget(library, 1, Qt::AlignTop);
-  auto *count = row(list);
-  count->setContentsMargins(10, 2, 10, 6);
-  count->addWidget(label("INSTALLED", "section"));
-  count->addStretch();
-  count->addWidget(
-      label(QString("%1 of %2 enabled")
-                .arg(app.manager.active.size() + int(app.chatEnabled()))
-                .arg(plugins.size()),
-            "hint"));
+  list->setContentsMargins(0, 0, 0, 0);
+  list->setSpacing(0);
+  columns->addWidget(library, 0, Qt::AlignTop);
   for (auto [id, info] : plugins.asKeyValueRange()) {
     auto name = info.title.isEmpty() ? id : info.title;
     auto *item = button(
@@ -84,122 +195,141 @@ void Settings::pluginPage(QVBoxLayout *body) {
         "item");
     item->setCheckable(true);
     item->setChecked(selected == id);
-    item->setFixedHeight(height() < 630 ? 34 : 39);
     item->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
     auto *line = new QHBoxLayout(item);
-    line->setContentsMargins(10, 0, 12, 0);
-    auto *text = elidedLabel(name, "rowTitle");
-    line->addWidget(text, 1);
+    line->setContentsMargins(8, 0, 8, 0);
+    line->setSpacing(8);
+    line->addWidget(pluginMark(app.manager, id, theme, 32));
+    auto *copy = new QVBoxLayout;
+    copy->setSpacing(4);
+    copy->setAlignment(Qt::AlignVCenter);
+    copy->addWidget(elidedLabel(name, "rowTitle"));
+    copy->addWidget(elidedLabel(info.description, "pluginDescription"));
+    line->addLayout(copy, 1);
     const bool on = id == chatId ? app.chat.config.enabled
                                  : app.manager.find(id) != nullptr;
     const auto state = !info.error.isEmpty() ? "Failed" : on ? "On" : "Off";
-    auto *status = label(state, "hint");
+    auto *status = label(QString("● ") + state, "hint");
+    status->setWordWrap(false);
     const auto description = name + " · " + state;
-    item->setToolTip(description);
+    item->setToolTip(info.description.isEmpty() ? description
+                                                : info.description);
+    item->setAccessibleDescription(info.description);
     if (!info.error.isEmpty() || on)
-      status->setStyleSheet("color:" + (info.error.isEmpty() ? theme.accent : theme.warning));
+      status->setStyleSheet(
+          "color:" + (info.error.isEmpty() ? theme.accent : theme.warning));
     line->addWidget(status);
     item->setAccessibleName(description);
     list->addWidget(item);
   }
-  if (!app.manager.storePath().isEmpty()) {
-    list->addSpacing(6);
-    separator(list);
-    list->addSpacing(4);
-    auto *install = button("  Install from file", "installPlugin", [this] {
-      if (commitChat())
-        installPackage();
-    }, "libraryAction");
-    auto *browse = button("  Browse updates", "browseUpdates",
-                          [this] { openUpdates(); }, "libraryAction");
-    for (auto *action : {install, browse}) {
-      action->setIcon(libraryIcon(theme, action == install));
-      action->setIconSize({18, 18});
-      list->addWidget(action);
-    }
-  }
-
-  auto *details = new QVBoxLayout;
-  details->setSpacing(height() < 630 ? 7 : 9);
-  columns->addLayout(details, 2);
+  auto *inspector = new QFrame;
+  inspector->setObjectName("pluginInspector");
+  auto *details = new QVBoxLayout(inspector);
+  details->setSpacing(height() < 630 ? 7 : 10);
+  columns->addWidget(inspector, 1, Qt::AlignTop);
   if (plugins.isEmpty()) {
-    details->addWidget(label("No plugins found in " + app.cli.value("plugins")));
+    details->addWidget(
+        label("No plugins found in " + app.cli.value("plugins")));
     return;
   }
   const auto id = selected;
   const auto info = plugins.value(id);
-  if (id == chatId) {
-    chatPage(details);
-    return;
-  }
+  const bool chat = id == chatId;
   auto *plugin = app.manager.find(id);
-  const bool enabled = plugin;
-  // Size the header independently of the options below the preview. Reserve
-  // room for a two-line title, the account prompt and the view controls.
-  auto *header = new QWidget;
-  auto *headerRows = new QVBoxLayout(header);
-  headerRows->setContentsMargins(0, 0, 0, 0);
-  headerRows->setSpacing(details->spacing());
-  if (id != "bingo")
-    header->setMinimumHeight(52 + 32 + 32 + 2 * details->spacing());
-  header->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
-  details->addWidget(header);
-  auto *heading = row(headerRows);
+  const bool enabled = chat ? app.chat.config.enabled : plugin != nullptr;
   const auto title = info.title.isEmpty() ? id : info.title;
-  heading->addWidget(label(title, "title"));
-  if (!info.version.isEmpty())
-    heading->addWidget(label("v" + info.version, "versionTag"), 0, Qt::AlignVCenter);
+  auto *header = new QWidget;
+  header->setObjectName("pluginHeader");
+  auto *identity = new QHBoxLayout(header);
+  identity->setContentsMargins(0, 0, 0, 0);
+  identity->setSpacing(10);
+  identity->addWidget(pluginMark(app.manager, id, theme, 48));
+  auto *caption = new QVBoxLayout;
+  caption->setSpacing(3);
+  identity->addLayout(caption, 1);
+  auto *heading = row(caption);
+  auto *name = elidedLabel(title, "pluginName");
+  name->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Preferred);
+  heading->addWidget(name);
+  if (chat || !info.version.isEmpty())
+    heading->addWidget(
+        label(chat ? "Built-in" : "v" + info.version, "versionTag"), 0,
+        Qt::AlignVCenter);
   heading->addStretch();
-  heading->addWidget(enableSwitch(theme, "togglePlugin", title, enabled,
-      [this, id, enabled] {
+  const QString toggleId =
+      chat ? (enabled ? "disableChat" : "enableChat") : "togglePlugin";
+  heading->addWidget(
+      enableSwitch(theme, toggleId, title, enabled, [this, id, enabled, chat] {
+        if (chat) {
+          if (saveChat(!enabled))
+            refresh();
+          return;
+        }
         auto error = app.manager.load(id, !enabled);
         refresh(error);
         raise();
       }));
-  auto *notice = row(headerRows);
-  if (info.requiresPlayer && app.profile.api.player.isEmpty()) {
-    notice->addWidget(label("Personal stats need an account.", "waiting"), 1);
-    notice->addWidget(button(
-        "Choose account", "choosePlayer",
-        [this] { tabs->findChild<QPushButton *>("page-3")->click(); },
-        "quiet"));
-  } else if (id != "bingo" || !enabled || editingVisibility) {
-    notice->addWidget(label(info.description), 1);
-  }
-  if (app.manager.isPackage(id))
-    notice->addWidget(button(
-        app.manager.isBundled(id) ? "Revert" : "Remove", "removePackage",
-        [this, id] {
-          ask("Remove the installed package for " + id +
-                  "? Saved settings will be kept.",
-              [this, id] {
-                auto e = app.manager.uninstall(id);
-                refresh(e.isEmpty() ? "Package removed." : e);
-                updatesChanged();
-              });
-        },
-        "quiet"));
-  auto *views = row(headerRows);
-  views->setSpacing(5);
+  caption->addWidget(elidedLabel(info.description, "pluginAbout"));
+  header->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
+  details->addWidget(header);
+
+  auto *views = row(details);
+  views->setSpacing(14);
   auto *group = new QButtonGroup(views);
   for (bool visibility : {false, true}) {
+    if (chat && visibility)
+      continue;
     auto *tab = button(
         visibility ? "Visibility" : "Overview",
         visibility ? "pluginVisibility" : "pluginOverview",
-        [this, visibility] {
-          if (editingVisibility != visibility) {
+        [this, visibility, chat] {
+          if (!chat && editingVisibility != visibility) {
             editingVisibility = visibility;
             refresh();
           }
         },
         "pluginTab");
     tab->setCheckable(true);
-    tab->setChecked(editingVisibility == visibility);
+    tab->setChecked(chat || editingVisibility == visibility);
     group->addButton(tab);
     views->addWidget(tab);
   }
   views->addStretch();
+  if (chat) {
+    chatPage(details, views);
+    return;
+  }
+  auto addNotice = [&] {
+    const bool needsPlayer =
+        info.requiresPlayer && app.profile.api.player.isEmpty();
+    if (!needsPlayer && !app.manager.isPackage(id))
+      return;
+    auto *notice = row(details);
+    if (needsPlayer) {
+      notice->addWidget(label("Personal stats need an account.", "waiting"), 1);
+      notice->addWidget(button(
+          "Choose account", "choosePlayer",
+          [this] { tabs->findChild<QPushButton *>("page-3")->click(); },
+          "quiet"));
+    } else {
+      notice->addStretch();
+    }
+    if (app.manager.isPackage(id))
+      notice->addWidget(button(
+          app.manager.isBundled(id) ? "Revert" : "Remove", "removePackage",
+          [this, id] {
+            ask("Remove the installed package for " + id +
+                    "? Saved settings will be kept.",
+                [this, id] {
+                  auto e = app.manager.uninstall(id);
+                  refresh(e.isEmpty() ? "Package removed." : e);
+                  updatesChanged();
+                });
+          },
+          "quiet"));
+  };
   if (editingVisibility) {
+    addNotice();
     if (plugin) {
       visibilityPage(details, *plugin, true);
     } else {
@@ -211,48 +341,83 @@ void Settings::pluginPage(QVBoxLayout *body) {
     details->addStretch();
     return;
   }
-  if (id == "bingo" && enabled && plugin->error.isEmpty()) {
-    bingoPage(details, views);
+  if (plugin && plugin->overview.room() && plugin->error.isEmpty()) {
+    addNotice();
+    bingoPage(details, views, *plugin);
     return;
   }
   auto *preview = new WidgetPreview(app.manager, id, app.profile.api.display,
                                     app.rendering, app.console.appearance());
   const auto &sample = preview->sample();
-  // Keep the preview frame stable when switching plugins or toggling options.
-  preview->setFixedHeight(height() < 630 ? 248 : 272);
   details->addWidget(preview);
+  addNotice();
   if (!plugin) {
     if (!sample.settings.isEmpty())
       details->addWidget(
           label("Enable this plugin to customize its settings."));
   } else if (!plugin->error.isEmpty()) {
     details->addWidget(label(plugin->error));
-  } else if (!plugin->settings.isEmpty()) {
+  } else if (plugin->overview.custom() || !plugin->settings.isEmpty()) {
     separator(details);
     auto *options = row(details);
     options->addWidget(label("OPTIONS", "section"), 1);
-    options->addWidget(button("Restore defaults", "resetOptions", [this, id] {
-      ask(app.confirmation("plugin.reset " + id), [this, id] {
-        refreshPluginOptions(app.manager.resetOptions(id));
-      });
-    }, "quiet"));
-    for (auto [key, option] :
-         std::as_const(plugin->options).asKeyValueRange()) {
-      const auto value = plugin->settings.value(key);
-      auto change = [this, id, key, option](const QString &text) {
-        if (option.color) {
-          const auto error = option.validate(text);
-          if (!error.isEmpty()) {
-            message->setText(error);
-            return;
+    options->addWidget(button(
+        "Restore defaults", "resetOptions",
+        [this, id] {
+          ask(app.confirmation("plugin.reset " + id), [this, id] {
+            refreshPluginOptions(app.manager.resetOptions(id));
+          });
+        },
+        "quiet"));
+    if (plugin->overview.custom()) {
+      details->addWidget(new OverviewForm(
+          *plugin, theme, scroll, plugin->settings,
+          [this, id](QString key, QString value) {
+            refreshPluginOptions(app.manager.setOption(id, key, value));
+          },
+          [this](QString name) { overviewCommand(name); }));
+    } else
+      for (auto [key, option] :
+           std::as_const(plugin->options).asKeyValueRange()) {
+        const auto value = plugin->settings.value(key);
+        auto change = [this, id, key, option](const QString &text) {
+          if (option.color) {
+            const auto error = option.validate(text);
+            if (!error.isEmpty()) {
+              message->setText(error);
+              return;
+            }
           }
-        }
-        refreshPluginOptions(app.manager.setOption(id, key, text));
-      };
-      optionRow(details, scroll, key, option, value, change);
-    }
+          refreshPluginOptions(app.manager.setOption(id, key, text));
+        };
+        optionRow(details, scroll, key, option, value, change);
+      }
   }
-  details->addStretch();
+  if (sample.error.isEmpty()) {
+    auto *summary = new QFrame;
+    summary->setObjectName("pluginSummary");
+    auto *line = new QHBoxLayout(summary);
+    line->setContentsMargins(14, 10, 14, 10);
+    auto *copy = new QVBoxLayout;
+    copy->setSpacing(3);
+    copy->addWidget(label("Show widget", "rowTitle"));
+    const auto &visibility = (plugin ? *plugin : sample).visibilityOptions();
+    QStringList active;
+    for (const auto &key : WidgetVisibility::keys)
+      if (visibility.enabled(key))
+        active.append(visibilityName(key));
+    copy->addWidget(label(
+        active.isEmpty() ? "Hidden everywhere" : active.join("  ·  "), "hint"));
+    line->addLayout(copy, 1);
+    line->addWidget(button(
+        "Edit visibility →", "editVisibility",
+        [this] {
+          editingVisibility = true;
+          refresh();
+        },
+        "quiet"));
+    details->addWidget(summary);
+  }
 }
 
 void Settings::visibilityPage(QVBoxLayout *body, const Plugin &plugin,
@@ -280,8 +445,9 @@ void Settings::visibilityPage(QVBoxLayout *body, const Plugin &plugin,
         label("The plugin can also hide itself when its conditions aren't met.",
               "hint"));
 
-  auto add = [this, body, id, options](const QString &key, const QString &name,
+  auto add = [this, body, id, options](const QString &key,
                                        const QString &hint = {}) {
+    const auto name = visibilityName(key);
     auto *line = row(body);
     auto *copy = new QVBoxLayout;
     copy->setSpacing(2);
@@ -309,14 +475,12 @@ void Settings::visibilityPage(QVBoxLayout *body, const Plugin &plugin,
     line->addWidget(toggle);
   };
   separator(body);
-  add("match", "Matches", "Includes countdowns, pauses and overtime.");
-  add("goalReplay", "Goal replays");
-  add("postMatch", "After the match",
-      "Podium, final scoreboard and highlights.");
-  add("spectator", "While spectating",
-      "Extends the match choices above to spectators.");
+  add("match", "Includes countdowns, pauses and overtime.");
+  add("goalReplay");
+  add("postMatch", "Podium, final scoreboard and highlights.");
+  add("spectator", "Extends the match choices above to spectators.");
   separator(body);
-  add("freeplay", "Free Play");
-  add("training", "Custom Training");
-  add("savedReplay", "Saved replays");
+  add("freeplay");
+  add("training");
+  add("savedReplay");
 }

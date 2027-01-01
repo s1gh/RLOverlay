@@ -4,6 +4,7 @@
 #include "settingscontrols.h"
 #include <QApplication>
 #include <QCloseEvent>
+#include <QGridLayout>
 #include <QLocalSocket>
 #include <QPainter>
 #include <QProcess>
@@ -69,16 +70,72 @@ Launcher::Launcher(Overlay &session) : app(session) {
 }
 
 namespace {
-class Pitch final : public QWidget {
-  const QIcon field{":/assets/player-field.svg"};
+class NightMatch final : public QWidget {
+  const QPixmap art{":/assets/night-match.png"};
 
   void paintEvent(QPaintEvent *) override {
-    QPainter painter(this);
-    QRect bounds(QPoint(), QSize(360, 230).scaled(size(), Qt::KeepAspectRatio));
-    bounds.moveCenter(rect().center());
-    field.paint(&painter, bounds);
+    QPainter p(this);
+    p.setRenderHint(QPainter::SmoothPixmapTransform);
+    p.fillRect(rect(), QColor("#02132e"));
+    if (art.isNull())
+      return;
+
+    // Keep the ball round and the grass on the bottom edge. At unusually
+    // wide aspect ratios extend the night sky behind the status instead.
+    const int w = qMin(width(), qRound(height() * 3.35));
+    const int h = w * art.height() / art.width();
+    const int x = width() - w;
+    p.drawPixmap(QRect(x, height() - h, w, h), art);
+    QLinearGradient shade(0, 0, width() * .68, 0);
+    shade.setColorAt(0, QColor(2, 15, 37, 182));
+    shade.setColorAt(.62, QColor(2, 15, 37, 102));
+    shade.setColorAt(1, Qt::transparent);
+    p.fillRect(rect(), shade);
+    if (x > 0) {
+      QLinearGradient fade(x, 0, x + w / 5, 0);
+      fade.setColorAt(0, QColor("#02132e"));
+      fade.setColorAt(1, Qt::transparent);
+      p.fillRect(QRect(0, 0, x + w / 5, height()), fade);
+    }
   }
 };
+
+class Dashboard final : public QWidget {
+  void resizeEvent(QResizeEvent *) override {
+    const int unit = qBound(14, qMin(width() / 86, height() / 42), 24);
+    const int gutter = qMax(14, width() / 36);
+    auto *banner = findChild<QWidget *>("connection");
+    banner->layout()->setContentsMargins(gutter, unit, gutter, unit);
+    auto *deck = findChild<QWidget *>("homeDeck");
+    deck->layout()->setContentsMargins(gutter, unit, gutter, unit);
+    deck->layout()->setSpacing(gutter);
+    deck->findChild<QGridLayout *>("hudMetrics")
+        ->setHorizontalSpacing(qMax(10, gutter / 2));
+    const auto style = QString(R"(
+      #dashboard QLabel, #dashboard QPushButton {font-size:%1px;}
+      #dashboard #status {font-size:%2px;color:white;font-weight:700;}
+      #dashboard #homeDetail {color:#d6e5fa;}
+      #dashboard #stepTitle {font-size:%3px;}
+      #dashboard #rowTitle, #dashboard #editLayout {font-size:%4px;font-weight:700;}
+      #dashboard #editLayout {padding:0;text-align:left;}
+      #dashboard #consoleKey {font-size:%1px;padding:3px 10px;}
+      #dashboard #portEditor QPushButton, #dashboard #portEditor QLabel {font-size:13px;}
+    )")
+                           .arg(unit)
+                           .arg(unit * 2 + 1)
+                           .arg(qRound(unit * 1.42))
+                           .arg(qRound(unit * 1.18));
+    if (style != styleSheet())
+      setStyleSheet(style);
+  }
+};
+
+QWidget *divider() {
+  auto *line = new QWidget;
+  line->setObjectName("separator");
+  line->setFixedWidth(1);
+  return line;
+}
 } // namespace
 
 class Launcher::ConnectionDot final : public QWidget {
@@ -199,76 +256,85 @@ bool Launcher::eventFilter(QObject *object, QEvent *event) {
 }
 
 QWidget *Launcher::dashboard() {
-  auto *home = new QWidget;
+  auto *home = new Dashboard;
   home->setObjectName("dashboard");
   auto *box = new QVBoxLayout(home);
-  box->setContentsMargins(0, 20, 0, 0);
-  box->setSpacing(18);
+  box->setContentsMargins(0, 0, 0, 0);
+  box->setSpacing(0);
 
-  card = new QFrame;
+  card = new NightMatch;
   card->setObjectName("connection");
   auto *hero = new QHBoxLayout(card);
-  hero->setContentsMargins(26, 10, 18, 10);
   auto *content = new QVBoxLayout;
   hero->addLayout(content, 2);
-  content->setSpacing(9);
-  content->addStretch();
+  hero->addStretch(1);
+  content->setSpacing(6);
   auto *line = row(content);
   pulse = new ConnectionDot;
   line->addWidget(pulse);
-  line->addWidget(label("STATS API", "section"));
+  line->addWidget(label("Stats API", "section"));
   addPortEditor(line);
   line->addStretch();
   status = label({}, "status");
   content->addWidget(status);
-  detail = label({});
+  detail = label({}, "homeDetail");
   content->addWidget(detail);
   content->addStretch();
-  hero->addWidget(new Pitch, 1);
-  box->addWidget(card, 1);
+  box->addWidget(card, 2);
 
-  auto *cards = row(box);
-  cards->setSpacing(18);
-  box->setStretch(box->count() - 1, 1);
-  auto section = [cards](const QString &title, QPushButton *action) {
-    auto *frame = new QFrame;
-    frame->setObjectName("updateGroup");
-    cards->addWidget(frame, 1);
-    auto *column = new QVBoxLayout(frame);
-    column->setContentsMargins(22, 12, 22, 16);
-    column->setSpacing(7);
+  auto *deck = new QWidget;
+  deck->setObjectName("homeDeck");
+  box->addWidget(deck, 1);
+  auto *columns = new QHBoxLayout(deck);
+  auto section = [columns](const QString &title, QPushButton *action) {
+    auto *column = new QVBoxLayout;
+    columns->addLayout(column, 1);
+    column->setSpacing(6);
     auto *heading = row(column);
     heading->addWidget(label(title, "stepTitle"), 1);
     heading->addWidget(action);
-    separator(column);
     return column;
   };
-  auto *overview = section(
-      "Active HUD", button("Manage plugins", "settingsButton",
-                           [this] { options->openPlugins(); }, "quiet"));
-  auto value = [overview](const QString &name) {
-    auto *line = row(overview);
-    line->addWidget(label(name));
-    auto *text = label({}, "rowTitle");
-    text->setWordWrap(false);
-    text->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
-    text->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
-    line->addWidget(text, 1);
-    return text;
+  auto *overview =
+      section("Active HUD", button(
+                                "Manage plugins", "settingsButton",
+                                [this] { options->openPlugins(); }, "quiet"));
+  auto *metrics = new QGridLayout;
+  overview->addLayout(metrics, 1);
+  metrics->setObjectName("hudMetrics");
+  metrics->setVerticalSpacing(6);
+  metrics->setRowStretch(0, 1);
+  metrics->setRowStretch(3, 1);
+  auto metric = [metrics](int index, const QString &caption, QWidget *value) {
+    if (index)
+      metrics->addWidget(divider(), 1, index - 1, 2, 1);
+    metrics->setColumnStretch(index, index == 4 ? 4 : 3);
+    auto *heading = label(caption);
+    heading->setAlignment(Qt::AlignBottom | Qt::AlignLeft);
+    metrics->addWidget(heading, 1, index);
+    metrics->addWidget(value, 2, index);
   };
-  plugins = value("Widgets");
-  auto *layoutRow = row(overview);
-  layoutRow->addWidget(label("Layout"), 1);
+  plugins = label({}, "rowTitle");
+  plugins->setWordWrap(false);
+  metric(0, "Widgets", plugins);
   preset = button({}, "editLayout", [this] { options->openLayout(); }, "quiet");
-  layoutRow->addWidget(preset);
-  profile = value("Animation profile");
+  preset->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+  metric(2, "Layout", preset);
+  profile = label({}, "rowTitle");
+  profile->setWordWrap(false);
+  metric(4, "Animation profile", profile);
 
-  auto *bindings = section(
-      "In-game shortcuts", button("Edit shortcuts", "editShortcuts",
-                                  [this] { options->openShortcuts(); }, "quiet"));
+  columns->addWidget(divider());
+  auto *bindings = section("In-game shortcuts",
+                           button(
+                               "Edit shortcuts", "editShortcuts",
+                               [this] { options->openShortcuts(); }, "quiet"));
   const QStringList names{"Console", "Toggle HUD", "Edit HUD"};
   for (int i = 0; i < 3; ++i) {
+    if (i)
+      separator(bindings);
     auto *binding = row(bindings);
+    bindings->setStretch(bindings->count() - 1, 1);
     binding->addWidget(label(names[i]), 1);
     keys[i] = label({}, "consoleKey");
     keys[i]->setWordWrap(false);
@@ -279,7 +345,9 @@ QWidget *Launcher::dashboard() {
 
   separator(box);
   auto *foot = row(box);
-  foot->addWidget(button("Exit RLOverlay", "exit", [] { qApp->quit(); }, "quiet"));
+  foot->setContentsMargins(0, 14, 0, 0);
+  foot->addWidget(
+      button("Exit RLOverlay", "exit", [] { qApp->quit(); }, "quiet"));
   foot->addStretch();
   updates = button("Check for updates", "updates",
                    [this] { options->openUpdates(); });
@@ -357,8 +425,6 @@ void Launcher::applyTheme() {
   theme = app.console.appearance().theme;
   setStyleSheet(theme->panelStyle(R"(
     #launcher {background:@base;}
-    #connection {background:qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 @surface,stop:1 @base);
-                 border:1px solid @border;border-radius:13px;}
   )"));
 }
 
@@ -378,9 +444,11 @@ void Launcher::refreshStatus() {
   const auto count = app.manager.active.size();
   plugins->setText(QString("%1 enabled").arg(count));
   const auto layout = app.store.name();
+  const int available =
+      preset->width() - preset->fontMetrics().horizontalAdvance("  ›") - 4;
   preset->setText(
       preset->fontMetrics().elidedText(layout == "default" ? "Default" : layout,
-                                       Qt::ElideRight, 155) +
+                                       Qt::ElideRight, qMax(24, available)) +
       "  ›");
   preset->setToolTip("Open HUD layout for " + layout);
   preset->setAccessibleName("Open HUD layout for " + layout);

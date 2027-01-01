@@ -168,7 +168,11 @@ int main(int argc, char **argv) {
                                       QJsonObject{{"TeamNum", 0}, {"Shots", 4}},
                                       QJsonObject{{"TeamNum", 1}, {"Saves", 5}}}}};
   scoreboard.deliver("MatchChanged", {{"seconds", 156}}, false);
-  scoreboard.deliver("GoalScored", {{"speed", 113.7}, {"scorer", scorer}}, false);
+  scoreboard.deliver("GoalScored",
+                     {{"ball", QJsonObject{{"speed", 113.7}}},
+                      {"scorer", scorer},
+                      {"scoringTeam", scorer["team"]}},
+                     false);
   if (!scoreboard.error.isEmpty() || field("stamp")->text() != "2:36" ||
       field("speed")->text() != "114" || field("scorer")->text() != "Alex" ||
       field("blueShots")->text() != "9" || field("orangeSaves")->text() != "5" ||
@@ -178,7 +182,9 @@ int main(int argc, char **argv) {
   const auto marker = field("goal1")->geometry();
   api.state["Game"] = QJsonObject{{"TimeSeconds", 140}};
   scoreboard.deliver("GoalScored",
-                     {{"scorer", QJsonObject{{"team", 1}, {"name", "River"}}}},
+                     {{"ball", QJsonObject{}},
+                      {"scoringTeam", 1},
+                      {"scorer", QJsonObject{{"team", 1}, {"name", "River"}}}},
                      false);
   if (field("goal2")->isHidden() || field("goal2")->x() <= marker.x() ||
       field("stamp")->text() != "2:20" || field("scorer")->text() != "River" ||
@@ -227,7 +233,11 @@ int main(int argc, char **argv) {
   for (int seconds : {300, 272, 150, 28, 0}) {
     api.state = {{"Game", QJsonObject{{"TimeSeconds", seconds + 0.3}}}};
     scoreboard.deliver("MatchChanged", {{"seconds", seconds}}, false);
-    scoreboard.deliver("GoalScored", {{"scorer", scorer}}, false);
+    scoreboard.deliver("GoalScored",
+                       {{"ball", QJsonObject{}},
+                        {"scorer", scorer},
+                        {"scoringTeam", scorer["team"]}},
+                       false);
     auto *goal = scoreboard.findChild<QLabel *>(QString("goal%1").arg(++slot));
     for (QSize size : {QSize(676, 131), QSize(845, 164), QSize(760, 131)}) {
       scoreboard.place({QPoint(), size});

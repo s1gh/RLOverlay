@@ -1,0 +1,124 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "RLOverlay plugin overview",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "components"],
+  "properties": {
+    "$schema": {"type": "string"},
+    "version": {"const": 1},
+    "components": {
+      "type": "array", "minItems": 1, "maxItems": 32,
+      "items": {
+        "oneOf": [
+          {
+            "type": "object", "additionalProperties": false,
+            "required": ["type", "card"],
+            "properties": {"type": {"const": "featureCard"}, "card": {"$ref": "#/definitions/card"}}
+          },
+          {
+            "type": "object", "additionalProperties": false,
+            "required": ["type", "setting", "options"],
+            "properties": {
+              "type": {"const": "modeSelector"},
+              "setting": {"$ref": "#/definitions/key"},
+              "options": {
+                "type": "array", "minItems": 1, "maxItems": 12,
+                "items": {"allOf": [{"$ref": "#/definitions/choice"}, {"required": ["card"]}]}
+              }
+            }
+          },
+          {
+            "type": "object", "additionalProperties": false,
+            "required": ["type", "setting", "options", "label"],
+            "properties": {
+              "type": {"const": "segmentedControl"},
+              "setting": {"$ref": "#/definitions/key"},
+              "label": {"type": "string", "minLength": 1, "maxLength": 56},
+              "hint": {"$ref": "#/definitions/hint"},
+              "when": {"$ref": "#/definitions/when"},
+              "options": {
+                "type": "array", "minItems": 1, "maxItems": 12,
+                "items": {"allOf": [{"$ref": "#/definitions/choice"}, {"not": {"required": ["card"]}}]}
+              }
+            }
+          },
+          {
+            "type": "object", "additionalProperties": false,
+            "required": ["type", "setting", "label"],
+            "properties": {
+              "type": {"const": "toggle"},
+              "setting": {"$ref": "#/definitions/key"},
+              "label": {"type": "string", "minLength": 1, "maxLength": 72},
+              "hint": {"$ref": "#/definitions/hint"},
+              "when": {"$ref": "#/definitions/when"}
+            }
+          },
+          {
+            "type": "object", "additionalProperties": false,
+            "required": ["type", "setting"],
+            "properties": {
+              "type": {"const": "setting"},
+              "setting": {"$ref": "#/definitions/key"},
+              "when": {"$ref": "#/definitions/when"}
+            }
+          },
+          {
+            "type": "object", "additionalProperties": false,
+            "required": ["type", "action", "setting", "value", "label"],
+            "properties": {
+              "type": {"const": "action"}, "action": {"const": "set"},
+              "setting": {"$ref": "#/definitions/key"},
+              "value": {"type": ["string", "number", "boolean"]},
+              "label": {"type": "string", "minLength": 1, "maxLength": 36},
+              "when": {"$ref": "#/definitions/when"}
+            }
+          },
+          {
+            "type": "object", "additionalProperties": false,
+            "required": ["type", "action", "command", "label"],
+            "properties": {
+              "type": {"const": "action"}, "action": {"const": "command"},
+              "command": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,47}$"},
+              "label": {"type": "string", "minLength": 1, "maxLength": 36},
+              "when": {"$ref": "#/definitions/when"}
+            }
+          },
+          {
+            "type": "object", "additionalProperties": false,
+            "required": ["type", "action", "label", "joinLabel", "joinCard"],
+            "properties": {
+              "type": {"const": "action"}, "action": {"const": "createRoom"},
+              "label": {"type": "string", "minLength": 1, "maxLength": 28},
+              "joinLabel": {"type": "string", "minLength": 1, "maxLength": 28},
+              "joinCard": {"$ref": "#/definitions/card"}
+            }
+          }
+        ]
+      }
+    }
+  },
+  "definitions": {
+    "key": {"type": "string", "minLength": 1},
+    "hint": {"type": "string", "minLength": 1, "maxLength": 240},
+    "when": {"type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": 16},
+    "card": {
+      "type": "object", "additionalProperties": false, "required": ["title", "description"],
+      "properties": {
+        "eyebrow": {"type": "string", "minLength": 1, "maxLength": 48},
+        "title": {"type": "string", "minLength": 1, "maxLength": 90},
+        "description": {"type": "string", "minLength": 1, "maxLength": 360},
+        "illustration": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}[.]svg$"},
+        "actionLabel": {"type": "string", "minLength": 1, "maxLength": 28}
+      }
+    },
+    "choice": {
+      "type": "object", "additionalProperties": false, "required": ["value", "label"],
+      "properties": {
+        "value": {"type": "string", "minLength": 1, "maxLength": 48},
+        "label": {"type": "string", "minLength": 1, "maxLength": 24},
+        "card": {"$ref": "#/definitions/card"}
+      }
+    }
+  }
+}

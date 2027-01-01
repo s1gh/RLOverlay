@@ -40,6 +40,39 @@
 ---@field demos? number
 ---@field score? number
 ---@field boost? number Boost percentage when reported.
+---@field shortcut? integer Spectator slot.
+---@field speed? number Vehicle speed from the last spectator snapshot.
+---@field isSupersonic? boolean
+---@field isBoosting? boolean
+---@field isOnGround? boolean
+---@field isOnWall? boolean
+---@field isDemolished? boolean
+
+---@class RL.Vector3
+---@field x number
+---@field y number
+---@field z number
+
+---@class RL.Touch
+---@field player? RL.Player
+---@field speed? number Ball speed resulting from the touch.
+
+---@class RL.Ball
+---@field speed? number Speed as reported by the source packet.
+---@field previousSpeed? number Speed before a hit.
+---@field location? RL.Vector3
+---@field lastTouch? RL.Touch
+---@field team? RL.Team Last team to touch the ball in a snapshot.
+
+---@class RL.GoalModifiers
+---@field AerialGoal? boolean
+---@field BackwardsGoal? boolean
+---@field BicycleGoal? boolean
+---@field LongGoal? boolean
+---@field TurtleGoal? boolean
+---@field OvertimeGoal? boolean
+---@field PoolShot? boolean
+---@field HoopsSwishGoal? boolean
 
 ---@class RL.Event
 ---@field matchId? string
@@ -58,7 +91,7 @@
 ---@field score? RL.Totals
 
 ---@class RL.Snapshot: RL.Match
----@field ballSpeed? number Ball speed in km/h.
+---@field ball RL.Ball
 
 ---@class RL.MatchResult
 ---@field matchId string
@@ -79,16 +112,24 @@
 ---@class RL.Demolition: RL.Event
 ---@field attacker RL.Player
 ---@field victim RL.Player
+---@field isSelfDemo? boolean
+---@field isTeamDemo? boolean
 
 ---@class RL.Goal: RL.Event
 ---@field scorer? RL.Player
 ---@field assister? RL.Player
----@field lastTouch? RL.Player
----@field speed? number Goal line speed in km/h.
----@field roundSeconds? number
+---@field ball RL.Ball
+---@field scoringTeam? RL.Team
+---@field concedingTeam? RL.Team
+---@field modifiers RL.GoalModifiers Matching scorer awards observed within 100 ms of the goal.
+---@field roundSeconds? number Duration of the previous round, from GoalTime.
 ---@field isOvertime? boolean
 
+---@class RL.GoalReplay: RL.Event
+---@field goal? RL.Goal
+
 ---@class RL.Result: RL.Event
+---@field winnerName? string
 ---@field winner? RL.Team
 ---@field won? boolean Absent when the local team or winner is unknown.
 ---@field score? RL.Totals
@@ -113,10 +154,24 @@
 ---@field stat string
 ---@field other? RL.Player
 
+---@class RL.Shot: RL.Award
+---@field ball? RL.Ball Most recent matching hit, when available.
+
+---@class RL.Save: RL.Award
+---@field shot? RL.Shot Recent opposing shot, when available.
+
+---@class RL.Assist: RL.Award
+---@field goal? RL.Goal
+
+---@class RL.Hit: RL.PlayerEvent
+---@field ball RL.Ball
+
 ---@class RL.BallHit: RL.Event
 ---@field players RL.Player[]
----@field speed? number Post-hit ball speed in km/h.
----@field previousSpeed? number Pre-hit ball speed in km/h.
+---@field ball RL.Ball
+
+---@class RL.BallTouch: RL.PlayerEvent
+---@field amount integer Credited touches since the previous player snapshot.
 
 ---@class RL.Clock: RL.Event
 ---@field seconds? number
@@ -126,8 +181,9 @@
 ---@field delta table<"score"|"goals"|"assists"|"shots"|"saves"|"touches"|"demos", number>
 
 ---@class RL.BoostPickup: RL.PlayerEvent
+---@field location? RL.Vector3
 ---@field amount? number
----@field type? string|number
+---@field type? string BoostType_Pad or BoostType_Pill.
 
 ---@class RL.BoostUse: RL.PlayerEvent
 ---@field amount number
@@ -135,10 +191,11 @@
 ---@class RL.Possession: RL.Event
 ---@field team RL.Team
 ---@field previousTeam RL.Team
+---@field touch? RL.Hit
 
 ---@class RL.Crossbar: RL.Event
----@field speed? number
----@field lastTouch RL.Player
+---@field ball RL.Ball
+---@field impactForce? number
 
 ---@class RL.Replay: RL.Event
 ---@field fileName? string
@@ -153,12 +210,28 @@ rl.raw = {}
 ---@class RL.Store
 rl.store = {}
 
+---Write to F2 with the plugin ID. In developer mode also writes to stderr.
+---@param ... any
+function rl.log(...) end
+
+---Inspect values in developer mode only. Tables are bounded and cycle-safe.
+---@param ... any
+function rl.debug(...) end
+
+---Write a warning without interrupting the callback.
+---@param ... any
+function rl.warn(...) end
+
+---Write an error message without raising a Lua error.
+---@param ... any
+function rl.error(...) end
+
 ---Subscribe at startup. Return changed labels or nothing.
 ---Use MatchChanged for a whole-second clock and StateUpdated for every snapshot.
 ---@overload fun(name: "MatchResult", callback: fun(event: RL.MatchResult): RL.View?)
----@overload fun(name: "StateUpdated", callback: fun(event: RL.Snapshot): RL.View?)
+---@overload fun(name: "StateUpdated"|"OvertimeStarted", callback: fun(event: RL.Snapshot): RL.View?)
 ---@overload fun(name: "BingoState", callback: fun(event: table): RL.View?)
----@overload fun(name: "MatchChanged"|"OvertimeStarted"|"Preview", callback: fun(event: RL.Match): RL.View?)
+---@overload fun(name: "MatchChanged"|"Preview", callback: fun(event: RL.Match): RL.View?)
 ---@overload fun(name: "PlayerDemolished", callback: fun(event: RL.Demolition): RL.View?)
 ---@overload fun(name: "MatchEnded", callback: fun(event: RL.Result): RL.View?)
 ---@overload fun(name: "TeamShotsChanged", callback: fun(event: RL.Shots): RL.View?)
@@ -168,22 +241,28 @@ rl.store = {}
 ---@overload fun(name: "MatchPhaseChanged", callback: fun(event: RL.PhaseChange): RL.View?)
 ---@overload fun(name: "PlayerStatsChanged", callback: fun(event: RL.PlayerStats): RL.View?)
 ---@overload fun(name: "ClockUpdated", callback: fun(event: RL.Clock): RL.View?)
+---@overload fun(name: "BallTouch", callback: fun(event: RL.BallTouch): RL.View?)
 ---@overload fun(name: "BallHit"|"FirstTouch", callback: fun(event: RL.BallHit): RL.View?)
 ---@overload fun(name: "BoostPickedUp", callback: fun(event: RL.BoostPickup): RL.View?)
 ---@overload fun(name: "BoostConsumed", callback: fun(event: RL.BoostUse): RL.View?)
 ---@overload fun(name: "PossessionChanged", callback: fun(event: RL.Possession): RL.View?)
----@overload fun(name: "CrossbarHit", callback: fun(event: RL.Crossbar): RL.View?)
+---@overload fun(name: "CrossbarHit"|"CrossbarContact", callback: fun(event: RL.Crossbar): RL.View?)
 ---@overload fun(name: "ReplayCreated", callback: fun(event: RL.Replay): RL.View?)
 ---@overload fun(name: "IdentityChanged"|"HistoryReset", callback: fun(event: {id: string}): RL.View?)
 ---@overload fun(name: "SettingsChanged", callback: fun(event: table<string, RL.Value>): RL.View?)
----@overload fun(name: "StatAwarded"|"Shot"|"Save"|"EpicSave"|"Assist"|"Center"|"Clear"|"BicycleHit"|"FlipReset"|"HatTrick"|"AerialGoal"|"BackwardsGoal"|"BicycleGoal"|"LongGoal"|"TurtleGoal"|"OvertimeGoal"|"PoolShot"|"HoopsSwishGoal"|"OwnGoal"|"MVP"|"Playmaker"|"Savior"|"HighFive"|"LowFive", callback: fun(event: RL.Award): RL.View?)
----@overload fun(name: "Loaded"|"MatchReset"|"Connected"|"Disconnected"|"OpponentsChanged"|"RosterChanged"|"MatchCreated"|"MatchStarted"|"MatchDestroyed"|"MatchPaused"|"MatchResumed"|"CountdownStarted"|"RoundStarted"|"GoalReplayStarted"|"GoalReplayWillEnd"|"GoalReplayEnded"|"PodiumStarted"|"MatchAbandoned", callback: fun(event: RL.Event): RL.View?)
+---@overload fun(name: "Shot", callback: fun(event: RL.Shot): RL.View?)
+---@overload fun(name: "Save"|"EpicSave", callback: fun(event: RL.Save): RL.View?)
+---@overload fun(name: "Assist", callback: fun(event: RL.Assist): RL.View?)
+---@overload fun(name: "GoalReplayStarted", callback: fun(event: RL.GoalReplay): RL.View?)
+---@overload fun(name: "StatAwarded"|"Goal"|"Win"|"Center"|"Clear"|"BicycleHit"|"FlipReset"|"HatTrick"|"AerialGoal"|"BackwardsGoal"|"BicycleGoal"|"LongGoal"|"TurtleGoal"|"OvertimeGoal"|"PoolShot"|"HoopsSwishGoal"|"OwnGoal"|"MVP"|"Playmaker"|"Savior"|"HighFive"|"LowFive", callback: fun(event: RL.Award): RL.View?)
+---@overload fun(name: "Loaded"|"MatchReset"|"Connected"|"Disconnected"|"OpponentsChanged"|"RosterChanged"|"MatchCreated"|"MatchStarted"|"MatchDestroyed"|"MatchPaused"|"MatchResumed"|"CountdownStarted"|"RoundStarted"|"GoalReplayWillEnd"|"GoalReplayEnded"|"PodiumStarted"|"MatchAbandoned", callback: fun(event: RL.Event): RL.View?)
 function rl.on(name, callback) end
 
 ---@class RL.RawPlayer
 ---@field PrimaryId? string
 ---@field Name? string
----@field TeamNum? number
+---@field TeamNum? integer
+---@field Shortcut? integer
 ---@field Shots? number
 ---@field Goals? number
 ---@field Saves? number
@@ -193,16 +272,24 @@ function rl.on(name, callback) end
 ---@field Score? number
 ---@field Boost? number
 ---@field bBot? boolean
+---@field Speed? number
+---@field bHasCar? boolean
+---@field bSupersonic? boolean
+---@field bBoosting? boolean
+---@field bOnGround? boolean
+---@field bOnWall? boolean
 ---@field bDemolished? boolean
 ---@field [string] any
 
 ---@class RL.RawGame
----@field Ball? {Speed: number?, TeamNum: integer?} Ball speed in km/h.
+---@field Ball? {Speed: number?, TeamNum: integer?} Unconverted Game.Ball fields.
 ---@field TimeSeconds? number
 ---@field bOvertime? boolean
 ---@field bReplay? boolean
 ---@field bHasWinner? boolean
----@field Teams? {TeamNum: number, Score: number}[]
+---@field PlaylistId? integer
+---@field Winner? string
+---@field Teams? {TeamNum: integer, Score: number, Name: string?}[]
 ---@field [string] any
 
 ---@class RL.RawState

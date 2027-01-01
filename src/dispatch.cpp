@@ -2,6 +2,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <algorithm>
+#include <utility>
 
 static bool hudReady(const Api &api, const QStringList &starts) {
   if (api.state.value("Game").toObject().isEmpty())
@@ -37,6 +38,27 @@ void Overlay::send(const QString &event, const QJsonObject &data) {
   const auto start = metrics.beginDispatch(event);
   if (listener)
     return;
+  // Never carry a delayed goal into another play or a different identity.
+  if (!goalBatch.isEmpty()) {
+    const auto id = data.value("MatchGuid").toString();
+    const auto game = data.value("Game").toObject();
+    static const QSet<QString> boundaries{
+        "Disconnected",     "IdentityChanged", "MatchCreated",
+        "MatchInitialized", "MatchEnded",      "MatchDestroyed",
+        "CountdownBegin",   "RoundStarted",    "GoalReplayStart",
+        "GoalReplayEnd",    "ReplayCreated",   "PodiumStart"};
+    const bool secondGoal =
+        event == "GoalScored" &&
+        std::any_of(goalBatch.cbegin(), goalBatch.cend(),
+                    [](const Event &e) { return e.name == "GoalScored"; });
+    if (secondGoal || goalTimer.remainingTime() == 0 ||
+        boundaries.contains(event) ||
+        (!id.isEmpty() &&
+         id != goalBatch.first().data.value("matchId").toString()) ||
+        game.value("bReplay").toBool() || game.value("bHasWinner").toBool() ||
+        goalBatch.size() >= 8)
+      flushGoal();
+  }
   const auto oldPhase = profile.api.phase;
   const auto oldMode = profile.api.mode;
   const bool wasSavedReplay = profile.api.historyReplay;
@@ -53,6 +75,8 @@ void Overlay::send(const QString &event, const QJsonObject &data) {
   const auto previousMatch = profile.matchId();
   const bool wasPlaying = wasReady && oldMode == "match" && profile.api.onTeam;
   auto batch = observe(event, data);
+  if (trace)
+    trace->record(event, data, batch, profile.api);
   const auto &api = profile.api;
   // Late roster events after teardown do not mean a new match started.
   if (panelSurface && live &&
@@ -90,14 +114,6 @@ void Overlay::send(const QString &event, const QJsonObject &data) {
     settings->updatePlayers();
   if (launcher && launcher->options && launcher->options->isVisible())
     launcher->options->updatePlayers();
-  if (!watched.isEmpty() && console.isVisible()) {
-    for (const auto &item : batch)
-      if (item.name == watched)
-        console.write(item.name + " " +
-                          QString::fromUtf8(QJsonDocument(item.data).toJson(
-                              QJsonDocument::Compact)),
-                      Console::Event);
-  }
   // Reuse the snapshot already built for high-frequency updates.
   QJsonObject match;
   if (event == "UpdateState") {
@@ -125,9 +141,54 @@ void Overlay::send(const QString &event, const QJsonObject &data) {
     manager.resetMatch();
     batch.prepend({"MatchReset", {}});
   }
-  QStringList changes;
   if (live && bingo.playing())
     bingo.observe(profile, batch);
+  // Only the normalized callbacks wait. Raw events and match state stay live.
+  if (event == "GoalScored" ||
+      (event == "StatfeedEvent" && data.value("EventName") == "Assist")) {
+    const bool goal =
+        event == "GoalScored" && !data.value("Scorer").toObject().isEmpty();
+    for (auto it = batch.begin(); it != batch.end();) {
+      if (it->name == "Assist" ||
+          (goal && (it->name == "FirstGoal" || it->name == "GoalScored"))) {
+        if (goalBatch.isEmpty() || it->name == "GoalScored")
+          goalTimer.start(Events::goalWindowMs);
+        goalBatch.append(*it);
+        it = batch.erase(it);
+      } else {
+        ++it;
+      }
+    }
+  }
+  publish(batch, match, oldPhase != api.phase || oldMode != api.mode, wasReady,
+          event);
+  metrics.dispatched(start);
+}
+
+void Overlay::flushGoal() {
+  if (goalBatch.isEmpty())
+    return;
+  goalTimer.stop();
+  auto batch = std::exchange(goalBatch, {});
+  if (std::any_of(batch.cbegin(), batch.cend(),
+                  [](const Event &e) { return e.name == "GoalScored"; }))
+    for (auto &item : batch)
+      events.completeGoal(item);
+  publish(batch, {}, false, gameReady, "GoalScored");
+}
+
+void Overlay::publish(const QList<Event> &batch, const QJsonObject &match,
+                      bool phaseChanged, bool wasReady, const QString &event) {
+  const auto &api = profile.api;
+  if (!watched.isEmpty() && console.isVisible()) {
+    for (const auto &item : batch)
+      if (item.name == watched)
+        console.write(item.name + " " +
+                          QString::fromUtf8(QJsonDocument(item.data).toJson(
+                              QJsonDocument::Compact)),
+                      Console::Event);
+  }
+  QStringList changes;
   for (auto &p : manager.active) {
     const auto before = metrics.now();
     const bool wasVisible = p->visibleInMatch();
@@ -137,10 +198,11 @@ void Overlay::send(const QString &event, const QJsonObject &data) {
       changed |= p->deliver(item.name, item.data, motion);
     if (!match.isEmpty())
       p->updateVisibility(match);
-    const bool bingoPhase = p->id == "bingo" && (oldPhase != api.phase || oldMode != api.mode);
+    const bool bingoPhase = p->id == "bingo" && phaseChanged;
     if (bingoPhase)
       bingoInput(*p);
-    if (bingoPhase || wasReady != gameReady || wasVisible != p->visibleInMatch()) {
+    if (bingoPhase || wasReady != gameReady ||
+        wasVisible != p->visibleInMatch()) {
       // The compositor may keep a transparent HUD window mapped. Log the
       // game decision independently of focus and desktop window state.
       const bool allowed = gameReady && p->visibleInMatch();
@@ -170,5 +232,4 @@ void Overlay::send(const QString &event, const QJsonObject &data) {
     if (visibilityHistory.size() > 10)
       visibilityHistory.removeFirst();
   }
-  metrics.dispatched(start);
 }

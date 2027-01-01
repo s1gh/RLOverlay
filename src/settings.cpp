@@ -10,6 +10,7 @@
 #include <QIcon>
 #include <QKeyEvent>
 #include <QPainter>
+#include <QPainterPath>
 #include <QRegularExpression>
 #include <QScrollArea>
 #include <QScrollBar>
@@ -29,20 +30,13 @@ void Settings::applyStyle() {
   QColor background(look.theme->base);
   if (!desktop && !app.cli.isSet("updates"))
     background.setAlphaF(look.settingsOpacity / 100.);
-  surface->setStyleSheet(look.theme
-                             ->panelStyle(R"(
+  auto style = look.theme->panelStyle(R"(
     #settings {background:%1;border:1px solid @border;border-radius:15px;}
     #desktopSurface {background:@base;}
-    #status {color:@text;font-size:25px;font-weight:700;}
     #dashboard #section {color:@accent;}
-    #dashboard #consoleKey {background:@base;padding:3px 10px;}
     QWidget {background:transparent;color:@text;font-size:14px;}
     QLabel {color:@muted;}
-    #playerCard {background:qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 @surface,stop:1 @base);border:1px solid @border;border-radius:14px;}
-    #switchTitle {font-size:21px;font-weight:700;color:@text;}
-    #switchDetail {font-size:16px;color:@muted;}
     #playerBadge {background:@hover;border-radius:10px;}
-    #playerCard #playerName {font-size:28px;}
     #playerName {font-size:17px;font-weight:700;color:@text;}
     #brand, #title {font-size:21px;font-weight:700;color:@text;}
     #mark {color:@accent;font-size:21px;font-weight:800;}
@@ -52,37 +46,40 @@ void Settings::applyStyle() {
     #activePreset {background:@selected;border-color:@accent;}
     QPushButton[kind="removePreset"] {background:transparent;border-color:transparent;color:@error;padding:8px 6px;}
     QPushButton[kind="removePreset"]:hover {background:@hover;color:@text;border-color:@error;}
-    #bingoSetup, #bingoResult {background:@surface;border:1px solid @border;border-radius:12px;}
+    #overviewPanel, #bingoResult {background:@surface;border:1px solid @border;border-radius:12px;}
     #bingoTotal, #bingoCount {font-size:20px;font-weight:700;color:@text;}
     #bingoTotal {color:@accent;}
-    #bingoSize {font-size:12px;font-weight:700;letter-spacing:1px;color:@accent;}
-    #bingoSetup QLineEdit {font-weight:700;letter-spacing:2px;}
-    QPushButton[kind="bingoMode"] {padding:8px 4px;}
-    QPushButton[kind="bingoMode"]:checked {border-color:@accent;background:@selected;color:@accent;}
+    #overviewEyebrow {font-size:12px;font-weight:700;letter-spacing:1px;color:@accent;}
+    #bingoCode {font-weight:700;letter-spacing:2px;}
+    QPushButton[kind="overviewChoice"] {padding:8px 4px;}
+    #overviewPanel QPushButton[kind="overviewChoice"]:!checked:!hover {background:@base;}
+    QPushButton[kind="overviewChoice"]:checked {border-color:@accent;background:@selected;color:@accent;}
+    QPushButton[kind="motionProfile"] {font-size:13px;padding:6px 1px;}
+    QPushButton[kind="motionProfile"]:checked {border-color:@accent;}
     #updateSummary {font-size:22px;font-weight:700;color:@text;}
-    #updateGroup {background:@surface;border:1px solid @border;border-radius:13px;}
-    #updateName {color:@text;font-size:16px;font-weight:600;}
     #versionTag, #port {color:@text;background:@hover;border-radius:5px;padding:2px 7px;font-size:12px;font-weight:600;}
     #port {border:1px solid transparent;padding:4px 9px;}
     #port:hover, #port:focus {border-color:@accent;color:@accent;}
     #portEditor QLineEdit, #portEditor QPushButton {padding:4px 9px;font-size:13px;}
     #updateSuccess {color:@success;}
     #updateIssue {font-size:13px;color:@warning;}
-    #pendingReleases {background:@surface;border:1px solid @border;border-radius:12px;}
     #availableReleases {background:@base;border:1px solid @border;border-radius:12px;}
+    #releaseInspector {background:@surface;border:1px solid @border;border-radius:12px;}
+    #releaseStatus {color:@muted;font-size:13px;}
+    #releaseStatus[tone="connected"] {color:@accent;}
+    #releaseStatus[tone="waiting"] {color:@warning;}
+    #releaseHeading {color:@text;font-size:22px;font-weight:700;}
+    #installedHeading {color:@text;font-size:17px;font-weight:600;}
+    #updatesContent QPushButton[kind="releaseRow"] {background:transparent;border:0;border-bottom:1px solid @border;border-left:3px solid transparent;border-radius:0;padding:0;}
+    #updatesContent QPushButton[kind="releaseRow"]:hover {background:@surface;}
+    #updatesContent QPushButton[kind="releaseRow"]:checked {background:@selected;border-left-color:@accent;}
+    #updatesContent QPushButton[kind="releaseRow"]:focus {border-bottom-color:@accent;}
     #releaseName {color:@text;font-size:18px;font-weight:700;}
-    #releaseFrom {color:@muted;font-size:14px;}
-    #releaseTo {color:@accent;font-size:14px;font-weight:600;}
-    #updatesContent #updateGroup {background:transparent;border-radius:10px;}
-    #updatesContent #updateName {font-size:15px;}
     #updatesContent QPushButton[kind="quiet"] {padding:6px 8px;}
-    #updatesContent #showVersions:checked {background:transparent;border-color:transparent;}
-    #updatesContent #showVersions:focus {border-color:@accent;}
-    #updateGroup QPushButton[kind="quiet"] {padding:6px 8px;}
     #automaticUpdates {background:transparent;color:@muted;border:1px solid transparent;padding:5px 2px;}
     #automaticUpdates:hover {color:@text;}
     #automaticUpdates:focus {border-color:@accent;}
-    #separator {background:@border;}
+    #separator, #setupDivider {background:@border;}
     #connected {color:@accent;font-weight:600;}
     #waiting {color:@warning;font-weight:600;}
     #setupTitle {font-size:28px;font-weight:700;color:@text;}
@@ -123,9 +120,20 @@ void Settings::applyStyle() {
     QPushButton[kind="danger"]:hover {color:@text;border-color:@error;}
     QPushButton:focus, QLineEdit:focus {border-color:@accent;}
     QPushButton:disabled {color:@muted;background:@surface;}
-    #pluginLibrary {background:@surface;border:1px solid @border;border-radius:12px;}
-    #pluginLibrary QPushButton[kind="item"]:checked {background:@selected;border-color:@accent;}
-    QPushButton[kind="libraryAction"] {background:transparent;border:1px solid transparent;color:@text;text-align:left;padding:7px 10px;}
+    #pluginInspector {background:@surface;border:1px solid @border;border-radius:14px;}
+    #pluginLibrary QPushButton[kind="item"] {border-radius:0;border-bottom:1px solid @border;padding:0;}
+    #pluginLibrary QPushButton[kind="item"]:checked {background:@selected;border-left:3px solid @accent;}
+    #pluginLibrary QPushButton[kind="item"]:focus {border-color:@accent;}
+    #pluginName {font-size:22px;font-weight:700;color:@text;}
+    #overviewHeading {font-size:19px;font-weight:700;color:@text;}
+    #pluginAbout {font-size:14px;color:@muted;}
+    #pluginDescription {color:@muted;font-size:13px;}
+    #pluginSummary {background:@base;border:1px solid @border;border-radius:9px;}
+    #pluginInspector QPushButton[kind="pluginTab"] {border-radius:0;padding:7px 5px;}
+    #pluginInspector QPushButton[kind="pluginTab"]:checked {background:transparent;border-color:transparent;border-bottom:2px solid @accent;}
+    #pluginInspector QPushButton[kind="pluginTab"]:focus {border-color:@accent;}
+    QPushButton[kind="libraryAction"] {background:@surface;color:@text;padding:7px 10px;}
+    #installPlugin {color:@accent;}
     QPushButton[kind="libraryAction"]:hover {background:@hover;}
     QPushButton[kind="switch"] {color:@muted;background:transparent;border-color:transparent;padding:6px 4px;}
     QPushButton[kind="switch"]:checked {color:@accent;background:transparent;border-color:transparent;}
@@ -133,10 +141,28 @@ void Settings::applyStyle() {
     QPushButton[kind="libraryAction"]:focus, QPushButton[kind="switch"]:focus {border-color:@accent;}
     QScrollBar:vertical {background:transparent;width:7px;margin:6px 0;}
     QScrollBar::handle:vertical {background:@border;border-radius:3px;min-height:22px;}
+    QScrollBar::handle:vertical:disabled {background:transparent;}
     QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {height:0;}
     QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {background:transparent;}
   )")
-                             .arg(background.name(QColor::HexArgb)));
+                   .arg(background.name(QColor::HexArgb));
+  if (desktop && spacious)
+    style += R"(
+      #pluginLibrary #rowTitle, #updateGroup #rowTitle, #releaseInspector #hint, #shortcutSummary {font-size:16px;}
+      #releaseHeading {font-size:26px;}
+      #installedHeading {font-size:19px;}
+      #waitingTitle {font-size:28px;}
+      #waitingText {font-size:17px;}
+      #formSplit QLabel, #formSplit QPushButton, #formSplit QLineEdit {font-size:16px;}
+      #formSplit #stepTitle {font-size:19px;}
+      #formSplit #hint {font-size:14px;}
+      #formSplit QPushButton, #formSplit QLineEdit {padding:12px 14px;}
+      #pluginDescription {font-size:14px;}
+      #brand, #title, #updateSummary {font-size:26px;}
+      #stepTitle {font-size:19px;}
+      QPushButton[kind="nav"] {font-size:16px;}
+    )";
+  surface->setStyleSheet(style);
 }
 
 Settings::Settings(Overlay &session, QWidget *desktopOwner, QWidget *dashboard)
@@ -251,7 +277,7 @@ Settings::Settings(Overlay &session, QWidget *desktopOwner, QWidget *dashboard)
   scroll->setWidgetResizable(true);
   connect(scroll->verticalScrollBar(), &QScrollBar::rangeChanged, this,
           [this](int, int maximum) {
-            if (page != UpdatesPage || !scroll->widget())
+            if (page == PluginsPage || !scroll->widget())
               return;
             auto *body = scroll->widget()->layout();
             auto margins = body->contentsMargins();
@@ -379,6 +405,35 @@ void Settings::releaseInput() {
 }
 
 void Settings::resizeEvent(QResizeEvent *) {
+  if (desktop) {
+    const bool large = width() >= 1440 && height() >= 900;
+    if (spacious != large) {
+      spacious = large;
+      applyStyle();
+    }
+    const int x = qBound(24, width() / 36, 80);
+    const int y = qBound(16, height() / 40, 40);
+    surface->layout()->setContentsMargins(x, y, x, y);
+    if (scroll->widget()) {
+      auto *layout = scroll->widget()->layout();
+      layout->setSpacing(spacious ? 20 : page == KeysPage ? 10 : 12);
+      if (page == PluginsPage)
+        resizePluginPage(scroll->widget());
+      if (page == PlayerPage)
+        arrangeSetup(scroll->widget());
+      if (auto *pitch = scroll->widget()->findChild<QLabel *>("playerField")) {
+        const int w = qMin(740, width() * 40 / 100);
+        if (w != pitch->width()) {
+          pitch->setFixedWidth(w);
+          pitch->setPixmap(
+              QIcon(":/assets/player-field.svg").pixmap(w, w * 230 / 360));
+        }
+      }
+      if (auto *fields =
+              scroll->widget()->findChild<QVBoxLayout *>("editorFields"))
+        fields->setSpacing(spacious ? 20 : 12);
+    }
+  }
   if (page == LayoutPage && scroll->widget()) {
     if (auto *map = scroll->widget()->findChild<QWidget *>("presetMap"))
       map->setFixedHeight(presetMapHeight());
@@ -406,6 +461,7 @@ void Settings::clearPage() {
     done->setStyleSheet({});
   bingoUpdate = {};
   refreshPlayer = {};
+  switchingAccount = false;
   shortcutUpdates = {};
   saveChat = {};
   // A button on this page may still be handling its click.
@@ -483,13 +539,14 @@ void Settings::refresh(const QString &notice) {
     const int gap = launcher ? launcherInset : 20;
     body->setContentsMargins(0, gap, 0, gap);
   } else
-    body->setContentsMargins(2, inset, 20, inset);
-  body->setSpacing(12);
+    body->setContentsMargins(0, inset, page == PluginsPage ? 10 : 0, inset);
+  body->setSpacing(spacious ? 20 : 12);
   switch (page) {
   case HomePage:
     return;
   case PluginsPage:
     pluginPage(body);
+    resizePluginPage(content);
     break;
   case LayoutPage:
     layoutPage(body);
@@ -510,7 +567,8 @@ void Settings::refresh(const QString &notice) {
     updatesPage(body);
     break;
   }
-  body->addStretch();
+  if (page != PlayerPage || app.profile.api.player.isEmpty())
+    body->addStretch();
   scroll->setWidget(content);
   if (!focusName.isEmpty()) {
     if (auto *next = content->findChild<QWidget *>(focusName))
@@ -527,9 +585,71 @@ void Settings::refreshPluginOptions(const QString &notice) {
   bar->setValue(position);
 }
 
+namespace {
+class AppearancePreview final : public QWidget {
+  Appearance look;
+  const QPixmap art{":/assets/night-match.png"};
+
+public:
+  explicit AppearancePreview(const Appearance &appearance) : look(appearance) {
+    setObjectName("appearancePreview");
+    setAccessibleName("Theme and opacity preview");
+  }
+  void setLook(const Appearance &next) {
+    look = next;
+    update();
+  }
+  void paintEvent(QPaintEvent *) override {
+    QPainter p(this);
+    p.setRenderHints(QPainter::Antialiasing | QPainter::SmoothPixmapTransform);
+    QPainterPath mask;
+    mask.addRoundedRect(rect(), 14, 14);
+    p.setClipPath(mask);
+    auto crop = size().scaled(art.size(), Qt::KeepAspectRatio);
+    p.drawPixmap(
+        rect(), art,
+        QRect(art.width() - crop.width(), 0, crop.width(), crop.height()));
+    const auto &t = *look.theme;
+    const int u = qBound(14, width() / 38, 26);
+    auto text = [&](QRect box, const QString &value, QString color, int px,
+                    int flags = Qt::AlignLeft) {
+      auto f = font();
+      f.setPixelSize(px);
+      f.setWeight(QFont::DemiBold);
+      p.setFont(f);
+      p.setPen(QColor(color));
+      p.drawText(box, flags | Qt::AlignVCenter, value);
+    };
+    auto card = [&](QRect box, QString color, double opacity) {
+      QColor bg(color);
+      bg.setAlphaF(opacity);
+      p.setBrush(bg);
+      p.setPen(QColor(t.border));
+      p.drawRoundedRect(box, 8, 8);
+    };
+    const int x = u * 2;
+    text({x, u, width(), u * 2}, "PREVIEW", "#ffffff", u - 2);
+    QRect settings(x, 4 * u, width() * 53 / 100, 6 * u);
+    card(settings, t.base, look.settingsOpacity / 100.);
+    text(settings.adjusted(u, 0, 0, -3 * u), t.name, t.text, u + 3);
+    text(settings.adjusted(u, 2 * u, 0, 0), "●   Settings background", t.accent,
+         u);
+    QRect console(x, height() - 6 * u, width() - 2 * x, 4 * u);
+    card(console, t.base, look.consoleOpacity);
+    text(console.adjusted(u, 0, 0, 0), "›   RLOverlay console", t.text, u);
+    p.setOpacity(look.widgetOpacity / 100.);
+    QRect score(width() - x - 10 * u, height() - 10 * u, 10 * u, 3 * u);
+    card(score, "#081729", 1);
+    text(score, "2     1:42     1", "#ffffff", u + 4, Qt::AlignCenter);
+  }
+};
+} // namespace
+
 void Settings::appearancePage(QVBoxLayout *body) {
+  auto *preview = new AppearancePreview(app.console.appearance());
+  body = editorWithPreview(body, preview);
   auto *heading = row(body);
-  heading->addWidget(label("Appearance", "title"), 1);
+  heading->addWidget(label("Color theme", "stepTitle"), 1);
   heading->addWidget(button("Restore defaults", "resetAppearance", [this] {
     ask("Restore the default theme and all opacity settings?", [this] {
       app.console.setAppearance({});
@@ -539,17 +659,19 @@ void Settings::appearancePage(QVBoxLayout *body) {
       refresh();
     });
   }));
-  body->addWidget(label("Color theme", "rowTitle"));
+
   auto *choices = row(body);
   auto *group = new QButtonGroup(body);
   const auto &look = app.console.appearance();
   for (const auto &theme : themes) {
-    auto *choice = button(theme.name, "theme-" + theme.id, [this, &theme] {
-      auto next = app.console.appearance();
-      next.theme = &theme;
-      app.console.setAppearance(next);
-      applyStyle();
-    });
+    auto *choice =
+        button(theme.name, "theme-" + theme.id, [this, preview, &theme] {
+          auto next = app.console.appearance();
+          next.theme = &theme;
+          preview->setLook(next);
+          app.console.setAppearance(next);
+          applyStyle();
+        });
     choice->setCheckable(true);
     choice->setChecked(&theme == look.theme);
     group->addButton(choice);
@@ -575,9 +697,9 @@ void Settings::appearancePage(QVBoxLayout *body) {
                         "hint"));
   body->addSpacing(6);
   separator(body);
-  body->addWidget(label("Opacity", "rowTitle"));
-  auto slider = [this, body](QString title, QString id, int value, int minimum,
-                             auto apply) {
+  body->addWidget(label("Opacity", "stepTitle"));
+  auto slider = [this, body, preview](QString title, QString id, int value,
+                                      int minimum, auto apply) {
     auto *line = row(body);
     auto *caption = label(title);
     caption->setFixedWidth(185);
@@ -588,6 +710,18 @@ void Settings::appearancePage(QVBoxLayout *body) {
     control->setRange(minimum, 100);
     control->setValue(value);
     control->setTracking(false);
+    auto show = [this, preview, id](int v) {
+      auto next = app.console.appearance();
+      if (id == "consoleOpacity")
+        next.consoleOpacity = v / 100.;
+      else if (id == "settingsOpacity")
+        next.settingsOpacity = v;
+      else
+        next.widgetOpacity = v;
+      preview->setLook(next);
+    };
+    connect(control, &QSlider::sliderMoved, preview, show);
+    connect(control, &QSlider::valueChanged, preview, show);
     control->setMinimumHeight(30);
     line->addWidget(control, 1);
     auto *percent = label(QString::number(value) + "%", "rowTitle");

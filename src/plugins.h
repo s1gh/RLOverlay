@@ -45,6 +45,7 @@ public:
   std::function<void()> changed;
   std::function<void()> visibilityChanged;
   std::function<void(QString)> warning;
+  PluginLog logger;
 
 private:
   QDir root;

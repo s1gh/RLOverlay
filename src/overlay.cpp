@@ -6,6 +6,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QStandardPaths>
+#include <QTextStream>
 #ifdef Q_OS_WIN
 #include <QScopedValueRollback>
 #endif
@@ -83,6 +84,26 @@ Overlay::Overlay(const QCommandLineParser &options, Profile &player,
   manager.warning = [this](QString text) {
     console.write(text, Console::Warning);
   };
+  // Keep validation and packaging output independent of plugin diagnostics.
+  if (!cli.isSet("validate-plugin") && !cli.isSet("pack-plugin")) {
+    manager.logger.debug = dev;
+    manager.logger.write = [this](QtMsgType level, const QString &message) {
+      const auto severity = level == QtCriticalMsg  ? Console::Error
+                            : level == QtWarningMsg ? Console::Warning
+                            : level == QtDebugMsg   ? Console::Event
+                                                    : Console::Info;
+      console.write(level == QtDebugMsg ? "Debug  " + message : message,
+                    severity);
+      if (dev) {
+        const auto tag = level == QtCriticalMsg  ? "[ERROR] "
+                         : level == QtWarningMsg ? "[WARN] "
+                         : level == QtDebugMsg   ? "[DEBUG] "
+                                                 : "[INFO] ";
+        QTextStream terminal(stderr);
+        terminal << tag << message << Qt::endl;
+      }
+    };
+  }
   chat.warning = manager.warning;
   chat.allowed = [this] {
     const auto &api = profile.api;
@@ -138,6 +159,10 @@ Overlay::Overlay(const QCommandLineParser &options, Profile &player,
   console.confirmation = [this](const QString &cmd) {
     return confirmation(cmd);
   };
+  goalTimer.setSingleShot(true);
+  goalTimer.setTimerType(Qt::PreciseTimer);
+  QObject::connect(&goalTimer, &QTimer::timeout, &focusOwner,
+                   [this] { flushGoal(); });
   console.execute = [this](const QString &cmd) { execute(cmd); };
 }
 
@@ -515,8 +540,13 @@ int Overlay::run() {
         !cli.isSet("settings") && !cli.isSet("edit") && !duration &&
         !cli.isSet("diagnostics")) {
       launcher = std::make_unique<Launcher>(*this);
-      if (!launcher->claim())
+      if (!launcher->claim()) {
+        if (cli.isSet("record-events")) {
+          qCritical() << "Close the running launcher before recording events.";
+          return 2;
+        }
         return 0;
+      }
     }
     const bool first = !connection.seen && profile.api.player.isEmpty() &&
                        QCoreApplication::arguments().size() ==
@@ -645,6 +675,14 @@ int Overlay::run() {
     else
       Focus::watch(focusOwner, focus);
   }
+  if (cli.isSet("record-events")) {
+    trace = std::make_unique<EventTrace>();
+    const auto source = simulate              ? "simulation"
+                        : cli.isSet("replay") ? "file"
+                                              : "live";
+    if (!trace->start(cli.value("record-events"), source))
+      return 2;
+  }
   feed.receive = [this](const QByteArray &bytes) {
     const auto begin = metrics.now();
     const auto packet = Api::decode(bytes);
@@ -694,6 +732,7 @@ int Overlay::run() {
   int previewResult = 0;
   QObject::connect(qApp, &QApplication::aboutToQuit, &focusOwner,
                    [this, &previewResult] {
+                     flushGoal();
                      qInfo().noquote() << stats();
                      previewResult = capture();
                      if (!saveMetrics()) {
@@ -705,6 +744,8 @@ int Overlay::run() {
     QTimer::singleShot(duration, Qt::PreciseTimer, qApp,
                        [] { QCoreApplication::exit(0); });
   int result = qApp->exec();
+  if (trace && !trace->finish())
+    previewResult = 4;
   delete editor;
   delete closingEditor.data();
   return result ? result : previewResult;

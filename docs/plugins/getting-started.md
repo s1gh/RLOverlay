@@ -35,11 +35,27 @@ Edit the color of `#blue` in [style.qss](../../examples/starter/style.qss) and s
 
 ```lua
 rl.on("TeamShotsChanged", function(shots)
+    rl.debug("Shots:", shots)
     return {blue = shots.blue, orange = shots.orange}
 end)
 ```
 
 The returned keys must match label IDs. If a change fails, read the console error, fix the file and save again. The last working preview stays visible.
+
+### Log to the console
+
+Save the handler above in `main.lua`. In developer mode, repeat the shot update and look for `[starter] Shots:` in **F2** or the terminal. RLOverlay adds the plugin ID automatically.
+
+| Lua | Output |
+| --- | --- |
+| `rl.log("Plugin loaded")` | Normal message |
+| `rl.debug("Shots:", shots)` | Developer mode only, including nested tables |
+| `rl.warn("Player not found")` | Warning |
+| `rl.error("Invalid configuration")` | Error message. The callback keeps running. |
+
+All four accept multiple values. Use them instead of Lua’s disabled `print()` and `warn()`. Only `--mode dev` mirrors messages to the terminal (`stderr`).
+
+Each widget can log 10 messages per second. Extra messages trigger one warning and are skipped. Lines truncate at 1,024 characters. Large tables are abbreviated and circular references appear as `<cycle>`. Avoid logging secrets or player IDs.
 
 ### Make your own copy
 

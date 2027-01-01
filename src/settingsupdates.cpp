@@ -3,10 +3,12 @@
 #include "settings.h"
 #include "settingscontrols.h"
 #include <QApplication>
+#include <QButtonGroup>
 #include <QDesktopServices>
 #include <QFileDialog>
 #include <QFrame>
 #include <QPainter>
+#include <QPainterPath>
 #include <QScrollBar>
 
 using namespace SettingsControls;
@@ -45,20 +47,53 @@ void Settings::updatesChanged() {
   if (isVisible() && page == UpdatesPage && !pending) {
     auto *bar = scroll->verticalScrollBar();
     const int position = bar->value();
-    auto *versions = scroll->findChild<QPushButton *>("showVersions");
-    const bool expanded = versions && versions->isChecked();
     refresh();
-    if (expanded) {
-      if (auto *toggle = scroll->findChild<QPushButton *>("showVersions"))
-        toggle->setChecked(true);
-    }
     if (!app.updates.checking)
       bar->setValue(position);
   }
 }
 
 namespace {
-enum class Symbol { App, Plugins, Retry, Check, Download, Warning, Package };
+class ReleaseBanner final : public QWidget {
+public:
+  ReleaseBanner() {
+    setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+    setMinimumHeight(88);
+  }
+  QSize sizeHint() const override { return {0, 120}; }
+  bool hasHeightForWidth() const override { return true; }
+  int heightForWidth(int width) const override {
+    return qBound(88, width * 26 / 100, 300);
+  }
+  void paintEvent(QPaintEvent *) override {
+    static const QPixmap stadium(":/assets/night-match.png");
+    QPainter painter(this);
+    painter.setRenderHints(QPainter::Antialiasing |
+                           QPainter::SmoothPixmapTransform);
+    QPainterPath mask;
+    mask.addRoundedRect(QRectF(0, 0, width(), height() + 12), 11, 11);
+    painter.setClipPath(mask);
+    auto crop = size().scaled(stadium.size(), Qt::KeepAspectRatio);
+    painter.drawPixmap(rect(), stadium,
+                       QRect(stadium.width() - crop.width(),
+                             (stadium.height() - crop.height()) / 2,
+                             crop.width(), crop.height()));
+  }
+};
+
+class ReleaseTable final : public QWidget {
+  void resizeEvent(QResizeEvent *) override {
+    for (auto *pick : findChildren<QPushButton *>()) {
+      pick->setFixedHeight(qBound(42, width() / 12, 74));
+      auto *state = pick->findChild<QLabel *>("releaseStatus");
+      state->setText(width() >= 400 ? "●  " + state->toolTip()
+                                    : state->property("compact").toString());
+      state->setMinimumWidth(width() >= 400 ? 108 : 0);
+    }
+  }
+};
+
+enum class Symbol { Retry, Check, Download, Warning, Package };
 
 // Paint at double resolution so the same icons work across scale factors and
 // themes.
@@ -91,16 +126,6 @@ QLabel *symbol(Symbol type, const Theme &theme, bool large = false) {
     p.drawPolyline(QPolygonF{{-9, -5}, {0, 0}, {9, -5}});
     p.drawLine(0, 0, 0, 10);
     p.drawLine(QPointF(-4.5, -7.5), QPointF(4.5, -2.5));
-    break;
-  case Symbol::App:
-    p.drawRoundedRect(QRectF(-9, -7, 18, 12), 2, 2);
-    p.drawLine(0, 5, 0, 8);
-    p.drawLine(-4, 8, 4, 8);
-    break;
-  case Symbol::Plugins:
-    for (int x : {-8, 2})
-      for (int y : {-8, 2})
-        p.drawRoundedRect(QRectF(x, y, 6, 6), 1.4, 1.4);
     break;
   case Symbol::Retry:
     p.drawArc(QRectF(-8, -8, 16, 16), 150 * 16, 300 * 16);
@@ -192,16 +217,20 @@ QPushButton *Settings::automaticUpdatesButton() {
 void Settings::updatesPage(QVBoxLayout *body) {
   const auto &theme = *app.console.appearance().theme;
   autoCheck->setIcon(switchIcon(theme));
-  updateContent(body, app.updates, app.manager, theme, [this](Release release) {
-    ask("Install reviewed Lua plugin " + release.id + " " + release.version +
-            " from " + release.repository + "?",
-        [this, release] { app.updates.download(release); });
-  });
+  updateContent(
+      body, app.updates, app.manager, theme,
+      [this](Release release) {
+        ask("Install reviewed Lua plugin " + release.id + " " +
+                release.version + " from " + release.repository + "?",
+            [this, release] { app.updates.download(release); });
+      },
+      selectedRelease);
 }
 
 void SettingsControls::updateContent(QVBoxLayout *body, Updates &updates,
                                      const Plugins &plugins, const Theme &theme,
-                                     std::function<void(Release)> install) {
+                                     std::function<void(Release)> install,
+                                     QString &selection) {
   const auto installed = plugins.catalog();
   const auto current = QCoreApplication::applicationVersion();
   const auto appRelease = updates.app;
@@ -223,14 +252,9 @@ void SettingsControls::updateContent(QVBoxLayout *body, Updates &updates,
     }
   }
 
-  auto *wrapper = row(body);
-  wrapper->setSpacing(0);
   auto *page = new QWidget;
   page->setObjectName("updatesContent");
-  page->setMaximumWidth(980);
-  wrapper->addStretch();
-  wrapper->addWidget(page, 1);
-  wrapper->addStretch();
+  body->addWidget(page);
   auto *content = new QVBoxLayout(page);
   content->setContentsMargins(0, 0, 0, 0);
   content->setSpacing(16);
@@ -289,150 +313,232 @@ void SettingsControls::updateContent(QVBoxLayout *body, Updates &updates,
                              "updateSuccess"));
   }
 
-  auto releaseRow = [&](QVBoxLayout *list, const Release &r, bool optional) {
-    const bool host = r.id.isEmpty();
-    const auto info = installed.value(r.id);
-    const QString name = host                   ? "RLOverlay"
-                         : info.title.isEmpty() ? r.id
-                                                : info.title;
-    const auto version = host ? current : info.version;
-    const bool active = !action.version.isEmpty() && action.id == r.id;
-    const bool working = active && updates.busy();
-    const bool ready = host && !updates.ready.isEmpty();
-    auto *line =
-        entry(list, symbol(host ? Symbol::App : Symbol::Package, theme), 16);
-    auto *copy = new QVBoxLayout;
-    copy->setSpacing(5);
-    auto *heading = row(copy);
-    heading->setSpacing(8);
-    auto *title = elidedLabel(name, "releaseName");
-    title->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
-    heading->addWidget(title);
-    if (!version.isEmpty())
-      heading->addWidget(label("v" + version + "  →", "releaseFrom"));
-    heading->addWidget(label("v" + r.version, "releaseTo"));
-    heading->addStretch(1);
-    copy->addWidget(elidedLabel((host ? "Application" : "Plugin") +
-                                    QString("  ·  ") + r.repository,
-                                "hint"));
-    if (active && !updates.actionIssue.isEmpty())
-      copy->addWidget(label(updates.actionIssue, "updateIssue"));
-    if (ready && !working)
-      copy->addWidget(button(
-                          "Downloaded · Show file", "showUpdate",
-                          [path = updates.ready] {
-                            QDesktopServices::openUrl(QUrl::fromLocalFile(
-                                QFileInfo(path).absolutePath()));
-                          },
-                          "quiet"),
-                      0, Qt::AlignLeft);
-    line->addLayout(copy, 1);
-    line->addWidget(notes(r, name));
-    const QString verb = working ? (ready ? "Installing…" : "Downloading…")
-                         : host  ? appAction()
-                         : active && !updates.actionIssue.isEmpty() ? "Retry"
-                         : optional                                 ? "Install"
-                                                                    : "Update";
-    auto *take = button(
-        verb, host ? "applyUpdate" : "update-" + r.id,
-        [&updates, install, r, optional] {
-          if (optional)
-            install(r);
-          else if (r.id.isEmpty() && !updates.ready.isEmpty())
-            updates.installApp();
-          else
-            updates.download(r);
-        },
-        optional ? "" : "primary");
-    take->setMinimumWidth(104);
-    take->setAccessibleName(verb + " " + name + " to version " + r.version);
-    take->setEnabled(!updates.busy());
-    line->addWidget(take);
-  };
-  if (count) {
-    auto *list = group(content, "pendingReleases");
-    for (const auto &r : pending)
-      releaseRow(list, r, false);
-  }
-
-  content->addSpacing(4);
-  content->addWidget(label("INSTALLED", "section"));
-  auto *list = group(content, "updateGroup");
-  auto component = [&](Symbol icon, const QString &name, const QString &tag,
-                       const QString &text, bool error) {
-    auto *line = entry(list, symbol(icon, theme), 12);
-    auto *title = label(name, "updateName");
-    title->setMinimumWidth(90);
-    line->addWidget(title);
-    auto *badge = label(tag, "versionTag");
-    badge->setWordWrap(false);
-    auto *version = new QWidget;
-    version->setMinimumWidth(100);
-    auto *cell = new QHBoxLayout(version);
-    cell->setContentsMargins(0, 0, 0, 0);
-    cell->addWidget(badge, 0, Qt::AlignLeft);
-    line->addWidget(version);
-    version->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Preferred);
-    line->addWidget(label(text, error ? "updateIssue" : "hint"), 1);
-    return line;
-  };
   if (common)
     summary->addWidget(label(updates.appIssue, "updateIssue"));
-  const QString hostState = updates.checking              ? "Checking…"
-                            : common                      ? ""
-                            : !updates.appIssue.isEmpty() ? updates.appIssue
-                            : !checked                    ? "Not checked yet"
-                            : appRelease.version.isEmpty()
-                                ? "No stable release published"
-                            : upgrade ? "Update available"
-                                      : "Up to date";
-  auto *host = component(Symbol::App, "RLOverlay", "v" + current, hostState,
-                         !updates.appIssue.isEmpty());
-  if (!updates.checking && !upgrade && !appRelease.version.isEmpty())
-    host->addWidget(notes(appRelease, "RLOverlay"));
-
-  const QString pluginState =
-      !canInstall        ? "Installation disabled for this session"
-      : updates.checking ? "Checking…"
-      : common           ? ""
-      : !updates.registryIssue.isEmpty() ? updates.registryIssue
-      : !checked                         ? "Not checked yet"
-      : count > int(upgrade) ? QString("%1 up to date")
-                                   .arg(installed.size() - count + int(upgrade))
-                             : "Up to date";
-  auto *pluginRow = component(
-      Symbol::Plugins, "Plugins", QString("%1 installed").arg(installed.size()),
-      pluginState, canInstall && !updates.registryIssue.isEmpty());
-  if (!installed.isEmpty()) {
-    auto *toggle = button("Show versions ▾", "showVersions", {}, "quiet");
-    toggle->setCheckable(true);
-    pluginRow->addWidget(toggle);
-    auto *versions = new QWidget;
-    versions->setObjectName("installedVersions");
-    auto *rows = new QVBoxLayout(versions);
-    rows->setContentsMargins(40, 0, 8, 16);
-    rows->setSpacing(8);
-    separator(rows);
-    for (auto [id, info] : installed.asKeyValueRange()) {
-      auto *line = row(rows);
-      line->addWidget(
-          elidedLabel(info.title.isEmpty() ? id : info.title, "rowTitle"), 1);
-      line->addWidget(label(info.version.isEmpty() ? "Unknown version"
-                                                   : "v" + info.version));
-    }
-    list->addWidget(versions);
-    versions->hide();
-    QObject::connect(
-        toggle, &QPushButton::toggled, versions, [toggle, versions](bool open) {
-          toggle->setText(open ? "Hide versions ▴" : "Show versions ▾");
-          versions->setVisible(open);
-        });
+  else {
+    if (!updates.appIssue.isEmpty())
+      summary->addWidget(
+          label("RLOverlay — " + updates.appIssue, "updateIssue"));
+    if (!updates.registryIssue.isEmpty())
+      summary->addWidget(
+          label("Plugins — " + updates.registryIssue, "updateIssue"));
   }
+
+  auto *columns = row(content);
+  columns->setSpacing(20);
+  auto *table = new ReleaseTable;
+  table->setObjectName("updateGroup");
+  columns->addWidget(table, 53, Qt::AlignTop);
+  auto *list = new QVBoxLayout(table);
+  list->setContentsMargins(0, 0, 0, 0);
+  list->setSpacing(0);
+  auto *header = row(list);
+  header->addWidget(label("Installed versions", "installedHeading"));
+  header->addStretch();
+  header->addWidget(label("Select to view details", "hint"));
+  list->addSpacing(12);
+  auto *choices = new QButtonGroup(page);
+  auto *panels = new QVBoxLayout;
+  panels->setSpacing(0);
+  columns->addLayout(panels, 47);
+
+  const QString appKey = "@app";
+  const auto initial =
+      selection.isEmpty() ||
+              (!installed.contains(selection) && selection != appKey)
+          ? (pending.isEmpty() || upgrade ? appKey : pending.first().id)
+          : selection;
+  auto component = [&](const QString &id) {
+    const bool host = id.isEmpty();
+    const auto key = host ? appKey : id;
+    const auto info = installed.value(id);
+    const QString name = host                   ? "RLOverlay"
+                         : info.title.isEmpty() ? id
+                                                : info.title;
+    const auto version = host ? current : info.version;
+    const auto latest = host ? appRelease : updates.registry.value(id);
+    const bool newer =
+        !updates.checking && (host || canInstall) && latest.newerThan(version);
+    const bool error =
+        !(host ? updates.appIssue : updates.registryIssue).isEmpty();
+    const bool active = !action.version.isEmpty() && action.id == id;
+    const bool retry = active && !updates.actionIssue.isEmpty();
+    const QString status = updates.checking       ? "Checking…"
+                           : retry                ? "Retry"
+                           : newer                ? "Update ready"
+                           : common               ? "Installed"
+                           : error                ? "Check failed"
+                           : !host && !canInstall ? "Install disabled"
+                           : !checked             ? "Not checked"
+                           : latest.version.isEmpty()
+                               ? (host ? "No release" : "Installed")
+                               : "Up to date";
+    const QString tone = newer || (error && !common) || retry ? "waiting"
+                         : checked && !updates.checking &&
+                                 !latest.version.isEmpty() &&
+                                 (host || canInstall)
+                             ? "connected"
+                             : "hint";
+    auto *pick = button({}, "release-" + key, {}, "releaseRow");
+    pick->setCheckable(true);
+    choices->addButton(pick);
+    pick->setAccessibleName(name + " " + version + ", " + status);
+    pick->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+    auto *cells = new QHBoxLayout(pick);
+    cells->setContentsMargins(10, 4, 10, 4);
+    cells->setSpacing(10);
+    if (host) {
+      auto *logo = label({});
+      logo->setPixmap(qApp->windowIcon().pixmap(32, 32));
+      logo->setFixedSize(32, 32);
+      cells->addWidget(logo);
+    } else
+      cells->addWidget(pluginMark(plugins, id, theme, 32));
+    cells->addWidget(elidedLabel(name, "rowTitle"), 1);
+    auto *badge =
+        label(version.isEmpty() ? "Unknown" : "v" + version, "versionTag");
+    badge->setWordWrap(false);
+    cells->addWidget(badge, 0, Qt::AlignVCenter);
+    auto *stateLabel = label("●  " + status, tone);
+    stateLabel->setObjectName("releaseStatus");
+    stateLabel->setProperty("tone", tone);
+    stateLabel->setProperty("compact", retry ? "!" : newer ? "↑" : "●");
+    stateLabel->setToolTip(status);
+    stateLabel->setWordWrap(false);
+    stateLabel->setMinimumWidth(108);
+    cells->addWidget(stateLabel);
+    cells->addWidget(label("›", "connected"));
+    for (auto *cell : pick->findChildren<QLabel *>())
+      cell->setAttribute(Qt::WA_TransparentForMouseEvents);
+    list->addWidget(pick);
+
+    auto *frame = new QFrame;
+    frame->setObjectName("releaseInspector");
+    panels->addWidget(frame);
+    auto *panel = new QVBoxLayout(frame);
+    panel->setContentsMargins(0, 0, 0, 0);
+    panel->setSpacing(0);
+    panel->addWidget(new ReleaseBanner);
+    auto *details = new QVBoxLayout;
+    details->setContentsMargins(20, 16, 20, 14);
+    details->setSpacing(12);
+    panel->addLayout(details);
+    details->addWidget(
+        label(newer ? "●  UPDATE AVAILABLE" : "●  INSTALLED VERSION",
+              "overviewEyebrow"));
+    auto r = latest;
+    if (!newer && (updates.checking || latest.version != version)) {
+      r = {};
+      r.id = id;
+      r.version = version;
+      if (host || plugins.isBundled(id))
+        r.repository = "s1gh/RLOverlay";
+    }
+    const auto tag = r.version.isEmpty() ? QString() : "   v" + r.version;
+    details->addWidget(label(name + tag, "releaseHeading"));
+    if (newer)
+      details->addWidget(
+          label((version.isEmpty() ? QString()
+                                   : "Installed v" + version + "   ·   ") +
+                    r.repository,
+                "hint"));
+    QFile log(":/docs/changelog/" + r.tag() + ".md");
+    const bool bundled =
+        r.repository == "s1gh/RLOverlay" && log.open(QIODevice::ReadOnly);
+    const auto copy = bundled ? QString::fromUtf8(log.readAll()) : r.notes;
+    int lines = 0;
+    for (auto item : copy.split('\n', Qt::SkipEmptyParts)) {
+      item = item.trimmed();
+      if (item.isEmpty() || item.startsWith('#'))
+        continue;
+      if (item.startsWith("- ") || item.startsWith("* "))
+        item.remove(0, 2);
+      auto *point = row(details);
+      point->addWidget(label("•", "connected"), 0, Qt::AlignTop);
+      point->addWidget(
+          label(item.size() > 260 ? item.left(259) + "…" : item, "hint"), 1);
+      if (++lines == 4)
+        break;
+    }
+    if (!lines) {
+      if (!info.description.isEmpty())
+        details->addWidget(label(info.description, "hint"));
+      details->addWidget(
+          label("No release notes available for this version.", "hint"));
+    }
+    if (retry)
+      details->addWidget(label(updates.actionIssue, "updateIssue"));
+    const bool ready = host && !updates.ready.isEmpty();
+    if (newer && ready && !updates.busy())
+      details->addWidget(button(
+                             "Downloaded · Show file", "showUpdate",
+                             [path = updates.ready] {
+                               QDesktopServices::openUrl(QUrl::fromLocalFile(
+                                   QFileInfo(path).absolutePath()));
+                             },
+                             "quiet"),
+                         0, Qt::AlignLeft);
+    separator(details);
+    auto *bottom = row(details);
+    if (bundled || (!updates.checking && !latest.version.isEmpty() &&
+                    latest.version == r.version))
+      bottom->addWidget(notes(r, name));
+    bottom->addStretch();
+    if (newer) {
+      const QString verb = active && updates.busy()
+                               ? (ready ? "Installing…" : "Downloading…")
+                           : host  ? appAction()
+                           : retry ? "Retry"
+                                   : "Update";
+      auto *take = button(
+          verb, host ? "applyUpdate" : "update-" + id,
+          [&updates, r] {
+            if (r.id.isEmpty() && !updates.ready.isEmpty())
+              updates.installApp();
+            else
+              updates.download(r);
+          },
+          "primary");
+      take->setAccessibleName(verb + " " + name + " to version " + r.version);
+      take->setEnabled(!updates.busy());
+      bottom->addWidget(take);
+    } else
+      bottom->addWidget(label("●  " + status, tone));
+
+    pick->setChecked(key == initial);
+    frame->setVisible(pick->isChecked());
+    QObject::connect(pick, &QPushButton::toggled, frame,
+                     [frame, key, &selection](bool on) {
+                       if (on)
+                         selection = key;
+                       frame->setVisible(on);
+                     });
+  };
+  component({});
+  for (auto it = installed.begin(); it != installed.end(); ++it)
+    component(it.key());
+  panels->addStretch();
   if (!available.isEmpty()) {
     content->addSpacing(4);
     content->addWidget(label("AVAILABLE PLUGINS", "section"));
     auto *catalog = group(content, "availableReleases");
-    for (const auto &r : available)
-      releaseRow(catalog, r, true);
+    for (const auto &r : available) {
+      auto *line = entry(catalog, symbol(Symbol::Package, theme), 16);
+      auto *copy = new QVBoxLayout;
+      copy->addWidget(elidedLabel(r.id + "   v" + r.version, "releaseName"));
+      copy->addWidget(elidedLabel(r.repository, "hint"));
+      const bool active = action.id == r.id;
+      if (active && !updates.actionIssue.isEmpty())
+        copy->addWidget(label(updates.actionIssue, "updateIssue"));
+      line->addLayout(copy, 1);
+      line->addWidget(notes(r, r.id));
+      const QString verb = !active          ? "Install"
+                           : updates.busy() ? "Downloading…"
+                                            : "Retry";
+      auto *take = button(verb, "update-" + r.id, [install, r] { install(r); });
+      take->setAccessibleName(verb + " " + r.id);
+      take->setEnabled(!updates.busy());
+      line->addWidget(take);
+    }
   }
 }

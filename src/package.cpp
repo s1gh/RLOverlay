@@ -30,7 +30,7 @@ bool allowedFile(const QString &name) {
   for (const auto &part : parts)
     if (!portable(part))
       return false;
-  return name == "plugin.json" || name == "main.lua" || name == "style.qss" ||
+  return name == "plugin.json" || name == "overview.json" || name == "main.lua" || name == "style.qss" ||
          name == "LICENSE" || name == "LICENSE.txt" || name.endsWith(".svg");
 }
 } // namespace
@@ -83,6 +83,12 @@ QString PluginPackage::validate() {
   version = manifest.spec.value("version").toString();
   if (!validId(id) || !validVersion(version))
     return "A package requires a lowercase id and version X.Y.Z";
+  if (files.contains("overview.json")) {
+    const auto error = manifest.overview.parse(files.value("overview.json"), manifest,
+        [this](const QString &name) { return files.value(name.toLatin1()); });
+    if (!error.isEmpty())
+      return "overview.json: " + error;
+  }
   if (!files.contains("main.lua") || !files.contains("style.qss"))
     return "Missing main.lua or style.qss";
   return {};
