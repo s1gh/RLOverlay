@@ -32,10 +32,11 @@
     },
     {
       "id": "scoreboard",
-      "version": "1.2.0",
+      "version": "1.3.0",
       "api": 1,
+      "minCore": "0.1.22",
       "repository": "s1gh/RLOverlay",
-      "sha256": "0c0a4367b356cb45fb0cd076450de799cea0c5636112d435e792c34fc4620755"
+      "sha256": "7e4898b05d096fb87bdb009a69be231ecf3f8b597b129bb089ba98cfedb8f861"
     },
     {
       "id": "session",
