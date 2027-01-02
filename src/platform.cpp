@@ -2,6 +2,7 @@
 #include <QApplication>
 #include <QDynamicPropertyChangeEvent>
 #include <QScreen>
+#include <QMouseEvent>
 #include <QWindow>
 #ifdef Q_OS_WIN
 #include <QPainter>
@@ -41,6 +42,33 @@ static bool setLayerKeyboardExclusive(QWidget &widget, bool exclusive) {
   Q_UNUSED(exclusive)
 #endif
   return false;
+}
+
+QWidget *PanelSurface::targetAt(QPoint pos) {
+  // Ignored events can bubble up from the console or Settings.
+  if (!hudTarget || childAt(pos) || property("menuClickThrough").toBool())
+    return nullptr;
+  return hudTarget(pos);
+}
+
+void PanelSurface::mouseMoveEvent(QMouseEvent *event) {
+  auto *target = targetAt(event->position().toPoint());
+  const auto shape = target ? target->cursor().shape() : Qt::ArrowCursor;
+  if (cursor().shape() != shape)
+    setCursor(shape);
+  QWidget::mouseMoveEvent(event);
+}
+
+void PanelSurface::mousePressEvent(QMouseEvent *event) {
+  if (auto *target = targetAt(event->position().toPoint())) {
+    QMouseEvent press(QEvent::MouseButtonPress, target->rect().center(),
+                      event->globalPosition(), event->button(), event->buttons(),
+                      event->modifiers());
+    QApplication::sendEvent(target, &press);
+    event->accept();
+    return;
+  }
+  QWidget::mousePressEvent(event);
 }
 
 #ifdef Q_OS_WIN

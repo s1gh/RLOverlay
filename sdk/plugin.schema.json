@@ -58,6 +58,26 @@
       "minimum": 0,
       "maximum": 1000
     },
+    "designs": {
+      "type": "object",
+      "description": "Alternate proportional layouts keyed by non-default style choices. Omitted labels have no geometry.",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["width", "height", "boxes"],
+        "additionalProperties": false,
+        "properties": {
+          "width": { "type": "integer", "minimum": 1, "maximum": 2048 },
+          "height": { "type": "integer", "minimum": 1, "maximum": 1024 },
+          "boxes": {
+            "type": "object", "minProperties": 1,
+            "additionalProperties": {
+              "type": "array", "minItems": 4, "maxItems": 4,
+              "items": { "type": "integer", "minimum": 0 }
+            }
+          }
+        }
+      }
+    },
     "resizeMode": {
       "enum": [
         "responsive",

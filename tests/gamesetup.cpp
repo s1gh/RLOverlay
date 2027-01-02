@@ -198,6 +198,10 @@ int main(int argc, char **argv) {
     one->show();
     CHECK(!one->findChild<QListWidget *>("gameFiles")->isVisible());
     CHECK(!one->findChild<QPushButton *>("saveConnection")->isVisible());
+    advanced.setChecked(true);
+    CHECK(!one->findChild<QPushButton *>("saveConnection")->isVisible());
+    CHECK(!one->findChild<QPushButton *>("restoreOptions")->isVisible());
+    advanced.setChecked(false);
     auto *enable = one->findChild<QPushButton *>("applyGame");
     CHECK(enable->isVisible() && enable->text() == "Enable live stats");
     CHECK(!one->findChild<QLabel *>("setupDetail")->text().contains("49124"));
@@ -222,14 +226,19 @@ int main(int argc, char **argv) {
   auto *save = panel->findChild<QPushButton *>("saveConnection");
   auto *applyGame = panel->findChild<QPushButton *>("applyGame");
   auto *undo = panel->findChild<QPushButton *>("restoreGame");
-  CHECK(path->text() == windows[1].file);
+  auto *more = panel->findChild<QPushButton *>("restoreOptions");
+  CHECK(path->text() == windows[1].file && save->isVisible());
   path->setText(home + "/Custom Epic");
   port->setText("65536");
   save->click();
   CHECK(!load(prefs).seen);
   port->setText("50111");
   save->click();
-  CHECK(reconnected == 50111);
+  CHECK(reconnected == 50111 && !save->isVisible());
+  port->setText("50112");
+  CHECK(save->isVisible());
+  port->setText("50111");
+  CHECK(!save->isVisible());
   auto saved = load(prefs);
   CHECK(saved.seen && saved.path == home + "/Custom Epic" + ini &&
         saved.port == 50111);
@@ -242,7 +251,8 @@ int main(int argc, char **argv) {
   port->setText("50100");
   emit port->editingFinished();
   applyGame->click();
-  CHECK(inspect(saved.path, 50100).ready && !undo->isHidden());
+  CHECK(inspect(saved.path, 50100).ready && !save->isVisible());
+  CHECK(more->isVisible() && !undo->isVisible());
   CHECK(!applyGame->isEnabled());
   CHECK(panel->findChild<QLabel *>("configuredRate")
             ->text()
@@ -251,9 +261,31 @@ int main(int argc, char **argv) {
   emit port->editingFinished();
   applyGame->click();
   CHECK(inspect(saved.path, 50101).ready);
+  panel->resize(620, 500);
+  QCoreApplication::processEvents();
+  const auto height = panel->heightForWidth(panel->width());
+  const auto position = more->pos();
+  auto checkStable = [&] {
+    QCoreApplication::processEvents();
+    CHECK(height > 0 && panel->heightForWidth(panel->width()) == height);
+    CHECK(more->pos() == position);
+  };
+  more->click();
+  checkStable();
+  CHECK(undo->isVisible());
+  CHECK(!panel->findChild<QLabel *>("configuredRate")->isVisible());
+  undo->click();
+  checkStable();
+  CHECK(undo->isChecked());
+  more->click();
+  checkStable();
+  CHECK(panel->findChild<QLabel *>("configuredRate")->isVisible());
+  CHECK(!undo->isVisible() && !undo->isChecked());
+  more->click();
   undo->click();
   CHECK(inspect(saved.path, 50101).ready);
   undo->click();
   CHECK(inspect(saved.path, 50101).original == section);
+  CHECK(!more->isVisible() && !undo->isVisible() && c.port == 50101);
   CHECK(inspect(root + ini, 49124).original == section);
 }

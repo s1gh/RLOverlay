@@ -15,6 +15,8 @@ void Plugin::renderArt() {
     auto *art = it.key();
     if (!bounds.contains(art))
       art->setGeometry(rect());
+    if (art->size().isEmpty())
+      continue;
     const auto source =
         variant ? variant->art.value(art, it.value()) : it.value();
     QSvgRenderer renderer(source.bytes);
@@ -149,9 +151,28 @@ double Plugin::layoutScale() const {
                   double(height()) / design.height());
 }
 
+// Alternate designs share live labels, event subscriptions and match storage.
+// The default choice keeps the original responsive breakpoints.
+bool Plugin::selectDesign() {
+  if (designs.isEmpty())
+    return false;
+  const auto name = settings.value("style").toString();
+  const auto it = designs.constFind(name);
+  const auto *next = it == designs.cend() ? nullptr : &it.value();
+  if (design == next)
+    return false;
+  design = next;
+  panel->setProperty("design", name);
+  original.setSize(design ? design->size : baseSize);
+  resizeMode = design ? ResizeMode::Proportional : baseMode;
+  return true;
+}
+
 void Plugin::selectLayout() {
   const double aspect = double(width()) / height();
   variant = nullptr;
+  if (design)
+    return;
   if (aspect < portrait.threshold)
     variant = &portrait;
   else if (aspect < compact.threshold)
@@ -161,7 +182,7 @@ void Plugin::selectLayout() {
 }
 
 void Plugin::reflow() {
-  if (layout.isEmpty())
+  if (design || layout.isEmpty())
     return;
   QSet<QString> collapsed;
   for (auto *label : labels)
@@ -172,6 +193,12 @@ void Plugin::reflow() {
 }
 
 QRect Plugin::labelBounds(QLabel *label) const {
+  if (design) {
+    const auto box = design->boxes.value(label->objectName());
+    const auto scale = layoutScale();
+    return QRectF(box.x() * scale, box.y() * scale, box.width() * scale,
+                  box.height() * scale).toRect();
+  }
   if (!layoutBoxes.isEmpty()) {
     const auto box = layoutBoxes.constFind(label->objectName());
     if (box != layoutBoxes.cend())
@@ -263,8 +290,8 @@ void Plugin::applyStyle() {
   panel->setStyleSheet(scaledStyle(sheet, layoutScale()));
 }
 
-void Plugin::resizeContent(QSize next) {
-  if (size() == next)
+void Plugin::resizeContent(QSize next, bool force) {
+  if (!force && size() == next)
     return;
   setFixedSize(next);
   selectLayout();

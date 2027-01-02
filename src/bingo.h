@@ -1,6 +1,8 @@
 #pragma once
 #include "api.h"
+#include <QElapsedTimer>
 #include <QJsonArray>
+#include <QSet>
 #include <QQueue>
 #include <QTimer>
 #include <QWebSocket>
@@ -36,6 +38,9 @@ public:
     return ready && supportsRematch() && pending.isEmpty();
   }
   void observe(const Profile &profile, const QList<Event> &batch);
+  bool needsRespawns() const {
+    return playing() && !finished() && detectors.contains("respawnGoal");
+  }
   bool active() const { return !opening.isEmpty(); }
   bool playing() const;
   bool finished() const { return !board.value("winner").toString().isEmpty(); }
@@ -74,7 +79,20 @@ private:
   QJsonObject totals;
   QHash<QString, int> detectors;
   QJsonArray detected;
-  bool trailedByTwo = false;
+  struct Play {
+    QElapsedTimer kickoff, rebound, zeroTouch;
+    QSet<QString> teammates;
+    int respawnTouches = -1;
+    bool directKickoff = false, saved = false, shot = false;
+    bool shotBeforeDemo = false, tookRebound = false;
+  } play;
+  struct MatchHistory {
+    bool trailedByTwo = false, lateDeficit = false;
+    QElapsedTimer lateGoal, equalized, demo;
+    QString victim;
+  } history;
+  void mark(const QString &key);
+  void trackPlay(const Api &api, const Event &event);
   void detectPlays(const Api &api, const QList<Event> &batch, bool won);
   QQueue<QJsonObject> pending;
   int player = -1, sequence = 0, delay = 1000;

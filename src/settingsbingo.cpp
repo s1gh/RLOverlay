@@ -423,6 +423,7 @@ void Settings::bingoPage(QVBoxLayout *body, QHBoxLayout *actions,
   const QStringList levels{"casual", "standard", "challenging"};
   client.showActivity = saved.value("activity", true).toBool();
   client.claimAlerts = saved.value("claimAlerts", true).toBool();
+  app.bingoConsoleClicks = saved.value("consoleClicks", false).toBool();
   auto initial = plugin.settings;
   initial["room.playlist"] =
       QString::number(qBound(0, saved.value("playlist", 1).toInt(), 2) + 1);
@@ -773,6 +774,20 @@ void Settings::bingoPage(QVBoxLayout *body, QHBoxLayout *actions,
   body->addWidget(room);
   auto *status = label({}, "waiting");
   body->addWidget(status);
+  auto *clicks = button(" Click HUD tiles with the console open",
+                        "bingoConsoleClicks", {}, "switch");
+  clicks->setCheckable(true);
+  clicks->setIcon(switchIcon(theme));
+  clicks->setIconSize({36, 20});
+  clicks->setToolTip("Open the RLOverlay console during a match to mark visible "
+                     "Bingo tiles. Close the console to return to play.");
+  body->addWidget(clicks, 0, Qt::AlignLeft);
+  connect(clicks, &QPushButton::clicked, clicks, [this, file, &client](bool on) {
+    app.bingoConsoleClicks = on;
+    QSettings(file, QSettings::IniFormat).setValue("consoleClicks", on);
+    if (client.changed)
+      client.changed();
+  });
   body->addStretch();
   bingoUpdate = [=, this, &client, showingCard = false,
                  complete = false]() mutable {
@@ -792,6 +807,7 @@ void Settings::bingoPage(QVBoxLayout *body, QHBoxLayout *actions,
     lobby->setVisible(waiting);
     const auto roomName = mode < 0 ? QString("Bingo") : titles[mode] + " room";
     copy->setVisible(waiting);
+    clicks->setChecked(app.bingoConsoleClicks);
     alerts->setChecked(client.claimAlerts);
     alerts->setVisible(!solo && client.playing() && !client.finished() && client.showActivity);
     const auto roster = state.value("players").toArray();

@@ -110,6 +110,13 @@ void separator(QBoxLayout *box) {
   box->addWidget(line);
 }
 
+void restoreDefaults(QVBoxLayout *body, const QString &id,
+                     std::function<void()> reset) {
+  separator(body);
+  body->addWidget(button("Restore defaults", id, std::move(reset), "quiet"),
+                  0, Qt::AlignLeft);
+}
+
 // On wide screens leave the controls at a comfortable working width. The
 // preview can disappear while resizing without discarding an edited shortcut.
 QVBoxLayout *editorWithPreview(QVBoxLayout *body, QWidget *preview) {

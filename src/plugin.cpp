@@ -1,4 +1,5 @@
 #include "plugin.h"
+#include "bingotile.h"
 #include "events.h"
 #include "hudlabel.h"
 #include "manifest.h"
@@ -186,7 +187,10 @@ Plugin::Plugin(const QString &path, Api &game, bool allowCommands,
                             : "plugin.json: Duplicate label id " + key;
       return;
     }
-    auto *label = new HudLabel(panel, obj["elide"].toBool());
+    const bool elide = obj["elide"].toBool();
+    HudLabel *label = id == "bingo" && key.startsWith("cell")
+                          ? new BingoTile(panel, elide)
+                          : new HudLabel(panel, elide);
     label->setObjectName(key);
     label->setProperty("fadeMs",
                        qBound(0, obj["fadeMs"].toInt(duration), 1000));
@@ -248,13 +252,41 @@ Plugin::Plugin(const QString &path, Api &game, bool allowCommands,
     error = "plugin.json: Expected at least one label";
     return;
   }
-  reflow();
-  for (auto *label : labels)
-    placeLabel(label);
-  renderArt();
+  baseSize = original.size();
+  baseMode = resizeMode;
+  const auto alternatives = spec.value("designs").toObject();
+  for (auto it = alternatives.begin(); it != alternatives.end(); ++it) {
+    const auto name = it.key();
+    const auto data = it.value().toObject();
+    auto &item = designs[name];
+    item.size =
+        QSize(data.value("width").toInt(), data.value("height").toInt());
+    const auto boxes = data.value("boxes").toObject();
+    if (!options.value("style").choices.contains(name) ||
+        name == defaults.value("style") || item.size.isEmpty() ||
+        item.size.width() > 2048 || item.size.height() > 1024 ||
+        boxes.isEmpty()) {
+      error = "plugin.json: Invalid style design " + name;
+      return;
+    }
+    for (auto box = boxes.begin(); box != boxes.end(); ++box) {
+      const auto key = box.key();
+      const auto a = box.value().toArray();
+      if (!labels.contains(key) || a.size() != 4 || a[0].toInt(-1) < 0 ||
+          a[1].toInt(-1) < 0 || a[2].toInt() <= 0 || a[3].toInt() <= 0 ||
+          a[0].toInt() > item.size.width() - a[2].toInt() ||
+          a[1].toInt() > item.size.height() - a[3].toInt()) {
+        error = "plugin.json: Invalid " + name + " box for " + key;
+        return;
+      }
+      item.boxes.insert(
+          key, QRect(a[0].toInt(), a[1].toInt(), a[2].toInt(), a[3].toInt()));
+    }
+  }
+  selectDesign();
+  resizeContent(original.size(), true);
   if (!error.isEmpty())
     return;
-  applyStyle();
   panel->ensurePolished();
   loadScript(code);
   for (const auto &control : overview.controls)
@@ -290,10 +322,15 @@ bool Plugin::deliver(const QString &event, const QJsonObject &payload,
                      bool animate) {
   if (!error.isEmpty())
     return false;
-  if (event == "SettingsChanged" && style.contains("{{"))
-    applyStyle();
-  auto refs = handlers.constFind(event);
   bool changed = false;
+  if (event == "SettingsChanged") {
+    if (selectDesign()) {
+      resizeContent(original.size(), true);
+      changed = true;
+    } else if (style.contains("{{"))
+      applyStyle();
+  }
+  auto refs = handlers.constFind(event);
   if (refs != handlers.cend())
     for (int ref : refs.value()) {
       ++callbacks;

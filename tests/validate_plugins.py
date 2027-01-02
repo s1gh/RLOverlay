@@ -36,6 +36,11 @@ with tempfile.TemporaryDirectory() as temporary:
     ]:
         spec.write_text(json.dumps({**valid, **change}))
         check(widget, message)
+    style = {"style": {"default": "Basic", "choices": ["Basic", "Small"]}}
+    for key, box in [("absent", [0, 0, 10, 10]), ("blue", [0, 0, 51, 10])]:
+        small = {"width": 50, "height": 30, "boxes": {key: box}}
+        spec.write_text(json.dumps({**valid, "settings": style, "designs": {"Small": small}}))
+        check(widget, "Invalid Small box")
     spec.write_text(json.dumps(valid))
     script = widget / "main.lua"
     script.write_text('rl.on("Loaded", function() return {blue = {txet = "Hi"}} end)')

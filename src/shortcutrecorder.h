@@ -1,17 +1,17 @@
 #pragma once
 #include <QPushButton>
+#include <functional>
 
 class QLabel;
-class QLineEdit;
 
-// Recording edits the draft only. Apply uses the same validation as bind.
 class ShortcutRecorder final : public QPushButton {
 public:
-  ShortcutRecorder(QLineEdit *target, QLabel *notice, bool chat);
+  ShortcutRecorder(QLabel *notice, bool chat,
+                   std::function<void(QString)> save);
   void finish(const QString &value = {});
 
 private:
-  QLineEdit *input;
+  std::function<void(QString)> save;
   QLabel *message;
   const bool chatOnly;
   QString previous;

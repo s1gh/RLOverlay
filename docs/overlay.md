@@ -10,7 +10,7 @@
 | **F3** | Show or hide the entire HUD |
 | **F4** | Edit the layout or save your changes |
 
-To change a key, open **Shortcuts → Record**, press the new combination and click **Apply**. If nothing happens, focus Rocket League and check for a [shortcut conflict](reference.md#shortcuts).
+To change a key, select **Record** on the **Shortcuts** page and press the new combination. Valid recordings save immediately. Type a shortcut or clear the field to disable it. Press Enter or leave the field to save. If nothing happens, focus Rocket League and check for a [shortcut conflict](reference.md#shortcuts).
 
 ## Customize the HUD
 
@@ -33,8 +33,8 @@ To change a key, open **Shortcuts → Record**, press the new combination and cl
 Use the launcher or press **F2 → Settings** in game. Drag the bottom-right corner of the in-game panel to resize it. RLOverlay remembers the size. Double-click the corner to reset it.
 
 - **Plugins → Visibility** controls when each widget appears. For example, enable **Free Play** for Velocity. Disabling a plugin stops it entirely.
-- **HUD layout** saves presets. Choose **Competitive** for no animations, **Balanced** for up to 30 FPS or **Quality** for up to 60 FPS. The profile applies to all presets.
-- **Appearance** changes the theme and opacity of the console, settings and HUD. Widgets keep their own colors.
+- **HUD layout** saves presets. Under **Widget animations**, choose **Competitive** to turn animations off, **Balanced** for up to 30 FPS or **Quality** for up to 60 FPS. The same profile applies to every preset on every monitor.
+- **Appearance** sets the theme, console and settings opacity, and default HUD opacity. Scoreboard defaults to 100%. Adjust individual widgets in **Plugins → Visibility**.
 
 ## Game focus
 

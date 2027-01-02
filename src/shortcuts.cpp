@@ -48,7 +48,7 @@ struct Keys : QObject, QAbstractNativeEventFilter {
       if (b.key == "Bar") {
         const SHORT mapping = VkKeyScanW(L'|');
         if (mapping == -1) {
-          failed << b.text();
+          failed << b.display();
           continue;
         }
         key = LOBYTE(mapping);
@@ -67,7 +67,7 @@ struct Keys : QObject, QAbstractNativeEventFilter {
       if (RegisterHotKey(nullptr, i + 1, mods, key))
         registered << i + 1;
       else
-        failed << b.text();
+        failed << b.display();
     }
     const auto detail =
         failed.isEmpty()
@@ -145,7 +145,7 @@ ShortcutSwitch registerKeys(QObject &owner, const Bindings &keys,
       }
     }
     if (grabs.size() == before)
-      missing << b.text();
+      missing << b.display();
     free(codes);
   }
   xcb_key_symbols_free(symbols);
@@ -197,7 +197,7 @@ ShortcutSwitch registerKeys(QObject &owner, const Bindings &keys,
           const auto request =
               xcb_grab_key(c, 0, root, grab.mods | locks, grab.code,
                            XCB_GRAB_MODE_ASYNC, XCB_GRAB_MODE_ASYNC);
-          requests->keys.insert(request.sequence, keys[grab.id - 1].text());
+          requests->keys.insert(request.sequence, keys[grab.id - 1].display());
         }
       if (!missing.isEmpty())
         shortcutStatus = ShortcutStatus::registration(

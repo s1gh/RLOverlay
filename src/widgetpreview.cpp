@@ -17,7 +17,6 @@ WidgetPreview::WidgetPreview(Plugins &plugins, QString id,
   game.mode = "match";
   motion.setProfile(rendering);
   widget = plugins.makePreview(id, game, motion, this);
-  widget->setHudOpacity(look.widgetOpacity);
   setAccessibleName(widget->title + " preview");
   if (!widget->error.isEmpty())
     widget->hide();

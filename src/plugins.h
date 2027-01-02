@@ -2,6 +2,7 @@
 #include "plugin.h"
 #include <QDir>
 #include <QFutureWatcher>
+#include <QMutex>
 #include <QTemporaryDir>
 #include <memory>
 #include <optional>
@@ -33,7 +34,13 @@ public:
                                       Motion &animator,
                                       QWidget *parent = nullptr) const;
   QString setOption(const QString &id, const QString &key, const QString &text);
-  QString saveVisibility(const QString &id, const QJsonObject &overrides);
+  void setDefaultOpacity(int percent);
+  int defaultOpacity(const QString &id) const;
+  int opacity(const QString &id) const;
+  bool hasOpacityOverride(const QString &id) const;
+  QString saveOpacity(const QString &id, int percent);
+  QString saveVisibility(const QString &id, const QJsonObject &overrides,
+                         bool resetOpacity = false);
   QString resetOptions(const QString &id);
   QString load(QString id = {}, std::optional<bool> enable = {},
                bool clearStorage = false);
@@ -61,6 +68,7 @@ private:
   Motion &motion;
   QStringList allowed;
   QJsonObject document, saved;
+  int widgetOpacity = 95;
   QMap<QString, QString> persistenceOptions, failures;
   bool started = false;
   QMap<QString, PluginMemory> inactiveMemory;
@@ -68,6 +76,12 @@ private:
   void collectStorage();
   QJsonObject snapshot(const QJsonObject &config) const;
   bool writeConfig(const QJsonObject &config);
+  // Serialize only the final atomic replacement, not staging the JSON.
+  struct Publication {
+    QMutex mutex;
+    bool superseded = false;
+  } publication;
+  bool publishConfig(const QJsonObject &data);
   QFutureWatcher<bool> writer;
   bool writing = false;
   void finishWrite();

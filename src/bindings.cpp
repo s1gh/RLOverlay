@@ -52,6 +52,15 @@ QString Binding::text() const {
     tokens.last() = "Pipe";
   return tokens.join('+');
 }
+// Keep the on-disk names stable while showing the symbols on keycaps.
+QString Binding::display() const {
+  if (key != "Bar" && key != "Grave")
+    return text();
+  auto tokens = parts();
+  tokens.last() = key == "Bar" ? "|" : "`";
+  return tokens.join('+');
+}
+
 QString Binding::trigger() const {
   auto tokens = parts();
   tokens.removeLast();
@@ -110,7 +119,7 @@ static QString validate(const Bindings &keys, const QString &changed = {}) {
       continue;
     if (binding.name.startsWith("chat") && !binding.validForChat())
       return "Use an unmodified function key (F1–F24) for chat.";
-    const auto shortcut = binding.text();
+    const auto shortcut = binding.display();
     if (used.contains(shortcut)) {
       const auto owner =
           binding.name == changed ? used.value(shortcut) : binding.description;
@@ -143,7 +152,7 @@ ShortcutSettings::ShortcutSettings(QString file) : path(std::move(file)) {
 QString ShortcutSettings::list() const {
   QStringList lines;
   for (const auto &binding : keys)
-    lines << binding.name + "\t" + binding.text();
+    lines << binding.name + "\t" + binding.display();
   return lines.join('\n');
 }
 
@@ -153,7 +162,7 @@ ShortcutSettings::arguments(const QStringList &words) const {
   if (words.size() == 1) {
     values["reset"] = "Restore default shortcuts";
     for (const auto &binding : keys)
-      values[binding.name] = binding.description + " (" + binding.text() + ")";
+      values[binding.name] = binding.description + " (" + binding.display() + ")";
   } else if (words.size() == 2) {
     for (const auto &binding : keys) {
       if (words[1] != binding.name)
@@ -163,11 +172,11 @@ ShortcutSettings::arguments(const QStringList &words) const {
         values[""] = "F1–F24";
         return values;
       }
-      values["Pipe"] = "Vertical bar (|)";
-      values["Grave"] = "Backtick";
+      values["|"] = "Vertical bar";
+      values["`"] = "Backtick";
       values[""] = "F1–F24 or a combination such as Alt+K";
       if (!binding.key.isEmpty())
-        values[binding.text()] = "Current shortcut";
+        values[binding.display()] = "Current shortcut";
     }
   }
   return values;
@@ -184,7 +193,7 @@ QString ShortcutSettings::change(const QString &args) {
       return "Use bind console, bind overlay, bind edit, bind chat1–chat3 or "
              "bind reset.";
     if (!it->parse(args.section(' ', 1)))
-      return "Use Alt+K, Alt+1, F2, Grave, Pipe (|) or off.";
+      return "Use Alt+K, Alt+1, F2, `, | or off.";
   }
   auto error = validate(next, args.section(' ', 0, 0));
   if (!error.isEmpty())

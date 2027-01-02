@@ -1,0 +1,2 @@
+- Choose between Goal Ribbon, Pinstripe, Pit Wall, Ticket and Floodlight in the Scoreboard overview. Goal Ribbon remains the default.
+- Switching designs keeps the current score, clock and recorded goals.

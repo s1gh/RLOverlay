@@ -7,6 +7,7 @@
 #include <QListWidget>
 #include <QPushButton>
 #include <QSettings>
+#include <QStackedLayout>
 #include <QStandardPaths>
 #include <QStyle>
 #include <QVBoxLayout>
@@ -177,18 +178,33 @@ QWidget *view(const QString &file, Connection &connection,
   ports->addWidget(port);
   fields->addLayout(ports);
   advancedBody->addLayout(fields);
+  // Keep the player card below the form at the same size during disclosure.
+  auto *messages = new QStackedLayout;
+  // The stack shows its first label immediately, so attach it first.
+  advancedBody->addLayout(messages);
   auto *rate = label({}, "configuredRate");
-  advancedBody->addWidget(rate);
-  auto *actions = new QHBoxLayout;
-  auto *saveOnly = new QPushButton("Save overlay only");
+  auto *warning = label("Restoring may turn off live stats. RLOverlay keeps "
+                        "its current port.");
+  auto *confirm = label("Replace the game configuration with the backup? "
+                        "Restart Rocket League afterward.");
+  messages->addWidget(rate);
+  messages->addWidget(warning);
+  messages->addWidget(confirm);
+  auto *saveOnly = new QPushButton("Save connection settings");
   saveOnly->setObjectName("saveConnection");
-  auto *undo = new QPushButton("Restore backup");
+  advancedBody->addWidget(saveOnly, 0, Qt::AlignLeft);
+  auto *actions = new QHBoxLayout;
+  advancedBody->addLayout(actions);
+  auto *more = new QPushButton("Advanced options ▸");
+  more->setObjectName("restoreOptions");
+  more->setCheckable(true);
+  actions->addWidget(more);
+  auto *undo = new QPushButton("Restore original game configuration");
   undo->setObjectName("restoreGame");
   undo->setCheckable(true);
-  actions->addWidget(saveOnly);
-  actions->addStretch();
   actions->addWidget(undo);
-  advancedBody->addLayout(actions);
+  actions->addStretch();
+  undo->hide();
   auto *result = label({}, "result");
   body->addWidget(result);
   result->hide();
@@ -197,6 +213,25 @@ QWidget *view(const QString &file, Connection &connection,
     result->setText(text);
     result->show();
   };
+  QObject::connect(more, &QPushButton::toggled, panel, [=](bool open) {
+    more->setText(open ? "Advanced options ▾" : "Advanced options ▸");
+    messages->setCurrentWidget(open ? warning : rate);
+    undo->setVisible(open);
+    if (!open && undo->isChecked()) {
+      undo->setChecked(false);
+      undo->setText("Restore original game configuration");
+    }
+  });
+  // An automatically selected installation is the initial value, not an edit.
+  auto updateSave = [=, &connection] {
+    const bool changed =
+        path->text().trimmed() != path->property("savedPath").toString() ||
+        port->text().toInt() != connection.port;
+    saveOnly->setVisible(changed);
+    saveOnly->setEnabled(port->hasAcceptableInput());
+  };
+  QObject::connect(path, &QLineEdit::textChanged, panel, updateSave);
+  QObject::connect(port, &QLineEdit::textChanged, panel, updateSave);
   auto selected = [path] {
     auto text = path->text().trimmed();
     if (text.startsWith("~/"))
@@ -206,9 +241,9 @@ QWidget *view(const QString &file, Connection &connection,
   auto refresh = [=, &connection] {
     const auto number = port->text().toInt();
     auto plan = inspect(selected(), number);
-    undo->setChecked(false);
-    undo->setText("Restore backup");
-    undo->setVisible(plan.canRestore);
+    more->setChecked(false);
+    more->setVisible(plan.canRestore);
+    updateSave();
     result->hide();
     const bool validPort = number >= 1 && number <= 65535;
     const bool missing = plan.file.isEmpty();
@@ -229,7 +264,7 @@ QWidget *view(const QString &file, Connection &connection,
             : "Leave the path empty to save only the overlay port.");
     if (!validPort) {
       status->setText("Check the connection port");
-      detail->setText("Enter a port from 1 to 65535 in Advanced settings.");
+      detail->setText("Enter a port from 1 to 65535 in Connection settings.");
     } else if (missing) {
       status->setText("Find Rocket League");
       detail->setText(
@@ -252,7 +287,7 @@ QWidget *view(const QString &file, Connection &connection,
         detail->setText(
             number == connection.port
                 ? "Live stats are enabled for this installation."
-                : "Save the new overlay port in Advanced settings to connect.");
+                : "Save the new overlay port in Connection settings to connect.");
       } else {
         status->setText(launcher.isEmpty()
                             ? "Enable live stats"
@@ -280,12 +315,12 @@ QWidget *view(const QString &file, Connection &connection,
   QObject::connect(path, &QLineEdit::textEdited, panel,
                    [list] { list->setCurrentRow(-1); });
   auto editing = [=] {
-    undo->setChecked(false);
-    undo->hide();
+    more->setChecked(false);
+    more->hide();
     result->hide();
     status->setProperty("ready", false);
     status->setText("Review connection settings");
-    detail->setText("Save overlay only keeps your game settings unchanged.");
+    detail->setText("Saving connection settings leaves game files unchanged.");
     rate->clear();
     applyButton->setVisible(true);
     applyButton->setEnabled(true);
@@ -319,6 +354,7 @@ QWidget *view(const QString &file, Connection &connection,
       return report(editGame ? "Game settings applied, but the overlay "
                                "settings could not be saved."
                              : "Could not save overlay settings.");
+    path->setProperty("savedPath", target);
     port->setModified(false);
     path->setModified(false);
     refresh();
@@ -337,9 +373,9 @@ QWidget *view(const QString &file, Connection &connection,
   QObject::connect(undo, &QPushButton::clicked, panel, [=](bool confirming) {
     if (confirming) {
       undo->setText("Confirm restore");
-      return report("Restore the original game file? The overlay port will "
-                    "stay unchanged.");
+      return messages->setCurrentWidget(confirm);
     }
+    undo->setText("Restore original game configuration");
     auto error = restore(inspect(selected(), port->text().toInt()));
     refresh();
     if (!error.isEmpty())
@@ -347,6 +383,8 @@ QWidget *view(const QString &file, Connection &connection,
     report("Original configuration restored. Restart Rocket League.", true);
   });
   refresh();
+  path->setProperty("savedPath", path->text());
+  updateSave();
   return panel;
 }
 

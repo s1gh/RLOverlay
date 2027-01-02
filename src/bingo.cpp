@@ -382,19 +382,166 @@ Bingo::Action Bingo::actionFor(int index) const {
   return board.value("canCorrect").toBool() ? Action::Correct : Action::None;
 }
 
+void Bingo::mark(const QString &key) {
+  const int index = detectors.value(key, -1);
+  if (index >= 0 && !detected.contains(index))
+    detected.append(index);
+}
+
+static bool recent(const QElapsedTimer &timer, int ms) {
+  return timer.isValid() && timer.elapsed() <= ms;
+}
+
+static QString participant(const QJsonObject &player) {
+  const auto id = player.value("id").toString();
+  if (!id.isEmpty())
+    return id;
+  if (player.value("isBot").toBool() && player.contains("shortcut"))
+    return "bot:" + player.value("shortcut").toVariant().toString();
+  return {};
+}
+
+void Bingo::trackPlay(const Api &api, const Event &event) {
+  const auto &name = event.name;
+  const auto &data = event.data;
+  const auto game = api.state.value("Game").toObject();
+  const auto seconds = game.value("TimeSeconds").toDouble(-1);
+  const bool overtime = game.value("bOvertime").toBool();
+  const bool regulation = game.value("bOvertime") == false;
+  const bool empty = api.me.value("Boost") == 0;
+  const auto player = data.value("player").toObject();
+  const bool mine = player.value("isMe").toBool();
+
+  if (name == "RoundStarted" || name == "CountdownStarted") {
+    play = {};
+    history.lateGoal.invalidate();
+    history.equalized.invalidate();
+    history.demo.invalidate();
+    if (name == "RoundStarted")
+      play.kickoff.start();
+  } else if (name == "PlayerDemolished") {
+    const auto victim = data.value("victim").toObject();
+    if (victim.value("isMe").toBool()) {
+      if (recent(play.kickoff, 3000))
+        mark("kickoffDemo");
+      play.shotBeforeDemo = play.shot;
+      play.respawnTouches = -1;
+    } else if (data.value("attacker").toObject().value("isMe").toBool() &&
+               victim.value("isOpponent").toBool()) {
+      const auto id = participant(victim);
+      if (!id.isEmpty()) {
+        if (recent(history.demo, 3000) && history.victim != id)
+          mark("doubleDemo");
+        history.victim = id;
+        history.demo.start();
+      }
+    }
+  } else if (name == "PlayerRespawned" && mine) {
+    play.respawnTouches = 0;
+  } else if (name == "Shot" && mine) {
+    play.shot = true;
+  } else if (name == "Save" || name == "EpicSave") {
+    play.saved = mine;
+    play.tookRebound = false;
+    play.rebound.invalidate();
+    if (mine && empty)
+      mark("zeroBoostSave");
+    if (player.value("isOpponent").toBool())
+      play.rebound.start();
+  } else if (name == "BallHit") {
+    // FirstTouch follows the same BallHit. Count each collision only once.
+    play.directKickoff = false;
+    const auto people = data.value("players").toArray();
+    bool local = false, interrupted = people.isEmpty();
+    for (const auto &entry : people) {
+      const auto who = entry.toObject();
+      if (who.value("isMe").toBool())
+        local = true;
+      else if (const auto id = participant(who);
+               who.value("isTeammate").toBool() && !id.isEmpty())
+        play.teammates.insert(id);
+      else
+        interrupted = true;
+    }
+    if (interrupted)
+      play.teammates.clear();
+    if (!local || people.size() != 1) {
+      play.saved = false;
+      play.rebound.invalidate();
+      play.tookRebound = false;
+    }
+    if (people.isEmpty()) {
+      play.shot = play.shotBeforeDemo = false;
+      play.respawnTouches = -1;
+    }
+    if (local) {
+      play.shot = play.shotBeforeDemo = false;
+      if (play.respawnTouches >= 0)
+        ++play.respawnTouches;
+      play.tookRebound = recent(play.rebound, 3000);
+      if (regulation && seconds == 0)
+        play.zeroTouch.start();
+    }
+  } else if (name == "FirstTouch") {
+    for (const auto &entry : data.value("players").toArray())
+      if (entry.toObject().value("isMe").toBool())
+        play.directKickoff = true;
+  } else if (name == "StateUpdated" && api.phase == "live" && regulation &&
+             seconds == 0 && play.zeroTouch.isValid() &&
+             play.zeroTouch.elapsed() >= 500) {
+    mark("keepUp");
+  } else if (name == "ScoreEqualized") {
+    // Score and goal packets arrive in either order.
+    history.equalized.start();
+    if (recent(history.lateGoal, 1000))
+      mark("lateEqualizer");
+  } else if (name == "GoalScored") {
+    if (data.value("scorer").toObject().value("isMe").toBool()) {
+      const auto duration = data.value("roundSeconds").toDouble(-1);
+      if (duration >= 0 && duration <= 5)
+        mark("quickGoal");
+      if (regulation && seconds >= 0 && seconds < 10) {
+        history.lateGoal.start();
+        if (recent(history.equalized, 1000))
+          mark("lateEqualizer");
+        if (seconds == 0)
+          mark("zeroSecondGoal");
+      }
+      if (overtime && seconds >= 60)
+        mark("lateOtGoal");
+      if (empty)
+        mark("zeroBoostGoal");
+      if (play.saved)
+        mark("saveGoal");
+      if (play.shotBeforeDemo)
+        mark("postDemoGoal");
+      if (play.respawnTouches == 1)
+        mark("respawnGoal");
+      if (play.directKickoff) {
+        mark("kickoffGoal");
+        if (overtime)
+          mark("otKickoffGoal");
+      }
+      if (play.tookRebound && recent(play.rebound, 3000))
+        mark("rebound");
+      if (play.teammates.size() >= 2)
+        mark("teamGoal");
+    }
+    play = {};
+  }
+}
+
 // Only send card indices. Names, player IDs and event payloads stay local.
 void Bingo::detectPlays(const Api &api, const QList<Event> &batch, bool won) {
-  auto mark = [this](const QString &key) {
-    const int index = detectors.value(key, -1);
-    if (index >= 0 && !detected.contains(index))
-      detected.append(index);
-  };
   static const QHash<QString, QString> personal{{"AerialGoal", "aerial"},
                                                 {"PoolShot", "poolShot"},
+                                                {"LongGoal", "longGoal"},
                                                 {"BackwardsGoal", "backwards"},
                                                 {"MVP", "mvp"},
                                                 {"EpicSave", "epicSave"}};
   for (const auto &event : batch) {
+    if (!event.name.startsWith("raw."))
+      trackPlay(api, event);
     const auto &data = event.data;
     auto mine = [&](const QString &key) {
       return data.value(key).toObject().value("isMe").toBool();
@@ -431,6 +578,10 @@ void Bingo::detectPlays(const Api &api, const QList<Event> &batch, bool won) {
     } else if (personal.contains(event.name) && mine("player"))
       mark(personal.value(event.name));
   }
+  if (won && history.trailedByTwo)
+    mark("comebackWin");
+  if (won && history.lateDeficit)
+    mark("lateWin");
   const int side = api.me.value("TeamNum").toInt(-1);
   if (side != 0 && side != 1)
     return;
@@ -446,15 +597,20 @@ void Bingo::detectPlays(const Api &api, const QList<Event> &batch, bool won) {
   }
   if (us < 0 || them < 0)
     return;
+  const auto game = api.state.value("Game").toObject();
+  const double seconds = game.value("TimeSeconds").toDouble(-1);
+  if (them > us && game.value("bOvertime") == false && seconds >= 0 &&
+      seconds <= 60 && api.phase == "live")
+    history.lateDeficit = true;
   if (them - us >= 2)
-    trailedByTwo = true;
-  if (trailedByTwo && us == them && us >= 2)
+    history.trailedByTwo = true;
+  if (history.trailedByTwo && us == them && us >= 2)
     mark("comeback");
   if (qMax(us, them) == 7 && qMin(us, them) == 1)
     mark("sevenOne");
   if (us == 7 && them == 1)
     mark("leadSevenOne");
-  if (won && them == 0 && us > 0 && !trailedByTwo)
+  if (won && them == 0 && us > 0 && !history.trailedByTwo)
     mark("shutout");
 }
 
@@ -470,7 +626,8 @@ void Bingo::observe(const Profile &profile, const QList<Event> &batch) {
       if (!id.isEmpty() && id != match) {
         match = id;
         account = api.player;
-        trailedByTwo = false;
+        history = {};
+        play = {};
         detected = {};
         totals = {};
       }
@@ -480,11 +637,13 @@ void Bingo::observe(const Profile &profile, const QList<Event> &batch) {
   }
   if (match.isEmpty() || profile.matchId() != match || api.player != account ||
       api.mode != "match" || !api.onTeam || api.spectating ||
-      api.historyReplay || api.phase == "replay" || api.me.isEmpty())
+      api.historyReplay || api.phase == "replay" || api.me.isEmpty() ||
+      (api.state.value("Game").toObject().value("bReplay").toBool() && !won)) {
+    // A missed touch during an observation gap invalidates the sequence.
+    play = {};
     return;
+  }
   const auto game = api.state.value("Game").toObject();
-  if (game.value("bReplay").toBool() && !won)
-    return;
   auto next = totals;
   if (next.isEmpty())
     next["score"] = 0;

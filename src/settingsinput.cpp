@@ -14,6 +14,7 @@
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QShortcut>
+#include <QSignalBlocker>
 #include <QSlider>
 #include <QVBoxLayout>
 #include <algorithm>
@@ -295,7 +296,7 @@ void Settings::layoutPage(QVBoxLayout *body) {
           "Assign an edit shortcut", "assignHudKey",
           [this] { openShortcuts(); }, "quiet"));
     else {
-      edit->addWidget(label(key.text(), "consoleKey"));
+      edit->addWidget(label(key.display(), "consoleKey"));
       edit->addWidget(label("Edit HUD in game", "rowTitle"), 1);
     }
   } else {
@@ -375,19 +376,19 @@ void Settings::layoutPage(QVBoxLayout *body) {
     }
   }
   separator(library);
-  auto *scope = new QVBoxLayout;
-  scope->setSpacing(4);
-  scope->addWidget(label("Widget animations", "stepTitle"));
-  scope->addWidget(label("All monitors and presets", "hint"));
-  library->addLayout(scope);
+  library->addWidget(label("Widget animations", "stepTitle"));
   auto *profiles = row(library);
   profiles->setSpacing(5);
   auto *group = new QButtonGroup(body);
   for (const auto &name : animationProfiles) {
-    int fps = profileFps(name);
-    auto *choice = button(
-        profileTitle(name) + (fps ? QString("\n%1 FPS").arg(fps) : "\nOff"),
-        "motion-" + name, [this, name] { refresh(app.applyProfile(name)); });
+    const int fps = profileFps(name);
+    auto *choice = button(profileTitle(name), "motion-" + name, [this, name] {
+      refresh(app.applyProfile(name));
+    });
+    const auto detail = fps ? QString("Animate widgets at up to %1 FPS.").arg(fps)
+                            : QString("Disable widget animations.");
+    choice->setToolTip(detail);
+    choice->setAccessibleDescription(detail);
     choice->setCheckable(true);
     choice->setChecked(name == app.rendering);
     choice->setEnabled(!app.noMotion);
@@ -396,8 +397,13 @@ void Settings::layoutPage(QVBoxLayout *body) {
     choice->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
     profiles->addWidget(choice, 1);
   }
-  if (app.noMotion)
-    library->addWidget(label("Animations were disabled at launch."));
+  const int fps = profileFps(app.rendering);
+  auto *summary = label(
+      app.noMotion ? QString("Animations were disabled at launch.")
+      : fps ? QString("Up to %1 FPS across all monitors and presets.").arg(fps)
+            : QString("Animations are off across all monitors and presets."),
+      "hint");
+  library->addWidget(summary);
   library->addStretch();
 }
 
@@ -422,31 +428,49 @@ void Settings::chatPage(QVBoxLayout *body, QHBoxLayout *actions) {
     actions->addWidget(button("Shortcuts", "chatShortcuts", [this] {
       tabs->findChild<QPushButton *>("page-2")->click();
     }, "quiet"));
-  body->addWidget(
-      label("Keep chat closed. The overlay opens it and presses Enter for you. "
-            "It can’t tell if you’re already typing.",
-            "hint"));
-  separator(body);
-  auto choices = [](QHBoxLayout *line, const QString &id,
-                    const QStringList &names, int selected) {
+  // Both settings windows can be open. Only update the field that changed.
+  auto otherChat = [this]() -> Settings * {
+    auto *other = desktop        ? app.settings.get()
+                  : app.launcher ? app.launcher->options
+                                 : nullptr;
+    return other && other->saveChat ? other : nullptr;
+  };
+  auto choices = [this, otherChat](QHBoxLayout *line, const QString &id,
+                                   const QStringList &names, auto channel) {
     auto *group = new QButtonGroup(line);
     for (int i = 0; i < names.size(); ++i) {
       auto *choice = button(names.at(i), id + names.at(i), {});
       choice->setCheckable(true);
-      choice->setChecked(i == selected);
+      choice->setChecked(names.at(i).toLower() == channel(app.chat.config));
       group->addButton(choice, i);
       line->addWidget(choice);
     }
-    return group;
+    connect(group, &QButtonGroup::idClicked, group, [=, this](int index) {
+      auto next = app.chat.config;
+      channel(next) = names.at(index).toLower();
+      if (!app.chat.apply(next)) {
+        const auto previous =
+            names.indexOf(channel(app.chat.config), 0, Qt::CaseInsensitive);
+        group->button(previous)->setChecked(true);
+        message->setText("Could not save the chat channel. Your previous "
+                         "choice is still active.");
+        return;
+      }
+      if (auto *other = otherChat()) {
+        if (auto *choice =
+                other->findChild<QPushButton *>(id + names.at(index)))
+          choice->setChecked(true);
+      }
+      message->setText("Chat channel saved.");
+    });
   };
   body->addWidget(label("MESSAGES", "section"));
-  QList<QButtonGroup *> channels;
   QList<QLineEdit *> fields;
   QList<QLabel *> keyLabels;
   int keyWidth = 64;
   for (int i = 0; i < config.messages.size(); ++i) {
     auto *line = row(body);
-    auto *keyName = label(app.shortcuts.bindings()[3 + i].text(), "rowTitle");
+    auto *keyName = label(app.shortcuts.bindings()[3 + i].display(), "rowTitle");
     keyName->setWordWrap(false);
     keyLabels << keyName;
     if (keyName->text() == "off") {
@@ -459,9 +483,33 @@ void Settings::chatPage(QVBoxLayout *body, QHBoxLayout *actions) {
     input->setAccessibleName(QString("Chat message %1").arg(i + 1));
     input->setMaxLength(64);
     fields.append(input);
+    connect(input, &QLineEdit::textChanged, input,
+            [=, this](const QString &text) {
+              auto next = app.chat.config;
+              next.messages[i] = text.trimmed();
+              const auto problem = next.validate();
+              if (!problem.isEmpty()) {
+                message->setText(problem +
+                                 " The last saved message is still active.");
+                return;
+              }
+              if (!app.chat.apply(next)) {
+                message->setText("Could not save this message. The previous "
+                                 "message is still active.");
+                return;
+              }
+              if (auto *other = otherChat()) {
+                if (auto *peer =
+                        other->findChild<QLineEdit *>(input->objectName())) {
+                  const QSignalBlocker block(peer);
+                  peer->setText(next.messages.at(i));
+                }
+              }
+              message->setText("Message saved.");
+            });
     line->addWidget(input, 1);
-    channels.append(choices(line, QString("chatChannel%1").arg(i + 1),
-                            {"All", "Team"}, config.channels.at(i) == "team"));
+    choices(line, QString("chatChannel%1").arg(i + 1), {"All", "Team"},
+            [i](ChatConfig &c) -> QString & { return c.channels[i]; });
   }
   for (auto *key : keyLabels) {
     key->ensurePolished();
@@ -469,28 +517,19 @@ void Settings::chatPage(QVBoxLayout *body, QHBoxLayout *actions) {
   }
   for (auto *key : keyLabels)
     key->setFixedWidth(keyWidth);
-  body->addWidget(label("Changes save when you leave this page. Up to 64 "
-                        "characters per message. Symbols depend on "
-                        "your keyboard layout.",
-                        "hint"));
   separator(body);
   auto *automatic = row(body, "Auto GG");
-  const QStringList destinations{"Off", "All", "Team"};
-  auto *autoChannel =
-      choices(automatic, "chatAuto", destinations,
-              QStringList{"off", "all", "team"}.indexOf(config.autoChannel));
+  choices(automatic, "chatAuto", {"Off", "All", "Team"},
+          [](ChatConfig &c) -> QString & { return c.autoChannel; });
   body->addWidget(
       label("Send “gg” once at the end of each match you play.", "hint"));
 
-  // Read the fields together when leaving the page, never on each keystroke.
-  saveChat = [this, fields, channels, autoChannel, destinations](bool enabled) {
+  // Recheck unsaved drafts before navigating or enabling chat.
+  saveChat = [this, fields](bool enabled) {
     auto next = app.chat.config;
     next.enabled = enabled;
-    next.autoChannel = destinations.at(autoChannel->checkedId()).toLower();
-    for (int i = 0; i < fields.size(); ++i) {
+    for (int i = 0; i < fields.size(); ++i)
       next.messages[i] = fields[i]->text().trimmed();
-      next.channels[i] = channels[i]->checkedId() == 1 ? "team" : "all";
-    }
     if (next == app.chat.config)
       return true;
     const auto problem = next.validate();
@@ -503,13 +542,11 @@ void Settings::chatPage(QVBoxLayout *body, QHBoxLayout *actions) {
       next = app.chat.config;
       next.enabled = false;
     }
-    if (!next.save(app.configDir + "/chat.json")) {
+    const bool changed = next.enabled != app.chat.config.enabled;
+    if (!app.chat.apply(next)) {
       message->setText("Could not save chat settings.");
       return false;
     }
-    app.chat.cancel();
-    const bool changed = next.enabled != app.chat.config.enabled;
-    app.chat.config = next;
     if (changed) {
       app.installShortcuts();
       app.updatePluginCommands();
@@ -521,7 +558,7 @@ void Settings::chatPage(QVBoxLayout *body, QHBoxLayout *actions) {
 
 namespace {
 // Show the keys that are already in use, including bindings outside the
-// standard function row. Draft text never changes this map until Apply.
+// standard function row. Only validated, saved bindings appear here.
 class KeyMap final : public QWidget {
   const Bindings &keys;
   Theme theme;
@@ -591,15 +628,8 @@ void Settings::shortcutPage(QVBoxLayout *body) {
   auto *map = new KeyMap(app.shortcuts.bindings(),
                          *app.console.appearance().theme, app.chatEnabled());
   body = editorWithPreview(body, map);
-  auto *heading = row(body);
   auto *status = label({}, "shortcutSummary");
-  heading->addWidget(status, 1);
-  heading->addWidget(button("Restore defaults", "resetKeys", [this] {
-    ask(app.confirmation("bind reset"),
-        [this] { refresh(app.applyShortcut("reset")); });
-  }));
-  body->addWidget(
-      label("Record or type a shortcut, then select Apply to save it."));
+  body->addWidget(status);
   body->setSpacing(spacious ? 20 : 10);
   auto *warning = label({}, "waiting");
   warning->hide();
@@ -614,46 +644,57 @@ void Settings::shortcutPage(QVBoxLayout *body) {
                             "section"));
     auto *line = row(body, binding.description);
     line->itemAt(0)->widget()->setMaximumWidth(360);
-    auto *input =
-        field(line, binding.text(), "key-" + binding.name, "Apply",
-              [this, body, line, warning, status, map,
-               &binding](const QString &value) {
-                const auto error =
-                    app.applyShortcut(binding.name + " " + value);
-                map->update();
-                // Always show the saved shortcut, even when Apply rejects a
-                // draft.
-                findChild<QLineEdit *>("key-" + binding.name)
-                    ->setText(binding.text());
-                if (!error.isEmpty()) {
-                  body->removeWidget(warning);
-                  body->insertWidget(body->indexOf(line) + 1, warning);
-                }
-                warning->setText(error);
-                warning->setVisible(!error.isEmpty());
-                status->setVisible(error.isEmpty());
-                message->setText(error.isEmpty() ? "Shortcut saved."
-                                                 : "Shortcut unchanged.");
-              });
-    connect(input, &QLineEdit::textChanged, warning, [warning, status] {
+    auto savedText = [&binding] {
+      return binding.key.isEmpty() ? QString{} : binding.display();
+    };
+    auto *input = new QLineEdit(savedText());
+    input->setPlaceholderText("Disabled");
+    input->setObjectName("key-" + binding.name);
+    input->setAccessibleName(binding.description);
+    line->addWidget(input, 1);
+    auto save = [this, body, line, warning, status, map, input,
+                 &binding, savedText](const QString &value) {
+      const auto key = value.trimmed();
+      const auto error =
+          app.applyShortcut(binding.name + " " + (key.isEmpty() ? "off" : key));
+      // Normalize accepted input and revert rejected changes to the saved key.
+      input->setText(savedText());
+      map->update();
+      if (!error.isEmpty()) {
+        body->removeWidget(warning);
+        body->insertWidget(body->indexOf(line) + 1, warning);
+      }
+      warning->setText(error);
+      warning->setVisible(!error.isEmpty());
+      status->setVisible(error.isEmpty());
+      message->setText(error.isEmpty() ? "Shortcut saved."
+                                       : "Shortcut unchanged.");
+    };
+    connect(input, &QLineEdit::editingFinished, input, [input, savedText, save] {
+      if (input->text() != savedText())
+        save(input->text());
+    });
+    connect(input, &QLineEdit::textEdited, warning, [warning, status] {
       warning->clear();
       warning->hide();
       status->show();
     });
     auto *record =
-        new ShortcutRecorder(input, message, binding.name.startsWith("chat"));
+        new ShortcutRecorder(message, binding.name.startsWith("chat"), save);
     record->setObjectName("record-" + binding.name);
     record->setAccessibleName("Record shortcut for " + binding.description);
-    line->insertWidget(2, record);
-    input->setMaximumWidth(QWIDGETSIZE_MAX);
-    line->setStretch(1, 1);
+    line->addWidget(record);
   }
   separator(body);
   body->addWidget(warning);
   body->addWidget(label(
-      "For overlay controls, use F1–F24, Grave, Pipe or a letter or digit with "
-      "Ctrl, Alt or Super. Type “off” to clear a shortcut.",
+      "For overlay controls, use F1–F24, `, | or a letter or digit with "
+      "Ctrl, Alt or Super. Clear a field to disable its shortcut.",
       "hint"));
+  restoreDefaults(body, "resetKeys", [this] {
+    ask(app.confirmation("bind reset"),
+        [this] { refresh(app.applyShortcut("reset")); });
+  });
   auto updateStatus = [this, status] {
     const auto &report = shortcutStatus.value();
     const auto &theme = *app.console.appearance().theme;

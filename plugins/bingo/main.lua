@@ -154,8 +154,8 @@ local function render(room)
     local mode = modes[room.mode]
     local title, style = "BINGO   /   " .. mode, "live"
     local limit = singleMatch and "    ·    * In one match" or ""
-    local footer = (room.launcher and "Click blue to claim    ·    Right-click to undo"
-        or "Claim blue squares after the match") .. limit
+    local footer = (room.launcher and "Click to claim    ·    Right-click to undo"
+        or "Blue icons · Claim after the match") .. limit
     local score = 0
     if rival then
         for i, square in ipairs(room.card) do

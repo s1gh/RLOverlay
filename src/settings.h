@@ -85,7 +85,8 @@ private:
   QPushButton *autoCheck = nullptr;
   QPushButton *automaticUpdatesButton();
   void installPackage();
-  void visibilityPage(QVBoxLayout *body, const Plugin &plugin, bool enabled);
+  void visibilityPage(QVBoxLayout *body, QHBoxLayout *views,
+                      const Plugin &plugin, bool enabled);
   // Reserve room for navigation, the preset heading and animation controls.
   int presetMapHeight() const { return qBound(164, height() - 375, qMax(300, height() / 2)); }
   void layoutPage(QVBoxLayout *body);
@@ -111,11 +112,11 @@ private:
   void arrangeSetup(QWidget *content);
   void playerPage(QVBoxLayout *body);
   void connectionStatus(QHBoxLayout *line, QPushButton *advanced);
-  void accountPage(QVBoxLayout *body);
+  void accountPage(QVBoxLayout *body, QWidget *controls = nullptr);
   bool switchingAccount = false;
   std::function<void()> refreshPlayer;
   void selectPlayer(const QString &id);
-  QVBoxLayout *selectedAccount(QVBoxLayout *body);
+  QVBoxLayout *selectedAccount(QVBoxLayout *body, QWidget *controls);
   bool allAccounts = false;
   void dataPage(QVBoxLayout *body);
   void pluginStoragePage(QVBoxLayout *body);

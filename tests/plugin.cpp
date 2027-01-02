@@ -17,6 +17,7 @@ static bool hasPixels(QWidget &widget) {
 
 int main(int argc, char **argv) {
   QApplication app(argc, argv);
+  app.setApplicationVersion(RLO_VERSION);
   Api api;
   Motion motion;
   for (const auto &id :

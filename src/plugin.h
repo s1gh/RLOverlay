@@ -42,6 +42,7 @@ public:
                   Motion &animator, const QJsonObject &config = {},
                   PluginMemory memory = {}, PluginLog log = {});
   ~Plugin() override;
+  bool hasDesigns() const { return !designs.isEmpty(); }
   bool subscribed(const QString &name) const { return handlers.contains(name); }
   bool deliver(const QString &event, const QJsonObject &payload, bool animate);
   QString id, title, error, persistStorageWhen;
@@ -101,7 +102,16 @@ private:
   };
   QHash<QLabel *, Artwork> artwork;
   QList<QLabel *> editorPlaceholders;
-  void resizeContent(QSize next);
+  void resizeContent(QSize next, bool force = false);
+  struct Design {
+    QSize size;
+    QHash<QString, QRect> boxes;
+  };
+  QMap<QString, Design> designs;
+  QSize baseSize;
+  ResizeMode baseMode = ResizeMode::Proportional;
+  const Design *design = nullptr;
+  bool selectDesign();
   void renderArt();
   void applyStyle();
   QRect labelBounds(QLabel *label) const;

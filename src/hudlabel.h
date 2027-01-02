@@ -4,7 +4,7 @@
 #include <QRegularExpression>
 
 // Keep the full value so resizing can reveal more of it.
-class HudLabel final : public QLabel {
+class HudLabel : public QLabel {
   bool elide;
   QString fullText;
 

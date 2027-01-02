@@ -44,14 +44,17 @@ int main() {
   CHECK(ShortcutSettings(path).bindings()[1].key.isEmpty());
   CHECK(settings.change("console `").isEmpty());
   CHECK(settings.bindings()[0].trigger() == "grave");
+  CHECK(settings.bindings()[0].display() == "`");
   CHECK(settings.change("console |").isEmpty());
   CHECK(settings.bindings()[0].trigger() == "bar");
-  CHECK(settings.arguments({"bind", "console"})["Pipe"] == "Current shortcut");
+  CHECK(settings.arguments({"bind", "console"})["|"] == "Current shortcut");
   CHECK(settings.arguments({"bind", "unknown"}).isEmpty());
   CHECK(ShortcutSettings(path).bindings()[0].text() == "Pipe");
   CHECK(!settings.change("edit Pipe").isEmpty());
   CHECK(settings.change("console Ctrl+|").isEmpty());
   CHECK(settings.bindings()[0].text() == "Ctrl+Pipe");
+  CHECK(settings.bindings()[0].display() == "Ctrl+|");
+  CHECK(settings.list().contains("console\tCtrl+|"));
   CHECK(settings.bindings()[0].trigger() == "CTRL+bar");
   CHECK(settings.change("console pipe").isEmpty());
   CHECK(settings.bindings()[0].text() == "Pipe");

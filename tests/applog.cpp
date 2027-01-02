@@ -3,9 +3,18 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
+#include <QSemaphore>
 #include <QTemporaryDir>
+#include <QThread>
 
 static QStringList terminal;
+static QSemaphore entered, resume;
+static void slowTerminal(QtMsgType, const QMessageLogContext &,
+                         const QString &) {
+  CHECK(QThread::currentThread() != QCoreApplication::instance()->thread());
+  entered.release();
+  CHECK(resume.tryAcquire(1, 3000));
+}
 static void capture(QtMsgType, const QMessageLogContext &, const QString &msg) {
   terminal << msg;
 }
@@ -20,6 +29,7 @@ int main(int argc, char **argv) {
   qInfo("startup");
   qWarning("warning");
   qCritical("critical");
+  AppLog::stop();
   CHECK(terminal.size() == (argc > 1 ? 3 : 1));
   CHECK(terminal.last() == "critical");
   QFile log(path + "/rloverlay.log");
@@ -33,7 +43,9 @@ int main(int argc, char **argv) {
     CHECK(log.open(QIODevice::Append));
     CHECK(log.resize(2 * 1024 * 1024));
     log.close();
+    AppLog::start(path, argc > 1);
     qInfo("rotation %d", i);
+    AppLog::stop();
   }
   CHECK(QDir(path).entryList({"*.log"}, QDir::Files).size() == 5);
   CHECK(log.open(QIODevice::ReadOnly));
@@ -48,7 +60,18 @@ int main(int argc, char **argv) {
   QFile blocked(path);
   CHECK(blocked.open(QIODevice::WriteOnly));
   blocked.close();
+  AppLog::start(path, false);
   qWarning("fallback");
+  AppLog::stop();
   CHECK(terminal.last() == "fallback");
+  // Even a stalled fallback sink must not hold the producer's lock.
+  qInstallMessageHandler(slowTerminal);
+  AppLog::start(path, false);
+  qWarning("first");
+  CHECK(entered.tryAcquire(1, 1000));
+  qWarning("second");
+  resume.release(2);
+  AppLog::stop();
+  CHECK(entered.tryAcquire());
   qInstallMessageHandler(nullptr);
 }

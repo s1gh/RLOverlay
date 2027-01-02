@@ -2,7 +2,9 @@
 
 [Player setup](setup.md) · [Move or hide a widget](overlay.md#customize-the-hud)
 
-Open **Plugins** in the launcher. Only **Scoreboard** starts enabled. Select a widget to turn it on, then open **Visibility** to choose when it appears.
+Open **Plugins** in the launcher. Only **Scoreboard** starts enabled. Select a widget to turn it on, then open **Visibility** to choose when it appears and adjust its opacity.
+
+**Scoreboard** defaults to 100% opacity so the game clock and score underneath stay hidden. Other widgets follow **Appearance → HUD default**, initially 95%. Moving a widget’s slider back to its default removes its override. **Reset visibility** restores both opacity and display rules for that widget.
 
 | Widget | What it shows |
 | --- | --- |
@@ -42,7 +44,9 @@ Even Solo needs a server. Ask your friend for the address and password, or [host
 - Hover over a square to read the challenge. An asterisk (`*`) indicates a single-match target. In Co-op, one player must meet it.
 - Left-click a manual square to claim it. If a counter misses a play, **middle-click** that square to complete it. This requires an updated Bingo server.
 - **Right-click** your own claim or correction to undo it before the game ends. Corrected squares return to the latest tracked count.
-- Use the launcher card during a match. The HUD accepts clicks after a match or in the game menu. To hide the card and keep tracking, press **F4**, select Bingo, press **H**, then **F4** again.
+- Blue icons mark manual challenges. Counters show automatic progress. You can click the HUD in the game menu or after a match.
+- During play, use the launcher card or enable **Plugins → Bingo → Click HUD tiles with the console open** (off by default). Open the RLOverlay console to click exposed tiles, then close it to resume play.
+- To hide the card and keep tracking, press **F4**, select Bingo, press **H**, then **F4** again.
 - Green means complete. In Lockout, red belongs to your opponent. **Match Point** highlights a possible winning move.
 
 In **Versus**, the scores count completed squares. Mint fills your squares. An orange stripe marks your opponent’s claims. A mint square with a stripe counts for both of you. A flag marks a winning move. Check the message below the card to see who can win.
@@ -64,6 +68,18 @@ RLOverlay saves your name, server address and password in plain text in `bingo.i
 The address, password and invitation code are masked. If you stream, hide clipboard notifications before using **Copy code**.
 
 ## Goal Ribbon scoreboard
+
+Choose a style in **Plugins → Scoreboard → Overview**. The preview uses sample scores. Switching styles keeps the live score and goal history.
+
+| Style | What you see |
+| --- | --- |
+| Goal Ribbon (default) | Score, clock, shots, saves, goal timeline and last goal |
+| Pinstripe | Compact score and clock with team-colored edges |
+| Pit Wall | Team names, scores, shots and saves in two rows beside the clock |
+| Ticket | Large score blocks and a light clock face with the match phase |
+| Floodlight | Scores and clock with shot and save meters. Each segment represents one shot or save. The numbers keep counting past ten. |
+
+The four alternate designs keep their proportions when resized. Goal Ribbon adapts to the shape of the frame.
 
 Blue circles and orange diamonds mark the last 32 goals RLOverlay observed in this match, including goals scored while the scoreboard was disabled. The ring marks the latest goal. The ribbon below the timeline shows the last scorer, goal time and ball speed. Long names shorten with an ellipsis to keep the time and speed readable. Narrow layouts show just the clock and scores.
 
@@ -87,6 +103,6 @@ Chat sends messages through the game’s keyboard controls. It starts disabled a
 2. Assign an unused function key under **Shortcuts**.
 3. Test in a private bot match with chat closed. The shortcut types the message and **presses Enter**.
 
-For **Auto GG**, select your account, choose **Team** or **All** and click **Done**. It sends `gg` once at match end without a shortcut.
+Valid messages and channel changes save immediately. For **Auto GG**, select your account and choose **Team** or **All**. It sends `gg` once at match end without a shortcut.
 
 Keep chat closed and the game focused. RLOverlay can’t detect an open text field. Incorrect bindings can trigger controls or send unintended text. Check game rules before using macros online. [Troubleshoot chat](reference.md#chat-input)

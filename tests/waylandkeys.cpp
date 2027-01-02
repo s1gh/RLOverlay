@@ -104,7 +104,7 @@ int main(int argc, char **argv) {
   CHECK(luaL_dostring(l, "assert(bound['bar']=='rloverlay:console')") == 0);
   WaylandKeys::installScript({QJsonObject{{"key", "bar"}, {"modmask", 0}}},
                              conflicts, custom);
-  CHECK(conflicts == QStringList{"Pipe"});
+  CHECK(conflicts == QStringList{"|"});
   lua_close(l);
   CHECK(WaylandKeys::actionId("console") == 1);
   CHECK(WaylandKeys::actionId("overlay") == 2);

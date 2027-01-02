@@ -4,8 +4,11 @@
 #include "jsonfile.h"
 #include "metrics.h"
 #include <QApplication>
+#include <QGraphicsOpacityEffect>
 #include <QJsonArray>
 #include <QTemporaryDir>
+#include <QSemaphore>
+#include <QThreadPool>
 #include <QtTest/QTest>
 
 static void testScoreboardReload() {
@@ -42,6 +45,20 @@ static void testScoreboardReload() {
   snapshot(11);
   CHECK(host.load("scoreboard", true).isEmpty());
   CHECK(label("empty")->text() == "Last goal unavailable");
+  // The score and clock must cover the original in-game scoreboard.
+  auto *board = host.find("scoreboard");
+  board->place({QPoint(), board->original.size()});
+  auto opaque = [&] {
+    const auto image = board->grab().toImage();
+    for (int y = 5; y < 60; ++y)
+      for (int x = 180; x < 496; ++x)
+        if (image.pixelColor(QPoint(x, y) * image.devicePixelRatio()).alpha() != 255)
+          return false;
+    return true;
+  };
+  CHECK(opaque());
+  CHECK(host.saveOpacity("scoreboard", 65).isEmpty() && !opaque());
+  CHECK(host.saveOpacity("scoreboard", 100).isEmpty() && opaque());
   CHECK(host.execute("plugin.disable scoreboard") == "Disabled scoreboard");
   auto goal = [&] {
     send("GoalScored",
@@ -58,6 +75,42 @@ static void testScoreboardReload() {
     CHECK(label("stamp")->text() == "1:42" && label("blue")->text() == "12");
     CHECK(!label("goal1")->isHidden() && label("goal2")->isHidden());
   };
+  restored();
+  auto *live = host.find("scoreboard");
+  auto style = [&](QString name, QSize size) {
+    CHECK(host.setOption("scoreboard", "style", name).contains("saved"));
+    CHECK(host.find("scoreboard") == live && live->original.size() == size);
+    CHECK(live->size() == size && label("clock")->text() == "1:42");
+    CHECK(label("blue")->text() == "12");
+    CHECK(label("scorer")->geometry().isEmpty() == (name != "Goal Ribbon"));
+    if (auto dir = qEnvironmentVariable("TEST_STYLE_DIR"); !dir.isEmpty())
+      CHECK(live->grab().save(dir + "/" + name + ".png"));
+    live->place({QPoint(), size * 1.5});
+    CHECK(live->rect().contains(label("clock")->geometry()));
+    CHECK(!label("blue")->geometry().intersects(label("clock")->geometry()));
+  };
+  style("Pinstripe", {400, 100});
+  style("Pit Wall", {538, 130});
+  CHECK(label("teamBlue")->text() == "BLUE");
+  CHECK(label("teamOrange")->text() == "ORANGE");
+  style("Ticket", {468, 96});
+  live->deliver("MatchChanged", {{"seconds", 705}, {"isOvertime", true}},
+                false);
+  CHECK(label("period")->text() == "OVERTIME");
+  CHECK(label("clock")->text() == "11:45");
+  live->deliver("MatchChanged", {{"seconds", 102}, {"isOvertime", false}},
+                false);
+  CHECK(label("period")->text() == "REGULATION");
+  style("Floodlight", {536, 104});
+  live->deliver("TeamShotsChanged", {{"blue", 7}, {"orange", 14}}, false);
+  CHECK(label("shotsBarBlue")->width() == 95);
+  CHECK(label("shotsBarOrange")->width() == 135);
+  CHECK(label("orangeShots")->text() == "14");
+  CHECK(host.execute("plugin.reload scoreboard") == "Reloaded scoreboard");
+  live = host.find("scoreboard");
+  CHECK(live->settings.value("style") == "Floodlight");
+  CHECK(live->original.size() == QSize(536, 104));
+  style("Goal Ribbon", {676, 131});
   restored();
   CHECK(host.execute("plugin.reload scoreboard") == "Reloaded scoreboard");
   restored();
@@ -123,10 +176,30 @@ static void testBackgroundStorage() {
     CHECK(host.load().isEmpty());
     auto *widget = host.find("velocity");
     CHECK(widget && widget->storage["peak"].toInt() == 123);
+    // Hold the automatic write in the pool while a newer settings change
+    // and reset are published. Neither operation should wait for the queue.
+    auto *pool = QThreadPool::globalInstance();
+    CHECK(pool->waitForDone(3000));
+    const int threads = pool->maxThreadCount();
+    pool->setMaxThreadCount(1);
+    QSemaphore started, release;
+    pool->start([&] {
+      started.release();
+      release.tryAcquire(1, 4000);
+    });
+    CHECK(started.tryAcquire(1, 1000));
     widget->storage["peak"] = 150;
     widget->storageChanged();
-    QTest::qWait(850);
+    QTest::qWait(900);
+    QElapsedTimer elapsed;
+    elapsed.start();
+    CHECK(host.saveOpacity("velocity", 72).isEmpty());
+    CHECK(peak() == 150);
     CHECK(host.resetAll());
+    CHECK(elapsed.elapsed() < 1000);
+    release.release();
+    CHECK(pool->waitForDone(3000));
+    pool->setMaxThreadCount(threads);
   }
   CHECK(stored().isEmpty());
 }
@@ -212,6 +285,12 @@ static void testVisibilityPreferences() {
   api.phase = "live";
   Motion motion;
   const QJsonObject changes{{"match", false}, {"postMatch", true}};
+  auto renderedOpacity = [](Plugin *plugin) {
+    auto *panel = plugin->findChild<QWidget *>("panel");
+    CHECK(panel);
+    auto *effect = qobject_cast<QGraphicsOpacityEffect *>(panel->graphicsEffect());
+    return effect ? qRound(100 * effect->opacity()) : 100;
+  };
   {
     Plugins host(root, path, api, motion, {});
     CHECK(host.load("shots", true).isEmpty());
@@ -228,6 +307,11 @@ static void testVisibilityPreferences() {
     options.set("match", false);
     options.set("postMatch", true);
     CHECK(options.overrides == changes);
+    CHECK(renderedOpacity(v) == 95);
+    CHECK(host.saveOpacity("velocity", 62).isEmpty());
+    CHECK(renderedOpacity(v) == 62);
+    CHECK(!host.saveOpacity("velocity", 101).isEmpty());
+    CHECK(!host.saveOpacity("velocity", 9).isEmpty());
     CHECK(host.saveVisibility("velocity", changes).isEmpty());
     CHECK(!v->visibleInMatch() && transitions == 1);
     CHECK(host.find("velocity") == v && v->settings["units"] == "mph");
@@ -245,6 +329,16 @@ static void testVisibilityPreferences() {
           v->visibilityOptions().overrides == changes);
     CHECK(host.find("shots")->visibleInMatch());
     auto *score = host.find("scoreboard");
+    CHECK(renderedOpacity(score) == 100 && !host.hasOpacityOverride("scoreboard"));
+    CHECK(renderedOpacity(v) == 62);
+    CHECK(renderedOpacity(host.makePreview("velocity", api, motion).get()) == 62);
+    host.setDefaultOpacity(71);
+    CHECK(renderedOpacity(host.find("shots")) == 71);
+    CHECK(renderedOpacity(score) == 100 && renderedOpacity(v) == 62);
+    CHECK(host.saveOpacity("scoreboard", 81).isEmpty());
+    CHECK(renderedOpacity(score) == 81);
+    CHECK(host.saveOpacity("scoreboard", 100).isEmpty());
+    CHECK(!host.hasOpacityOverride("scoreboard") && renderedOpacity(score) == 100);
     CHECK(!score->visibleInMatch()); // The Lua rule needs a score and clock.
     CHECK(host.saveVisibility("scoreboard", {{"postMatch", true}}).isEmpty());
     score->updateVisibility({{"mode", "match"}, {"phase", "ended"}});
@@ -256,6 +350,7 @@ static void testVisibilityPreferences() {
     CHECK(host.saveVisibility("velocity", changes).isEmpty());
     CHECK(host.resetOptions("velocity").contains("saved"));
     CHECK(!v->visibleInMatch() && v->settings == v->defaults);
+    CHECK(!host.hasOpacityOverride("velocity") && renderedOpacity(v) == 71);
     CHECK(v->visibilityOptions().overrides.isEmpty());
   }
   QFile file(path);
@@ -269,6 +364,9 @@ static void testVisibilityPreferences() {
   // A failed save must leave the running widget and its preferences intact.
   Plugins blocked(root, path + "/blocked.json", api, motion, {});
   CHECK(blocked.load().isEmpty());
+  CHECK(!blocked.saveOpacity("scoreboard", 40).isEmpty());
+  CHECK(renderedOpacity(blocked.find("scoreboard")) == 100);
+  CHECK(!blocked.hasOpacityOverride("scoreboard"));
   CHECK(!blocked.saveVisibility("scoreboard", {{"match", false}}).isEmpty());
   CHECK(blocked.find("scoreboard")->visibilityOptions().enabled("match"));
   CHECK(blocked.find("scoreboard")->visibilityOptions().overrides.isEmpty());
@@ -276,6 +374,7 @@ static void testVisibilityPreferences() {
 
 int main(int argc, char **argv) {
   QApplication app(argc, argv);
+  app.setApplicationVersion(RLO_VERSION);
   testBackgroundStorage();
   testStartupIsolation();
   testScoreboardReload();

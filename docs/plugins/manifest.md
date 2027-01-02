@@ -87,6 +87,12 @@ Use `#panel[compact="true"]`, `#panel[portrait="true"]` or `#panel[wide="true"]`
 
 For precise artwork placement, combine a layout with absolute `labels` as in [Demolition Derby](../../plugins/demos/plugin.json). These rectangles use `x`, `y`, `w` and `h` from the top left. Override a rectangle with `"portrait":[x,y,w,h]`, `compact` or `wide`. Use `stretch:true` for full-frame artwork or `anchorX` and `anchorY` from 0 to 1 to keep related labels together as the frame expands.
 
+## Selectable designs
+
+A plugin can offer a string setting named `style` with a list of choices. The default choice uses the usual layout and breakpoints. For each alternate choice, add an entry in `designs` with its natural `width`, `height` and a `boxes` object mapping existing label IDs to `[x, y, width, height]` rectangles inside that frame. The host scales alternate designs proportionally. Labels omitted from a design keep their data but occupy no space.
+
+Use selectors such as `#panel[design="Ticket"] #clock` for design-specific styling. [Scoreboard](../../plugins/scoreboard/plugin.json) shows how to share the same score and clock between five designs. The standard settings page shows clickable previews for up to five choices.
+
 ## Artwork, meters and animation presets
 
 For a repeating list in an absolute layout, define `rows` with a `count` from 1 to 32, a vertical step in pixels called `height`, and a `labels` array for the first row. Set `rows.y` to the top of the first row to keep related icons and text together around each row’s center during resizing. At load time, the host adds a one-based suffix to each label ID and offsets its y position for each row. For automatic layouts, use `repeat` instead.

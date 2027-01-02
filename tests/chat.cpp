@@ -182,6 +182,17 @@ int main(int argc, char **argv) {
   saved.allKey = "enter";
   CHECK(!saved.save(file));
   CHECK(ChatConfig::load(file).messages == chat.config.messages);
+  auto next = chat.config;
+  next.channels[1] = "all";
+  next.autoChannel = "all";
+  CHECK(chat.apply(next) && chat.config == next &&
+        ChatConfig::load(file) == next);
+  Chat blocked(tmp.path());
+  const auto before = blocked.config;
+  CHECK(!blocked.apply(next) && blocked.config == before);
+  next.channels[1] = "team";
+  next.autoChannel = "team";
+  CHECK(chat.apply(next) && chat.config == next);
   chat.warning = [](const QString &s) { qFatal("%s", qPrintable(s)); };
   chat.allowed = [] { return false; };
   chat.trigger(0);
@@ -228,19 +239,27 @@ int main(int argc, char **argv) {
             << "ms from trigger to Enter";
     field.clear();
   }
+  // Change the same slot on the existing sender without restarting.
+  next.channels[1] = "all";
+  CHECK(chat.apply(next));
+  chat.trigger(1);
+  CHECK(
+      QTest::qWaitFor([&] { return field.submits == 4 && !field.open; }, 2000));
+  CHECK(field.channel == Qt::Key_T && field.text() == next.messages.at(1));
+  field.clear();
   chat.config.autoChannel = "off";
   chat.matchEnded();
   QTest::qWait(250);
-  CHECK(!field.open && field.submits == 3);
+  CHECK(!field.open && field.submits == 4);
   chat.config.autoChannel = "team";
   chat.matchEnded();
   CHECK(
-      QTest::qWaitFor([&] { return field.submits == 4 && !field.open; }, 2000));
+      QTest::qWaitFor([&] { return field.submits == 5 && !field.open; }, 2000));
   CHECK(field.channel == Qt::Key_Y && field.text() == "gg");
   field.clear();
   chat.trigger(1);
   CHECK(QTest::qWaitFor([&] { return field.open; }, 1000));
   chat.cancel();
   QTest::qWait(500);
-  CHECK(field.text().isEmpty() && field.submits == 4);
+  CHECK(field.text().isEmpty() && field.submits == 5);
 }

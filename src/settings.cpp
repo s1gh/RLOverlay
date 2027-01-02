@@ -100,6 +100,7 @@ void Settings::applyStyle() {
     #settings {background:%1;border:1px solid @border;border-radius:15px;}
     #desktopSurface {background:@base;}
     #dashboard #section {color:@accent;}
+    #dashboard #homePreset, #dashboard #shortcutHeading {color:@text;}
     QWidget {background:transparent;color:@text;font-size:14px;}
     #settingsGrip {color:@muted;}
     #settingsGrip:hover {color:@accent;}
@@ -134,7 +135,7 @@ void Settings::applyStyle() {
     QPushButton[kind="overviewChoice"] {padding:8px 4px;}
     #overviewPanel QPushButton[kind="overviewChoice"]:!checked:!hover {background:@base;}
     QPushButton[kind="overviewChoice"]:checked {border-color:@accent;background:@selected;color:@accent;}
-    QPushButton[kind="motionProfile"] {font-size:13px;padding:6px 1px;}
+    QPushButton[kind="motionProfile"] {padding:8px 1px;}
     QPushButton[kind="motionProfile"]:checked {border-color:@accent;}
     #updateSummary {font-size:22px;font-weight:700;color:@text;}
     #versionTag, #port {color:@text;background:@hover;border-radius:5px;padding:2px 7px;font-size:12px;font-weight:600;}
@@ -190,10 +191,6 @@ void Settings::applyStyle() {
     QPushButton:pressed {background:@hover;}
     QPushButton:checked {background:@selected;border-color:@border;color:@accent;}
     QPushButton[kind="nav"]:checked {border-color:transparent;border-bottom:2px solid @accent;color:@accent;background:transparent;}
-    QPushButton[kind="pluginTab"] {padding:5px 10px;color:@muted;background:transparent;border-color:transparent;}
-    QPushButton[kind="pluginTab"]:hover {background:@hover;color:@text;}
-    QPushButton[kind="pluginTab"]:checked {background:@selected;border-color:@border;color:@accent;}
-    QPushButton[kind="pluginTab"]:focus {border-color:@accent;}
     QPushButton[kind="primary"] {background:@accent;color:@base;border-color:@accent;}
     QPushButton[kind="primary"]:hover, QPushButton[kind="primary"]:focus {background:@accent;border-color:@text;}
     QPushButton[kind="danger"] {color:@error;}
@@ -209,9 +206,13 @@ void Settings::applyStyle() {
     #pluginAbout {font-size:14px;color:@muted;}
     #pluginDescription {color:@muted;font-size:13px;}
     #pluginSummary {background:@base;border:1px solid @border;border-radius:9px;}
-    #pluginInspector QPushButton[kind="pluginTab"] {border-radius:0;padding:7px 5px;}
-    #pluginInspector QPushButton[kind="pluginTab"]:checked {background:transparent;border-color:transparent;border-bottom:2px solid @accent;}
-    #pluginInspector QPushButton[kind="pluginTab"]:focus {border-color:@accent;}
+    #pluginTabs {background:@base;border-radius:9px;}
+    #pluginTabs QPushButton {background:transparent;border:none;outline:none;border-radius:6px;padding:6px 12px;color:@text;}
+    #pluginTabs QPushButton:hover {background:@hover;}
+    #pluginTabs QPushButton:checked {background:@accent;color:@base;}
+    #pluginTabs QPushButton:focus {text-decoration:underline;}
+    #pluginTabs QPushButton:disabled {background:@surface;color:@muted;}
+    #pluginTabs[single="true"] {background:transparent;}
     QPushButton[kind="libraryAction"] {background:@surface;color:@text;padding:7px 10px;}
     #installPlugin {color:@accent;}
     QPushButton[kind="libraryAction"]:hover {background:@hover;}
@@ -648,6 +649,9 @@ void Settings::refresh(const QString &notice) {
     // The launcher keeps half the gap outside the scrolling content.
     const int gap = launcher ? launcherInset : 20;
     body->setContentsMargins(0, gap, 0, gap);
+  } else if (desktop && page == PlayerPage && !app.profile.api.player.isEmpty()) {
+    // Align the profile banner with the Home banner below the tabs.
+    body->setContentsMargins(0, 0, 0, inset);
   } else
     body->setContentsMargins(0, inset, page == PluginsPage ? 10 : 0, inset);
   body->setSpacing(spacious ? 20 : 12);
@@ -750,7 +754,7 @@ public:
     p.setOpacity(look.widgetOpacity / 100.);
     QRect score(width() - x - 10 * u, height() - 10 * u, 10 * u, 3 * u);
     card(score, "#081729", 1);
-    text(score, "2     1:42     1", "#ffffff", u + 4, Qt::AlignCenter);
+    text(score, "Shots    3", "#ffffff", u + 4, Qt::AlignCenter);
   }
 };
 } // namespace
@@ -758,18 +762,7 @@ public:
 void Settings::appearancePage(QVBoxLayout *body) {
   auto *preview = new AppearancePreview(app.console.appearance());
   body = editorWithPreview(body, preview);
-  auto *heading = row(body);
-  heading->addWidget(label("Color theme", "stepTitle"), 1);
-  heading->addWidget(button("Restore defaults", "resetAppearance", [this] {
-    ask("Restore the default theme and all opacity settings?", [this] {
-      app.console.setAppearance({});
-      applyStyle();
-      for (auto &plugin : app.manager.active)
-        plugin->setHudOpacity(app.console.appearance().widgetOpacity);
-      refresh();
-    });
-  }));
-
+  body->addWidget(label("Color theme", "stepTitle"));
   auto *choices = row(body);
   auto *group = new QButtonGroup(body);
   const auto &look = app.console.appearance();
@@ -859,13 +852,17 @@ void Settings::appearancePage(QVBoxLayout *body) {
          [](Appearance &next, int v) { next.consoleOpacity = v / 100.; });
   slider("Settings background", "settingsOpacity", look.settingsOpacity, 40,
          [](Appearance &next, int v) { next.settingsOpacity = v; });
-  slider("HUD widgets", "widgetOpacity", look.widgetOpacity, 10,
+  slider("HUD default", "widgetOpacity", look.widgetOpacity, 10,
          [this](Appearance &next, int v) {
            next.widgetOpacity = v;
-           for (auto &plugin : app.manager.active)
-             plugin->setHudOpacity(v);
+           app.manager.setDefaultOpacity(v);
          });
-  body->addWidget(label(
-      "Widget opacity affects everything in the HUD, including text and icons.",
-      "hint"));
+  restoreDefaults(body, "resetAppearance", [this] {
+    ask("Restore the default theme and opacity settings? Individual widget overrides will be kept.", [this] {
+      app.console.setAppearance({});
+      applyStyle();
+      app.manager.setDefaultOpacity(app.console.appearance().widgetOpacity);
+      refresh();
+    });
+  });
 }

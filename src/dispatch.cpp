@@ -25,9 +25,10 @@ static bool hudReady(const Api &api, const QStringList &starts) {
 QList<Event> Overlay::observe(const QString &event, const QJsonObject &data) {
   profile.observe(event, data);
   const auto &api = profile.api;
-  auto batch =
-      events.process(profile.api, event, data,
-                     trackPlayers || boostMonitor.active(), trackRoster);
+  auto batch = events.process(profile.api, event, data,
+                              trackPlayers || boostMonitor.active() ||
+                                  bingo.needsRespawns(),
+                              trackRoster);
   if (api.state.isEmpty())
     gameReady = false;
   else if (!gameReady)

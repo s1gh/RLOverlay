@@ -58,6 +58,7 @@ private:
   HudState unfocused;
   Plugins manager;
   Bingo bingo;
+  bool bingoConsoleClicks = false;
   bool inGameMenu() const;
   void bingoInput(Plugin &plugin);
   // Coalesce panel handoffs and wait until Qt has updated isVisible().

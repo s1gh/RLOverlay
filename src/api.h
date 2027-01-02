@@ -1,4 +1,5 @@
 #pragma once
+#include <QFutureWatcher>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QSqlDatabase>
@@ -27,6 +28,7 @@ struct Api {
 class Profile {
 public:
   explicit Profile(QString path);
+  ~Profile();
   Api api;
   void observe(const QString &event, const QJsonObject &data);
   QString matchId() const { return guid; }
@@ -46,6 +48,14 @@ private:
   enum class Detection { Waiting, Detected, Missing };
   Detection reported = Detection::Waiting;
   QSqlDatabase db;
+  struct Metadata {
+    QString player, name, finish;
+    bool spectating = false;
+    void write(QSqlDatabase connection) const;
+  } pending;
+  QFutureWatcher<void> writer;
+  void saveMetadata();
+  void drainMetadata();
   QStringList choices;
   QString guid, lastName;
   QJsonObject counts;

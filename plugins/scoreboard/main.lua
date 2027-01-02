@@ -95,9 +95,23 @@ rl.on("Loaded", function()
     return view
 end)
 
+-- Each segment represents one shot or save. Numbers remain exact past ten.
+local function withMeters(view)
+    if view.blueShots then
+        view.shotsBarBlue = { fill = view.blueShots / 10 }
+        view.shotsBarOrange = { fill = view.orangeShots / 10 }
+    end
+    if view.blueSaves then
+        view.savesBarBlue = { fill = view.blueSaves / 10 }
+        view.savesBarOrange = { fill = view.orangeSaves / 10 }
+    end
+    return view
+end
+
 rl.on("MatchReset", function()
     local view = {
         blue = 0, orange = 0, blueShots = 0, orangeShots = 0, blueSaves = 0, orangeSaves = 0,
+        period = { text = "WAITING", state = "" }, teamBlue = "BLUE", teamOrange = "ORANGE",
         clock = { text = "-:--", state = "" }, phase = { text = "WAITING", state = "" },
         scorer = { text = "—", state = "", visible = false }, stamp = "", speed = { visible = false },
         latest = { visible = false }, elapsed = { fill = 0 }, cursor = { fill = 0 },
@@ -106,7 +120,7 @@ rl.on("MatchReset", function()
     for i = 1, limit do
         view["goal" .. i] = { visible = false }
     end
-    return view
+    return withMeters(view)
 end)
 
 -- Sample the roster on clock and score changes, never on every render frame.
@@ -125,13 +139,35 @@ end
 
 -- Shots can arrive between clock ticks, including just before a replay.
 rl.on("TeamShotsChanged", function(event)
-    return { blueShots = event.blue, orangeShots = event.orange }
+    return withMeters({ blueShots = event.blue, orangeShots = event.orange })
+end)
+
+local function teamNames(view)
+    local game = (rl.raw.state() or {}).Game or {}
+    view.teamBlue, view.teamOrange = "BLUE", "ORANGE"
+    for _, team in ipairs(game.Teams or {}) do
+        if type(team.Name) == "string" and team.Name ~= "" then
+            if team.TeamNum == 0 then view.teamBlue = team.Name end
+            if team.TeamNum == 1 then view.teamOrange = team.Name end
+        end
+    end
+    return view
+end
+
+rl.on("SettingsChanged", function(settings)
+    if settings.style == "Pit Wall" then
+        return teamNames({})
+    end
 end)
 
 rl.on("MatchChanged", function(match)
     local overtime = match.isOvertime
     local state = overtime and "overtime" or ""
     local view = { phase = { text = overtime and "OVERTIME" or "", state = state } }
+    view.period = { text = overtime and "OVERTIME" or "REGULATION", state = state }
+    if rl.setting("style") == "Pit Wall" then
+        teamNames(view)
+    end
     if match.seconds then
         local position = overtime and 1 or progress(match.seconds)
         view.clock = { text = clock(match.seconds), state = state }
@@ -151,7 +187,7 @@ rl.on("MatchChanged", function(match)
     if not match.isReplay and match.phase ~= "replay" then
         totals(view)
     end
-    return view
+    return withMeters(view)
 end)
 
 rl.on("GoalScored", function(event)
@@ -199,5 +235,5 @@ rl.on("Preview", function(match)
         view["goal" .. i] = goalMarker(team, progress(seconds))
     end
     lastGoal(view, "blue", 229, false, "Alex", 114)
-    return view
+    return withMeters(view)
 end)

@@ -64,7 +64,7 @@ void Settings::updatePlayerNotice(bool reposition) {
   if (waitingForPlayer) {
     waitingForPlayer = false;
     playerNotice =
-        makePlayerNotice(key.text(), *app.console.appearance().theme);
+        makePlayerNotice(key.display(), *app.console.appearance().theme);
     // Roster changes must never restart the shortcut override.
     QTimer::singleShot(10000, playerNotice.get(),
                        [this] { playerNotice.reset(); });
@@ -136,7 +136,7 @@ void Settings::playerSetup(QVBoxLayout *body) {
   step(1, "Enter Free Play", "A private match with bots works too.");
   if (!desktop)
     step(2, "Return to player setup",
-         hasKey ? "Press " + shortcut.text() + " when prompted."
+         hasKey ? "Press " + shortcut.display() + " when prompted."
                 : "Open the console and choose Settings.");
   step(desktop ? 2 : 3, "Confirm your account",
        "Select “This is me” when your name appears here.");
@@ -215,6 +215,14 @@ class StadiumProfile final : public QWidget {
   QLineEdit *identifier;
   QHBoxLayout *actions;
   QString title;
+  int verticalInset = 0;
+
+  bool eventFilter(QObject *object, QEvent *event) override {
+    if (event->type() == QEvent::Resize)
+      setFixedHeight(
+          qMax(300, static_cast<QWidget *>(object)->height() - verticalInset));
+    return QWidget::eventFilter(object, event);
+  }
 
   void paintEvent(QPaintEvent *) override {
     QPainter p(this);
@@ -276,14 +284,31 @@ class StadiumProfile final : public QWidget {
   }
 
 public:
+  // The editor adds scrollable content below the full viewport-sized banner.
+  void followViewport(QWidget *viewport, QMargins margins) {
+    verticalInset = margins.top() + margins.bottom();
+    setFixedHeight(qMax(300, viewport->height() - verticalInset));
+    viewport->installEventFilter(this);
+  }
+
   StadiumProfile(const QString &id, const QString &displayName,
-                 QPushButton *plugins, QPushButton *change)
+                 QPushButton *plugins, QPushButton *change, QWidget *controls)
       : platform(playerPlatform(id)) {
     setObjectName("playerCard");
     setMinimumHeight(300);
     setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
-    column = new QVBoxLayout(this);
-    column->setSizeConstraint(QLayout::SetNoConstraint);
+    auto *frame = new QVBoxLayout(this);
+    frame->setContentsMargins(0, 0, 0, 0);
+    frame->setSpacing(0);
+    column = new QVBoxLayout;
+    frame->addLayout(column, 1);
+    if (controls) {
+      auto *footer = row(frame);
+      footer->setContentsMargins(12, 0, 16, 14);
+      footer->addStretch();
+      footer->addWidget(controls);
+    }
+    frame->setSizeConstraint(QLayout::SetNoConstraint);
     setMinimumWidth(340);
     column->addStretch();
     auto *brand = row(column);
@@ -338,8 +363,10 @@ void Settings::selectPlayer(const QString &id) {
 
 void Settings::connectionStatus(QHBoxLayout *head, QPushButton *advanced) {
   const bool online = displayed.connected;
-  head->addWidget(label(online ? "●  Connected" : "●  Connecting",
-                        online ? "connected" : "waiting"));
+  auto *state = label(online ? "●  Connected" : "●  Connecting",
+                      online ? "connected" : "waiting");
+  state->setWordWrap(false);
+  head->addWidget(state);
   if (online && displayed.inMatch) {
     // A silent connection must also update its age. Stop with the page.
     auto *status = label({}, "hint");
@@ -365,7 +392,7 @@ void Settings::connectionStatus(QHBoxLayout *head, QPushButton *advanced) {
 }
 
 // Keep the switcher open as the live roster changes.
-QVBoxLayout *Settings::selectedAccount(QVBoxLayout *body) {
+QVBoxLayout *Settings::selectedAccount(QVBoxLayout *body, QWidget *controls) {
   const auto current = app.profile.api.player;
   auto *clear = button(
       "Clear selection", "clearPlayer",
@@ -378,13 +405,13 @@ QVBoxLayout *Settings::selectedAccount(QVBoxLayout *body) {
       "Choose plugins", "choosePlugins",
       [this] { tabs->findChild<QPushButton *>("page-0")->click(); }, "primary");
   auto *change = button("Switch account", "switchPlayer", {});
-  auto *hero =
-      new StadiumProfile(current, app.profile.playerName(), plugins, change);
+  auto *hero = new StadiumProfile(current, app.profile.playerName(), plugins,
+                                  change, controls);
   body->addWidget(hero, 1);
   auto *picker = new QWidget;
   body->addWidget(picker);
   auto *list = new QVBoxLayout(picker);
-  list->setContentsMargins(0, 0, 0, 0);
+  list->setContentsMargins(0, desktop ? 12 : 0, 0, 0);
   list->setSpacing(12);
   auto *head = row(list, "Switch account");
   head->addWidget(clear);
@@ -392,8 +419,11 @@ QVBoxLayout *Settings::selectedAccount(QVBoxLayout *body) {
   head->addWidget(back);
   auto show = [this, hero, picker](bool switching) {
     switchingAccount = switching;
-    if (switching)
+    if (switching) {
       hero->findChild<QPushButton *>("accountDetails")->setChecked(false);
+      if (auto *edit = hero->findChild<QPushButton *>("editConnection"))
+        edit->setChecked(false);
+    }
     hero->setVisible(!switching);
     picker->setVisible(switching);
   };
@@ -453,24 +483,53 @@ void Settings::playerPage(QVBoxLayout *body) {
   auto *steps = new QVBoxLayout(column);
   steps->setContentsMargins(0, 0, 0, 0);
   steps->setSpacing(12);
-  auto *connection = new QVBoxLayout;
-  connection->setSpacing(12);
-  steps->addLayout(connection);
-  auto *header = row(connection);
-  auto *title = label({}, "title");
-  header->addWidget(title, 1);
-  auto *status = new QVBoxLayout;
+  const bool profile = !displayed.selected.isEmpty();
+  auto *controls = new QWidget;
+  auto *header = new QHBoxLayout(controls);
+  header->setContentsMargins(0, 0, 0, 0);
+  header->setSpacing(10);
+  auto *title = profile ? nullptr : label({}, "title");
+  if (profile) {
+    controls->setObjectName("profileConnection");
+    controls->setAttribute(Qt::WA_StyledBackground);
+    controls->setStyleSheet(R"(
+      #profileConnection {background:rgba(3,17,30,230);border-radius:8px;}
+      #profileConnection QLabel {font-size:14px;color:#bed0e6;}
+      #profileConnection #connected {color:#7ce5ce;}
+      #profileConnection #waiting {color:#ffcf80;}
+      #profileConnection #editConnection {font-size:14px;color:white;background:transparent;border:1px solid transparent;border-radius:6px;padding:7px 10px;}
+      #profileConnection #editConnection:hover, #profileConnection #editConnection:checked {background:#193a40;color:#7ce5ce;}
+      #profileConnection #editConnection:focus {border-color:#7ce5ce;}
+    )");
+    header->setContentsMargins(14, 4, 4, 4);
+    header->setSizeConstraint(QLayout::SetFixedSize);
+  } else {
+    steps->addWidget(controls);
+    header->addWidget(title, 1);
+  }
+  auto *status = new QHBoxLayout;
+  status->setSpacing(10);
   header->addLayout(status);
-  auto *toggle = button("Advanced settings", "editConnection", {}, "quiet");
+  auto *toggle = button("Connection settings", "editConnection", {}, "quiet");
   toggle->setCheckable(true);
   header->addWidget(toggle);
   auto *editor = new QWidget;
   auto *form = new QVBoxLayout(editor);
   form->setContentsMargins(0, 0, 0, 0);
-  connection->addWidget(editor);
-  separator(connection);
+  if (!profile) {
+    steps->addWidget(editor);
+    separator(steps);
+  }
   auto *account = new QVBoxLayout;
   steps->addLayout(account, 1);
+  if (profile) {
+    steps->addWidget(editor);
+    toggle->setText("Connection settings  ▾");
+    connect(toggle, &QPushButton::toggled, toggle, [toggle](bool open) {
+      toggle->setText(open ? "Connection settings  ▴"
+                           : "Connection settings  ▾");
+    });
+  }
   auto expand = [this, editor, form, toggle](bool open) {
     if (open && !form->count()) {
       form->addWidget(GameSetup::view(
@@ -492,37 +551,55 @@ void Settings::playerPage(QVBoxLayout *body) {
            (!displayed.connected && displayed.selected.isEmpty()));
   };
   connect(toggle, &QPushButton::toggled, editor, showEditor);
-  refreshPlayer = [this, account, status, title, showEditor, toggle, body] {
+  if (profile) {
+    auto *bar = scroll->verticalScrollBar();
+    connect(bar, &QScrollBar::rangeChanged, editor,
+            [this, editor, toggle, bar](int, int maximum) {
+              if (maximum && !bar->value() && toggle->isChecked() &&
+                  editor->isVisible())
+                bar->setValue(
+                    qMin(maximum,
+                         toggle->mapTo(scroll->viewport(), QPoint()).y() - 12));
+            });
+  }
+  refreshPlayer = [this, account, status, title, showEditor, toggle, body,
+                   controls, profile] {
     displayed = roster();
     showEditor();
-    title->setText(!displayed.connected && displayed.selected.isEmpty()
-                       ? "1. Connect to Rocket League"
-                       : "Rocket League");
+    if (title)
+      title->setText(!displayed.connected && displayed.selected.isEmpty()
+                         ? "1. Connect to Rocket League"
+                         : "Rocket League");
     // Replace the two live sections without disturbing a path or port draft.
-    auto reset = [](QVBoxLayout *layout) {
-      if (auto *old = layout->takeAt(0)) {
+    auto clear = [](QBoxLayout *layout) {
+      while (auto *old = layout->takeAt(0)) {
         old->widget()->hide();
         old->widget()->deleteLater();
         delete old;
       }
-      auto *section = new QWidget;
-      layout->addWidget(section);
-      auto *box = new QVBoxLayout(section);
-      box->setContentsMargins(0, 0, 0, 0);
-      box->setSpacing(12);
-      return box;
     };
-    connectionStatus(row(reset(status)), toggle);
+    clear(status);
+    connectionStatus(status, toggle);
     done->show();
     backToGame->hide();
-    auto *section = reset(account);
-    accountPage(section);
+    clear(account);
+    auto *container = new QWidget;
+    account->addWidget(container);
+    auto *section = new QVBoxLayout(container);
+    section->setContentsMargins(0, 0, 0, 0);
+    section->setSpacing(12);
+    accountPage(section, profile ? controls : nullptr);
+    if (profile) {
+      if (auto *hero = dynamic_cast<StadiumProfile *>(
+              container->findChild<QWidget *>("playerCard")))
+        hero->followViewport(scroll, body->contentsMargins());
+    }
     arrangeSetup(body->parentWidget());
   };
   refreshPlayer();
 }
 
-void Settings::accountPage(QVBoxLayout *body) {
+void Settings::accountPage(QVBoxLayout *body, QWidget *controls) {
   const auto current = app.profile.api.player;
   const bool setup = current.isEmpty();
   if (setup && !displayed.connected) {
@@ -540,7 +617,7 @@ void Settings::accountPage(QVBoxLayout *body) {
   const bool showIntro =
       single || displayed.accounts.isEmpty() || displayed.replay;
   if (!setup) {
-    body = selectedAccount(body);
+    body = selectedAccount(body, controls);
   } else if (!showIntro) {
     body->addWidget(label("Choose your account", "title"));
     body->addWidget(label(app.live

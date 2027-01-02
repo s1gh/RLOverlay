@@ -22,7 +22,7 @@
           "card": {
             "eyebrow": "2 BINGO PLAYERS",
             "title": "Race to the first line",
-            "description": "You each get the same card. Finish a row, column or diagonal before your opponent.",
+            "description": "Both players can claim the same squares. Be first to complete a row, column or diagonal.",
             "illustration": "versus.svg"
           }
         },

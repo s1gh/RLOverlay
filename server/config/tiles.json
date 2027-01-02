@@ -137,6 +137,7 @@
   },
   {
     "label": "Score with zero boost left",
+    "detect": "zeroBoostGoal",
     "stat": "manual",
     "target": 1,
     "shortLabel": "No boost\ngoal",
@@ -177,6 +178,7 @@
   },
   {
     "label": "Keep the ball up at zero seconds",
+    "detect": "keepUp",
     "stat": "manual",
     "target": 1,
     "shortLabel": "Keep up\nat 0:00",
@@ -233,10 +235,11 @@
     "detect": "firstGoal"
   },
   {
-    "label": "Score from your own half",
+    "label": "Earn a Long Goal",
+    "detect": "longGoal",
     "stat": "manual",
     "target": 1,
-    "shortLabel": "Own half\ngoal",
+    "shortLabel": "Long goal",
     "category": "finish"
   },
   {
@@ -265,6 +268,7 @@
   },
   {
     "label": "Score a rebound off a save",
+    "detect": "rebound",
     "stat": "manual",
     "target": 1,
     "shortLabel": "Rebound\ngoal",
@@ -273,6 +277,7 @@
   },
   {
     "label": "Score the equalizer with under 10 seconds left",
+    "detect": "lateEqualizer",
     "stat": "manual",
     "target": 1,
     "shortLabel": "Late\ntie",
@@ -280,6 +285,7 @@
   },
   {
     "label": "Score while the clock reads 0:00",
+    "detect": "zeroSecondGoal",
     "stat": "manual",
     "target": 1,
     "shortLabel": "0:00\ngoal",
@@ -320,6 +326,7 @@
   },
   {
     "label": "Stop a shot with no boost left",
+    "detect": "zeroBoostSave",
     "stat": "manual",
     "target": 1,
     "shortLabel": "No boost\nsave",
@@ -335,6 +342,7 @@
   },
   {
     "label": "Score directly from your save without another player touching the ball",
+    "detect": "saveGoal",
     "stat": "manual",
     "target": 1,
     "shortLabel": "Save to\ngoal",
@@ -369,6 +377,7 @@
   },
   {
     "label": "Win after trailing by at least two goals",
+    "detect": "comebackWin",
     "stat": "manual",
     "target": 1,
     "shortLabel": "Comeback\nwin",
@@ -413,6 +422,7 @@
   },
   {
     "label": "Score after getting demolished while your shot is still on its way in",
+    "detect": "postDemoGoal",
     "stat": "manual",
     "target": 1,
     "shortLabel": "Ghost\ngoal",
@@ -469,6 +479,7 @@
   },
   {
     "label": "Score within five seconds of kickoff",
+    "detect": "quickGoal",
     "group": "kickoff-goal",
     "stat": "manual",
     "target": 1,
@@ -478,6 +489,7 @@
   },
   {
     "label": "Get demolished on kickoff",
+    "detect": "kickoffDemo",
     "stat": "manual",
     "target": 1,
     "shortLabel": "Kickoff\ndemo",
@@ -503,6 +515,7 @@
   },
   {
     "label": "Demolish two opponents within three seconds",
+    "detect": "doubleDemo",
     "stat": "manual",
     "target": 1,
     "shortLabel": "Double\ndemo",
@@ -512,6 +525,7 @@
   },
   {
     "label": "Score directly from a kickoff",
+    "detect": "kickoffGoal",
     "group": "kickoff-goal",
     "stat": "manual",
     "target": 1,
@@ -521,6 +535,7 @@
   },
   {
     "label": "Score the winner after at least a minute of overtime",
+    "detect": "lateOtGoal",
     "stat": "manual",
     "target": 1,
     "shortLabel": "OT goal\nafter 60s",
@@ -651,6 +666,7 @@
   },
   {
     "label": "Score with your first touch after respawning from a demolition",
+    "detect": "respawnGoal",
     "stat": "manual",
     "target": 1,
     "shortLabel": "Respawn\ngoal",
@@ -673,6 +689,7 @@
   },
   {
     "label": "Win after trailing in the final minute",
+    "detect": "lateWin",
     "stat": "manual",
     "target": 1,
     "shortLabel": "Late\nwin",
@@ -680,6 +697,7 @@
   },
   {
     "label": "Score directly from the overtime kickoff",
+    "detect": "otKickoffGoal",
     "group": "kickoff-goal",
     "stat": "manual",
     "target": 1,
@@ -807,6 +825,7 @@
   },
   {
     "label": "Score after both teammates touch the ball on the same play",
+    "detect": "teamGoal",
     "stat": "manual",
     "shortLabel": "Team goal",
     "target": 1,

@@ -1,8 +1,8 @@
 #panel { background: rgba(9, 18, 33, 248); border: 1px solid #3b526d; border-radius: 12px; }
 QLabel { color: #dbe8f7; background: #1c2d44; border-radius: 5px; font: 600 12px "Fira Sans"; }
-QLabel[state="manual"] { color: #b8e6ff; background: #152a42; border: 1px solid #64bffa; }
+QLabel[state="manual"] { color: #f5faff; background: #152a42; }
 QLabel[state="manual"]:hover { background: #22557c; border-color: #c4edff; color: #f3fbff; }
-QLabel[state="done"] { background: #16443f; color: #a3f1d0; border-bottom: 3px solid #50c99e; }
+QLabel[state="done"] { background: #16443f; color: #a3f1d0; }
 QLabel[state="locked"] { background: #452639; color: #ffbfcb; border-bottom: 3px solid #dc708a; }
 QLabel[state="win"] { background: #ffdb79; color: #241a0a; border-bottom: 3px solid #df922a; }
 QLabel[state="rival"] { background: #863d56; color: #fff0f4; border-bottom: 3px solid #ff94a8; }

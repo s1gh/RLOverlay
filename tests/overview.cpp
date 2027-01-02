@@ -168,6 +168,7 @@ static void ordinaryWidget() {
 
 int main(int argc, char **argv) {
   QApplication app(argc, argv);
+  app.setApplicationVersion(RLO_VERSION);
   upgrade();
   ordinaryWidget();
 }

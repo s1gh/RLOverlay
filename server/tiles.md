@@ -40,3 +40,15 @@ Manual tiles support three extra fields.
 - **detect** — use a supported event key from the default catalog once. Players can still claim the square manually if an event is missing. New detection rules require client and server support.
 
 The server prefers different challenges on rematches. It balances line difficulty for Solo, Co-op and Versus. Lockout shuffles all 25 squares.
+
+## How automatic play detection works
+
+The overlay uses game events, player identities, the clock and score changes. It never uses coordinates to decide a claim. It sends the server only the detected card indices alongside the usual match counters.
+
+- A kickoff demolition must happen within three seconds of the round starting. A direct kickoff goal requires the scorer to take part in the first hit with no later hit before the goal.
+- A rebound requires an opponent’s save, your touch and your goal within three seconds of the save. Another player touching the ball after the save interrupts the sequence.
+- A zero-second keep-up requires a personal touch at 0:00 and another half-second of live regulation play. Overtime starts at zero and does not count.
+- Zero-boost goals and saves require an explicit zero in the latest player snapshot. Missing boost readings do not count.
+- The Long Goal square uses the game’s Long Goal award. Flip reset squares remain manual.
+
+Missing events can leave a square unmarked. Players can still claim these squares manually. After updating the server and overlay, start a new card or rematch to use the new rules. For a custom catalog, copy the relevant `detect` fields from the default catalog.

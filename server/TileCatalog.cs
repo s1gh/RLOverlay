@@ -46,6 +46,11 @@ static class TileCatalog
                 ("crossbar" or "demolished" or "aerial" or "poolShot" or "firstGoal" or "backwards" or
                  "fastGoal" or "slowGoal" or "slowFinish" or "turtle" or "sevenOne" or "ownGoal" or "shutout" or
                  "myTurtle" or "myOwnGoal" or "myLowFive" or "leadSevenOne" or
+                 "zeroBoostGoal" or "longGoal" or "lateEqualizer" or "zeroSecondGoal" or
+                 "zeroBoostSave" or "saveGoal" or "comebackWin" or "postDemoGoal" or
+                 "quickGoal" or "kickoffDemo" or "doubleDemo" or "kickoffGoal" or
+                 "lateOtGoal" or "respawnGoal" or "lateWin" or "otKickoffGoal" or
+                 "rebound" or "keepUp" or "teamGoal" or
                  "comeback" or "mvp" or "epicSave" or "lowFive")))
                 throw Invalid("unknown detection or detection on an automatic stat.");
             if (tile.Detect != null && !detections.Add(tile.Detect)) throw Invalid("duplicate detection.");

@@ -1,7 +1,8 @@
 {
   "$schema": "../../sdk/plugin.schema.json",
   "id": "scoreboard",
-  "version": "1.2.0",
+  "version": "1.3.0",
+  "minCore": "0.1.22",
   "api": 1,
   "visibility": {
     "match": true,
@@ -13,8 +14,71 @@
   "width": 676,
   "height": 131,
   "fadeMs": 0,
-  "description": "Goal Ribbon • Score, clock, shots, saves, goal timeline and last scorer",
+  "description": "Five scoreboard styles with scores, clock, team stats or a goal timeline",
   "resizeMode": "responsive",
+  "settings": {
+    "style": {
+      "label": "Scoreboard style",
+      "choices": ["Goal Ribbon", "Pinstripe", "Pit Wall", "Ticket", "Floodlight"],
+      "default": "Goal Ribbon"
+    }
+  },
+  "labels": [
+    { "id": "pinstripe", "svg": "pinstripe.svg" },
+    { "id": "pitwall", "svg": "pitwall.svg" },
+    { "id": "ticket", "svg": "ticket.svg" },
+    { "id": "floodlight", "svg": "floodlight.svg" },
+    { "id": "teamHeader", "text": "TEAM", "center": true },
+    { "id": "teamBlue", "text": "BLUE", "center": true, "elide": true },
+    { "id": "teamOrange", "text": "ORANGE", "center": true, "elide": true },
+    { "id": "period", "text": "REGULATION", "center": true },
+    { "id": "shotsBarBlue" }, { "id": "shotsBarOrange" },
+    { "id": "savesBarBlue" }, { "id": "savesBarOrange" },
+    { "id": "segments", "svg": "segments.svg" }
+  ],
+  "designs": {
+    "Pinstripe": {
+      "width": 400, "height": 100,
+      "boxes": {
+        "pinstripe": [0, 0, 400, 100],
+        "blue": [5, 0, 105, 100], "clock": [111, 0, 178, 100], "orange": [290, 0, 105, 100]
+      }
+    },
+    "Pit Wall": {
+      "width": 538, "height": 130,
+      "boxes": {
+        "pitwall": [0, 0, 538, 130],
+        "teamHeader": [15, 4, 124, 30], "shotLeft": [183, 4, 84, 30], "saveLeft": [267, 4, 84, 30],
+        "teamBlue": [15, 36, 124, 44], "teamOrange": [15, 80, 124, 44],
+        "blue": [139, 36, 44, 44], "orange": [139, 80, 44, 44],
+        "blueShots": [183, 36, 84, 44], "blueSaves": [267, 36, 84, 44],
+        "orangeShots": [183, 80, 84, 44], "orangeSaves": [267, 80, 84, 44],
+        "clock": [371, 26, 156, 78], "phase": [371, 10, 156, 20]
+      }
+    },
+    "Ticket": {
+      "width": 468, "height": 96,
+      "boxes": {
+        "ticket": [0, 0, 468, 96],
+        "blue": [0, 0, 101, 96], "orange": [367, 0, 101, 96],
+        "clock": [132, 5, 204, 65], "period": [133, 67, 202, 22]
+      }
+    },
+    "Floodlight": {
+      "width": 536, "height": 104,
+      "boxes": {
+        "floodlight": [0, 0, 536, 104], "segments": [0, 0, 536, 104],
+        "blue": [0, 4, 90, 100], "orange": [446, 4, 90, 100],
+        "clock": [185, 20, 166, 68], "phase": [185, 6, 166, 17],
+        "shotLeft": [92, 10, 57, 25], "blueShots": [149, 10, 33, 25],
+        "saveLeft": [92, 52, 57, 25], "blueSaves": [149, 52, 33, 25],
+        "shotRight": [354, 10, 57, 25], "orangeShots": [411, 10, 33, 25],
+        "saveRight": [354, 52, 57, 25], "orangeSaves": [411, 52, 33, 25],
+        "shotsBarBlue": [92, 38, 90, 9], "savesBarBlue": [92, 80, 90, 9],
+        "shotsBarOrange": [354, 38, 90, 9], "savesBarOrange": [354, 80, 90, 9]
+      }
+    }
+  },
   "layout": {
     "direction": "stack",
     "children": [

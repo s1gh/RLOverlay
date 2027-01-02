@@ -14,6 +14,7 @@ struct Binding {
   }
   QStringList parts() const;
   QString text() const;
+  QString display() const;
   QString trigger() const;
   bool parse(QString value);
 };

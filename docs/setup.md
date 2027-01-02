@@ -57,9 +57,11 @@ On **Home**, look for the green dot and **Connected to Rocket League**. Hover fo
 
 **Home → Port → Edit** changes the overlay port only. Match the game’s `WebPort` (default `49124`) and press **Enter**. The overlay reconnects automatically.
 
-### Advanced settings
+### Connection settings
 
-In **Player setup → Advanced settings**, check the update rate during Free Play or select an INI file. **Save overlay only** leaves the game files alone. **Restore backup** restores the original file and removes the backup. Restart the game afterward.
+Open **Player setup → Connection settings** to check the update rate or change the game configuration path or WebSocket port. **Save connection settings** appears when you change either field. Use it when Rocket League already sends live stats and you only need to update RLOverlay.
+
+To undo RLOverlay’s changes to Rocket League, expand **Advanced options** and choose **Restore original game configuration**. This option appears only when a matching backup exists. Confirm to restore the file and remove the backup, then restart Rocket League. This may disable live stats. RLOverlay keeps its current port.
 
 ## Live data
 

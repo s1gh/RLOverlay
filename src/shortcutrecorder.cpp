@@ -2,10 +2,11 @@
 #include "bindings.h"
 #include <QKeyEvent>
 #include <QLabel>
-#include <QLineEdit>
 
-ShortcutRecorder::ShortcutRecorder(QLineEdit *target, QLabel *notice, bool chat)
-    : QPushButton("Record"), input(target), message(notice), chatOnly(chat) {
+ShortcutRecorder::ShortcutRecorder(QLabel *notice, bool chat,
+                                   std::function<void(QString)> commit)
+    : QPushButton("Record"), save(std::move(commit)), message(notice),
+      chatOnly(chat) {
   setCheckable(true);
   setCursor(Qt::PointingHandCursor);
   setMinimumWidth(112);
@@ -36,9 +37,7 @@ void ShortcutRecorder::finish(const QString &value) {
     message->setText(previous);
     return;
   }
-  input->setText(value);
-  message->setText("Press Enter or click Apply to save.");
-  input->setFocus();
+  save(value);
 }
 
 void ShortcutRecorder::focusOutEvent(QFocusEvent *event) {
@@ -77,7 +76,7 @@ void ShortcutRecorder::keyPressEvent(QKeyEvent *event) {
       !draft.parse(draft.text())) {
     message->setText(
         chatOnly ? "Chat requires F1–F24 without Ctrl, Alt, Shift or Super."
-                 : "Use F1–F24, Grave, Pipe (|) or a letter or digit with "
+                 : "Use F1–F24, `, | or a letter or digit with "
                    "Ctrl, Alt or Super.");
     return;
   }

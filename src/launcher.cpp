@@ -7,6 +7,8 @@
 #include <QGridLayout>
 #include <QLocalSocket>
 #include <QPainter>
+#include <QPainterPath>
+#include <QSvgRenderer>
 #include <QProcess>
 #include <QRegularExpression>
 #include <QScreen>
@@ -109,22 +111,30 @@ class Dashboard final : public QWidget {
     auto *deck = findChild<QWidget *>("homeDeck");
     deck->layout()->setContentsMargins(gutter, unit, gutter, unit);
     deck->layout()->setSpacing(gutter);
-    deck->findChild<QGridLayout *>("hudMetrics")
-        ->setHorizontalSpacing(qMax(10, gutter / 2));
+    const bool compact = width() < 920;
+    deck->findChild<QLabel *>("shortcutHeading")->setText(
+        compact ? "Shortcuts" : "In-game shortcuts");
+    deck->findChild<QPushButton *>("editShortcuts")->setText(
+        compact ? "Edit  ›" : "Edit shortcuts  ›");
+    deck->findChild<QGridLayout *>("shortcutGrid")->setHorizontalSpacing(unit);
+    deck->findChild<QVBoxLayout *>("hudInfo")->setSpacing(unit / 2);
     const auto style = QString(R"(
       #dashboard QLabel, #dashboard QPushButton {font-size:%1px;}
       #dashboard #status {font-size:%2px;color:white;font-weight:700;}
       #dashboard #homeDetail {color:#d6e5fa;}
-      #dashboard #stepTitle {font-size:%3px;}
-      #dashboard #rowTitle, #dashboard #editLayout {font-size:%4px;font-weight:700;}
-      #dashboard #editLayout {padding:0;text-align:left;}
+      #dashboard #shortcutHeading {font-size:%3px;font-weight:600;}
+      #dashboard #homePreset {font-size:%4px;font-weight:700;}
+      #dashboard #editLayout, #dashboard #settingsButton {padding:9px 13px;}
+      #dashboard #editShortcuts {padding:5px 0;}
+      #dashboard #section {font-size:%5px;letter-spacing:1.3px;}
       #dashboard #consoleKey {font-size:%1px;padding:3px 10px;}
       #dashboard #portEditor QPushButton, #dashboard #portEditor QLabel {font-size:13px;}
     )")
                            .arg(unit)
                            .arg(unit * 2 + 1)
                            .arg(qRound(unit * 1.42))
-                           .arg(qRound(unit * 1.18));
+                           .arg(unit * 2)
+                           .arg(qRound(unit * .85));
     if (style != styleSheet())
       setStyleSheet(style);
   }
@@ -137,6 +147,106 @@ QWidget *divider() {
   return line;
 }
 } // namespace
+
+// A diagram of the saved layout. No plugin scripts or live game data are
+// needed to show the preset while Rocket League is closed.
+class Launcher::HudPreview final : public QWidget {
+  QSvgRenderer pitch{QStringLiteral(":/assets/hud-pitch.svg")};
+  QSize area;
+  QMap<QString, QRect> boxes;
+
+  // Return unused column space to the layout when height limits the field.
+  void fitWidth() {
+    setMaximumWidth(
+        area.isEmpty() || height() <= 2
+            ? QWIDGETSIZE_MAX
+            : qRound((height() - 2) * QSizeF(area).width() / area.height()) +
+                  2);
+  }
+
+  void resizeEvent(QResizeEvent *) override {
+    QTimer::singleShot(0, this, [this] { fitWidth(); });
+  }
+
+public:
+  HudPreview() {
+    setObjectName("hudPreview");
+    setAccessibleName("Active HUD layout preview");
+    setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Expanding);
+  }
+
+  void sync(QSize size, const Plugins &manager) {
+    QMap<QString, QRect> next;
+    QStringList titles;
+    for (const auto &plugin : manager.active) {
+      if (plugin->hiddenByUser || !plugin->error.isEmpty())
+        continue;
+      next.insert(plugin->id, plugin->placed);
+      titles << plugin->title;
+    }
+    if (area == size && next == boxes)
+      return;
+    area = size;
+    if (isVisible())
+      fitWidth();
+    boxes = next;
+    setAccessibleDescription(titles.isEmpty() ? "No visible widgets"
+                                              : titles.join(", "));
+    update();
+  }
+
+  void paintEvent(QPaintEvent *) override {
+    if (area.isEmpty())
+      return;
+    QPainter p(this);
+    p.setRenderHint(QPainter::Antialiasing);
+    QSizeF size(area);
+    size.scale(width() - 2, height() - 2, Qt::KeepAspectRatio);
+    QRectF field(QPointF(), size);
+    field.moveTopLeft(QPointF(1, (height() - size.height()) / 2));
+    QPainterPath frame;
+    frame.addRoundedRect(field, 9, 9);
+    p.setClipPath(frame);
+    pitch.render(&p, field);
+    const double scale = size.width() / area.width();
+    for (auto [id, bounds] : boxes.asKeyValueRange()) {
+      QRectF box(field.topLeft() + QPointF(bounds.topLeft()) * scale,
+                 QSizeF(bounds.size()) * scale);
+      p.setPen(QColor("#526e89"));
+      p.setBrush(QColor("#0c192b"));
+      p.drawRoundedRect(box, 3, 3);
+      if (id == "scoreboard") {
+        const auto side = box.width() * .26;
+        p.fillRect(QRectF(box.left(), box.top(), side, box.height()),
+                   QColor("#287cd9"));
+        p.fillRect(QRectF(box.right() - side, box.top(), side, box.height()),
+                   QColor("#db702f"));
+        p.setPen(Qt::white);
+        auto face = font();
+        face.setPixelSize(
+            qMax(1, qRound(qMin(box.height() * .67, box.width() * .13))));
+        face.setBold(true);
+        p.setFont(face);
+        p.drawText(box, Qt::AlignCenter, "1:42");
+        p.drawText(box.adjusted(0, 0, side - box.width(), 0), Qt::AlignCenter,
+                   "2");
+        p.drawText(box.adjusted(box.width() - side, 0, 0, 0), Qt::AlignCenter,
+                   "1");
+      } else {
+        const auto bar = qMin(box.height() * .13, 3.);
+        for (int i = 0; i < 2; ++i)
+          p.fillRect(QRectF(box.left() + box.width() * .12,
+                            box.top() + box.height() * (.26 + .36 * i),
+                            box.width() * (i ? .72 : .46), bar),
+                     QColor(i ? "#73decb" : "#9fbad5"));
+      }
+    }
+    p.setClipping(false);
+    p.setPen(QColor("#456183"));
+    p.setBrush(Qt::NoBrush);
+    p.drawPath(frame);
+  }
+};
 
 class Launcher::ConnectionDot final : public QWidget {
   QTimeLine animation{2000, this};
@@ -286,62 +396,52 @@ QWidget *Launcher::dashboard() {
   deck->setObjectName("homeDeck");
   box->addWidget(deck, 1);
   auto *columns = new QHBoxLayout(deck);
-  auto section = [columns](const QString &title, QPushButton *action) {
-    auto *column = new QVBoxLayout;
-    columns->addLayout(column, 1);
-    column->setSpacing(6);
-    auto *heading = row(column);
-    heading->addWidget(label(title, "stepTitle"), 1);
-    heading->addWidget(action);
-    return column;
-  };
-  auto *overview =
-      section("Active HUD", button(
-                                "Manage plugins", "settingsButton",
-                                [this] { options->openPlugins(); }, "quiet"));
-  auto *metrics = new QGridLayout;
-  overview->addLayout(metrics, 1);
-  metrics->setObjectName("hudMetrics");
-  metrics->setVerticalSpacing(6);
-  metrics->setRowStretch(0, 1);
-  metrics->setRowStretch(3, 1);
-  auto metric = [metrics](int index, const QString &caption, QWidget *value) {
-    if (index)
-      metrics->addWidget(divider(), 1, index - 1, 2, 1);
-    metrics->setColumnStretch(index, index == 4 ? 4 : 3);
-    auto *heading = label(caption);
-    heading->setAlignment(Qt::AlignBottom | Qt::AlignLeft);
-    metrics->addWidget(heading, 1, index);
-    metrics->addWidget(value, 2, index);
-  };
-  plugins = label({}, "rowTitle");
-  plugins->setWordWrap(false);
-  metric(0, "Widgets", plugins);
-  preset = button({}, "editLayout", [this] { options->openLayout(); }, "quiet");
-  preset->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
-  metric(2, "Layout", preset);
-  profile = label({}, "rowTitle");
-  profile->setWordWrap(false);
-  metric(4, "Animation profile", profile);
+  preview = new HudPreview;
+  columns->addWidget(preview, 9);
+  auto *info = new QVBoxLayout;
+  info->setObjectName("hudInfo");
+  columns->addLayout(info, 11);
+  info->addStretch(1);
+  info->addWidget(label("ACTIVE HUD", "section"));
+  preset = elidedLabel({}, "homePreset");
+  info->addWidget(preset);
+  details = label({}, "homeDetails");
+  info->addWidget(details);
+  info->addSpacing(8);
+  auto *actions = row(info);
+  actions->addWidget(button("Edit layout", "editLayout",
+                            [this] { options->openLayout(); }, "primary"));
+  actions->addWidget(button("Manage plugins", "settingsButton",
+                            [this] { options->openPlugins(); }));
+  actions->addStretch();
+  info->addStretch(1);
 
   columns->addWidget(divider());
-  auto *bindings = section("In-game shortcuts",
-                           button(
-                               "Edit shortcuts", "editShortcuts",
-                               [this] { options->openShortcuts(); }, "quiet"));
+  auto *bindings = new QVBoxLayout;
+  columns->addLayout(bindings, 12);
+  bindings->addStretch(1);
+  auto *heading = row(bindings);
+  auto *shortcutHeading = label("In-game shortcuts", "shortcutHeading");
+  shortcutHeading->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
+  heading->addWidget(shortcutHeading, 1);
+  heading->addWidget(button("Edit shortcuts  ›", "editShortcuts",
+                            [this] { options->openShortcuts(); }, "quiet"));
+  bindings->setSpacing(12);
+  auto *grid = new QGridLayout;
+  grid->setObjectName("shortcutGrid");
+  grid->setColumnStretch(1, 1);
+  grid->setVerticalSpacing(10);
+  bindings->addLayout(grid);
   const QStringList names{"Console", "Toggle HUD", "Edit HUD"};
   for (int i = 0; i < 3; ++i) {
-    if (i)
-      separator(bindings);
-    auto *binding = row(bindings);
-    bindings->setStretch(bindings->count() - 1, 1);
-    binding->addWidget(label(names[i]), 1);
     keys[i] = label({}, "consoleKey");
     keys[i]->setWordWrap(false);
     keys[i]->setAlignment(Qt::AlignCenter);
-    keys[i]->setMinimumWidth(44);
-    binding->addWidget(keys[i], 0, Qt::AlignVCenter);
+    keys[i]->setMinimumWidth(56);
+    grid->addWidget(keys[i], i, 0);
+    grid->addWidget(label(names[i], "rowTitle"), i, 1);
   }
+  bindings->addStretch(1);
 
   separator(box);
   auto *foot = row(box);
@@ -463,17 +563,16 @@ void Launcher::refreshStatus() {
   pulse->setState(QColor(online ? theme->success : theme->warning),
                   !online && !app.noMotion);
   const auto count = app.manager.active.size();
-  plugins->setText(QString("%1 enabled").arg(count));
+  preview->sync(app.hudSize(), app.manager);
   const auto layout = app.store.name();
-  const int available =
-      preset->width() - preset->fontMetrics().horizontalAdvance("  ›") - 4;
-  preset->setText(
-      preset->fontMetrics().elidedText(layout == "default" ? "Default" : layout,
-                                       Qt::ElideRight, qMax(24, available)) +
-      "  ›");
-  preset->setToolTip("Open HUD layout for " + layout);
-  preset->setAccessibleName("Open HUD layout for " + layout);
-  profile->setText(profileTitle(app.rendering));
+  const auto title = layout == "default" ? QString("Default layout") : layout;
+  preset->setAccessibleName(title);
+  preset->setText(preset->fontMetrics().elidedText(title, Qt::ElideRight,
+                                                  preset->width()));
+  preset->setToolTip(preset->text() == title ? QString() : title);
+  const auto widgets = count == 1 ? QString("1 widget enabled")
+                                  : QString("%1 widgets enabled").arg(count);
+  details->setText(widgets + "  ·  " + profileTitle(app.rendering) + " profile");
   const auto seconds = QString::number(progress.elapsedMs / 1000., 'f', 1);
   auto stats = online ? QString("Connected in %1 s  ·  %2 attempt%3")
                             .arg(seconds)
@@ -488,8 +587,10 @@ void Launcher::refreshStatus() {
                  .arg(progress.earlyCloses == 1 ? "" : "s");
   pulse->setToolTip(online ? stats : progress.detail + "\n" + stats);
   for (int i = 0; i < 3; ++i) {
-    const auto text = app.shortcuts.bindings()[i].text();
-    keys[i]->setToolTip(text);
+    const auto &binding = app.shortcuts.bindings()[i];
+    const auto text = binding.key.isEmpty() ? QString("Disabled") : binding.display();
+    keys[i]->setToolTip(binding.key.isEmpty() ? text : binding.text());
+    keys[i]->setAccessibleName(keys[i]->toolTip());
     keys[i]->setText(
         keys[i]->fontMetrics().elidedText(text, Qt::ElideRight, 150));
   }

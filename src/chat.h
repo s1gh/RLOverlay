@@ -24,6 +24,7 @@ public:
   explicit Chat(const QString &file);
   ~Chat();
   ChatConfig config;
+  bool apply(const ChatConfig &next);
   std::function<bool()> allowed;
   std::function<void(QString)> warning;
   void trigger(int slotIndex);
@@ -31,6 +32,7 @@ public:
   void cancel();
 
 private:
+  const QString path;
   std::unique_ptr<ChatKeyboard> keyboard;
   QTimer timer;
   int index = 0;

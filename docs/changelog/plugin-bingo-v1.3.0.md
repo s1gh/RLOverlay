@@ -1,0 +1,3 @@
+- Scan the card using challenge icons and progress counters. Blue icons identify manual challenges.
+- Versus now illustrates shared claims with orange stripes. Both players can claim the same square.
+- Enable “Click HUD tiles with the console open” to mark squares during play. This setting starts off.

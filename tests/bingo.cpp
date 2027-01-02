@@ -3,6 +3,7 @@
 #include "events.h"
 #include "plugin.h"
 #include <QApplication>
+#include <QFile>
 #include <QJsonDocument>
 #include <QProcess>
 #include <QTemporaryDir>
@@ -137,6 +138,162 @@ struct BingoTest {
     server.closeWriteChannel();
     CHECK(server.waitForFinished(3000));
   }
+  static void automaticPlays() {
+    Bingo b;
+    const QStringList keys{
+        "zeroBoostGoal", "zeroBoostSave", "quickGoal",     "longGoal",
+        "comebackWin",   "lateWin",       "lateEqualizer", "zeroSecondGoal",
+        "lateOtGoal",    "kickoffDemo",   "doubleDemo",    "saveGoal",
+        "postDemoGoal",  "respawnGoal",   "kickoffGoal",   "otKickoffGoal",
+        "rebound",       "keepUp",        "teamGoal"};
+    QFile catalog("server/config/tiles.json");
+    CHECK(catalog.open(QIODevice::ReadOnly));
+    const auto tiles = QJsonDocument::fromJson(catalog.readAll()).array();
+    QJsonArray card;
+    for (const auto &key : keys) {
+      for (const auto &tile : tiles)
+        if (tile.toObject().value("detect") == key)
+          card.append(tile);
+    }
+    CHECK(card.size() == keys.size());
+    while (card.size() < 25)
+      card.append(QJsonObject{});
+    b.opening = {{"code", "ABCDEF"}};
+    b.player = 0;
+    b.write = [](QString) {};
+    b.receive({{"type", "state"},
+               {"code", "ABCDEF"},
+               {"card", card},
+               {"players", QJsonArray{QJsonObject{}}}});
+    CHECK(b.needsRespawns());
+    auto has = [&](QString key) {
+      return b.detected.contains(keys.indexOf(key));
+    };
+    Profile profile(":memory:");
+    auto &api = profile.api;
+    Events events;
+    api.player = "Steam|123|0";
+    QJsonObject me{{"PrimaryId", api.player}, {"TeamNum", 0}};
+    QJsonObject rival{{"PrimaryId", "Steam|456|0"}, {"TeamNum", 1}};
+    QJsonObject rival2{{"PrimaryId", "Steam|789|0"}, {"TeamNum", 1}};
+    QJsonObject mate{{"PrimaryId", "Steam|222|0"}, {"TeamNum", 0}};
+    QJsonObject mate2{{"PrimaryId", "Steam|333|0"}, {"TeamNum", 0}};
+    auto send = [&](QString name, QJsonObject data = {}) {
+      data["MatchGuid"] = "plays";
+      profile.observe(name, data);
+      const auto batch = events.process(api, name, data);
+      b.observe(profile, batch);
+    };
+    auto tick = [&](int seconds, int us, int them, bool ot = false) {
+      QJsonArray teams{QJsonObject{{"TeamNum", 0}, {"Score", us}},
+                       QJsonObject{{"TeamNum", 1}, {"Score", them}}};
+      QJsonObject game{{"TimeSeconds", seconds},
+                       {"Teams", teams},
+                       {"bReplay", false},
+                       {"bOvertime", ot}};
+      send("UpdateState", {{"Game", game}, {"Players", QJsonArray{me}}});
+    };
+    auto hit = [&](QJsonObject p) {
+      send("BallHit", {{"Players", QJsonArray{p}}});
+    };
+    auto award = [&](QString name, QJsonObject p, QJsonObject other = {}) {
+      send(
+          "StatfeedEvent",
+          {{"EventName", name}, {"MainTarget", p}, {"SecondaryTarget", other}});
+    };
+    auto goal = [&] { send("GoalScored", {{"Scorer", me}}); };
+    send("MatchCreated");
+    tick(80, 0, 0);
+    send("RoundStarted");
+    hit(rival);
+    award("Save", me);
+    hit(rival);
+    award("LongGoal", rival);
+    award("Demolish", me, rival);
+    award("Demolish", me, rival);
+    hit(mate);
+    hit(rival);
+    hit(mate2);
+    hit(me);
+    goal();
+    CHECK(b.detected.isEmpty());
+    send("RoundStarted");
+    award("Demolish", me, rival);
+    award("Demolish", me, rival2);
+    hit(me);
+    award("Shot", me);
+    award("Demolish", rival, me);
+    send("GoalScored", {{"Scorer", me}, {"GoalTime", 5}});
+    CHECK(has("kickoffDemo") && has("doubleDemo") && has("postDemoGoal"));
+    CHECK(has("quickGoal") && has("kickoffGoal") && !has("otKickoffGoal"));
+    send("RoundStarted");
+    me["Boost"] = 0;
+    tick(60, 0, 2);
+    award("LongGoal", me);
+    award("EpicSave", me);
+    goal();
+    CHECK(has("longGoal") && has("zeroBoostGoal") && has("zeroBoostSave"));
+    CHECK(has("saveGoal") && !has("lateWin") && !has("comebackWin"));
+    send("RoundStarted");
+    tick(10, 1, 2);
+    goal();
+    tick(10, 2, 2);
+    CHECK(!has("lateEqualizer"));
+    send("RoundStarted");
+    tick(9, 2, 3);
+    goal();
+    tick(9, 3, 3);
+    CHECK(has("lateEqualizer"));
+    b.detected.removeLast();
+    send("RoundStarted");
+    tick(5, 3, 4);
+    tick(5, 4, 4);
+    goal();
+    CHECK(has("lateEqualizer"));
+    send("RoundStarted");
+    me["bDemolished"] = true;
+    tick(3, 4, 4);
+    me["bDemolished"] = false;
+    tick(2, 4, 4);
+    award("Save", rival);
+    hit(me);
+    hit(me);
+    hit(rival);
+    goal();
+    CHECK(!has("respawnGoal") && !has("rebound"));
+    send("RoundStarted");
+    me["bDemolished"] = true;
+    tick(1, 4, 4);
+    me["bDemolished"] = false;
+    tick(0, 4, 4);
+    hit(rival);
+    award("Save", rival);
+    hit(me);
+    CHECK(!has("keepUp"));
+    QTest::qWait(510);
+    tick(0, 4, 4);
+    goal();
+    CHECK(has("respawnGoal") && has("rebound") && has("keepUp"));
+    CHECK(has("zeroSecondGoal"));
+    send("RoundStarted");
+    tick(0, 4, 4, true);
+    hit(me);
+    goal();
+    CHECK(has("otKickoffGoal") && !has("lateOtGoal"));
+    send("RoundStarted");
+    tick(60, 4, 4, true);
+    hit(mate);
+    hit(mate2);
+    hit(me);
+    goal();
+    CHECK(has("teamGoal") && has("lateOtGoal"));
+    send("MatchEnded", {{"WinnerTeamNum", 0}});
+    CHECK(has("lateWin") && has("comebackWin"));
+    CHECK(b.detected.size() == keys.size());
+    CHECK(b.pending.last().value("detected").toArray().size() == keys.size());
+    CHECK(!QJsonDocument(b.pending.last()).toJson().contains("Steam"));
+  }
+
   static void run() {
     Bingo b;
     // Stop at name validation so no network connection is made.
@@ -576,6 +733,8 @@ struct BingoTest {
 
 int main(int argc, char **argv) {
   QApplication app(argc, argv);
+  app.setApplicationVersion(RLO_VERSION);
+  BingoTest::automaticPlays();
   BingoTest::run();
   if (auto bridge = qEnvironmentVariable("TEST_BINGO_BRIDGE");
       !bridge.isEmpty())

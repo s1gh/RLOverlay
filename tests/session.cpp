@@ -1,5 +1,6 @@
 // Link the application's real entry point to deterministic desktop events.
 #include "check.h"
+#include "chat.h"
 #include "console.h"
 #include "feed.h"
 #include "hyprfocus.h"
@@ -444,6 +445,12 @@ static void testSettings(Focus::Gate &gate, Console *console) {
   auto background = panel->grab().toImage().pixelColor(340, 36);
   CHECK(qAbs(background.alphaF() - .82) < .01);
   click("page-1");
+  CHECK(panel->findChild<QPushButton *>("motion-competitive")->text() ==
+        "Competitive");
+  CHECK(panel->findChild<QPushButton *>("motion-balanced")->text() ==
+        "Balanced");
+  CHECK(panel->findChild<QPushButton *>("motion-quality")->text() ==
+        "Quality");
   click("motion-balanced");
   click("page-0");
   click("plugin-demos");
@@ -566,26 +573,52 @@ static void testSettings(Focus::Gate &gate, Console *console) {
   for (const auto &key : WidgetVisibility::keys)
     CHECK(visibilityOption(key) ==
           session->visibilityOptions().defaultFor(key));
-  CHECK(!panel->findChild<QPushButton *>("resetVisibility")->isEnabled());
+  auto resetVisible = [panel] {
+    return panel->findChild<QPushButton *>("resetVisibility")->isVisible();
+  };
+  CHECK(!resetVisible());
+  auto widgetOpacity = [panel] {
+    return panel->findChild<QSlider *>("pluginOpacity")->value();
+  };
+  CHECK(widgetOpacity() == 95);
+  opacity("pluginOpacity", 65);
+  CHECK(resetVisible());
+  opacity("pluginOpacity", 95);
+  CHECK(!resetVisible());
+  opacity("pluginOpacity", 65);
   click("visibility-match");
   CHECK(!visibilityOption("match") && !session->isVisible());
   click("visibility-freeplay");
   CHECK(visibilityOption("freeplay") && !session->isVisible());
   CHECK(plugin("session") == session && session->storage.isEmpty());
   click("plugin-shots");
+  CHECK(widgetOpacity() == 95);
   CHECK(visibilityOption("match") && !visibilityOption("freeplay"));
+  click("plugin-scoreboard");
+  CHECK(widgetOpacity() == 100);
+  auto *opacitySlider = panel->findChild<QSlider *>("pluginOpacity");
+  CHECK(opacitySlider->accessibleDescription().contains("100%"));
+  if (auto path = qEnvironmentVariable("TEST_VISIBILITY_PNG"); !path.isEmpty())
+    CHECK(panel->grab().save(path));
   click("plugin-session");
   CHECK(!visibilityOption("match") && visibilityOption("freeplay"));
+  CHECK(widgetOpacity() == 65);
   click("resetVisibility");
+  CHECK(widgetOpacity() == 95 && !resetVisible());
   CHECK(session->isVisible() &&
         session->visibilityOptions().overrides.isEmpty());
   click("plugin-velocity");
   CHECK(!plugin("velocity") && !visibilityOption("postMatch"));
+  opacity("pluginOpacity", 73);
   click("visibility-postMatch");
   CHECK(!plugin("velocity") && visibilityOption("postMatch"));
   click("togglePlugin");
   CHECK(plugin("velocity")->visibilityOptions().enabled("postMatch"));
+  CHECK(widgetOpacity() == 73);
+  opacity("pluginOpacity", 95);
+  CHECK(resetVisible());
   click("visibility-postMatch");
+  CHECK(!resetVisible());
   CHECK(plugin("velocity")->visibilityOptions().overrides.isEmpty());
   click("togglePlugin");
   click("plugin-session");
@@ -604,6 +637,14 @@ static void testSettings(Focus::Gate &gate, Console *console) {
   }
   CHECK(visibility.isEmpty() && plugin("session") == session &&
         session->isVisible());
+  for (const auto *style : {"Pinstripe", "Pit Wall", "Ticket", "Floodlight", "Goal Ribbon"}) {
+    const QString choice = QString("option-style-") + style;
+    click(choice);
+    CHECK(plugin("scoreboard")->settings.value("style") == style);
+    CHECK(panel->findChild<QPushButton *>(choice)->isChecked());
+    if (auto dir = qEnvironmentVariable("TEST_STYLE_DIR"); !dir.isEmpty())
+      CHECK(panel->grab().save(dir + "/panel-" + style + ".png"));
+  }
   click("plugin-session");
   auto *slider = panel->findChild<QSlider *>("option-recentGames");
   CHECK(slider && slider->minimum() == 1 && slider->maximum() == 8);
@@ -764,7 +805,7 @@ static void testSettings(Focus::Gate &gate, Console *console) {
   click("record-overlay");
   QTest::keyClick(record, Qt::Key_X, Qt::ControlModifier);
   CHECK(draft->text() == "Ctrl+X" && !record->isChecked());
-  click("apply-key-overlay");
+  CHECK(!panel->findChild<QPushButton *>("apply-key-overlay"));
   CHECK(assigned[1].text() == "Ctrl+X");
   text("key-overlay", "F3");
   click("record-overlay");
@@ -772,35 +813,51 @@ static void testSettings(Focus::Gate &gate, Console *console) {
   CHECK(record->isChecked());
   QTest::keyClick(record, Qt::Key_G, Qt::ControlModifier | Qt::ShiftModifier);
   CHECK(draft->text() == "Ctrl+Shift+G" && !record->isChecked());
-  CHECK(assigned[1].text() == "F3");
+  CHECK(assigned[1].text() == "Ctrl+Shift+G");
   click("record-overlay");
   QTest::keyClick(record, Qt::Key_Escape);
   CHECK(panel->isVisible() && !record->isChecked() &&
         draft->text() == "Ctrl+Shift+G");
   click("record-overlay");
   shortcut(1);
-  CHECK(panel->isVisible() && draft->text() == assigned[0].text());
+  CHECK(panel->isVisible() && draft->text() == "Ctrl+Shift+G");
   click("record-overlay");
   QTest::keyClick(record, Qt::Key_Bar);
-  CHECK(draft->text() == "Pipe");
+  CHECK(draft->text() == "|" && assigned[1].text() == "Pipe");
   click("record-overlay");
   QTest::keyClick(record, Qt::Key_Delete);
-  CHECK(draft->text() == "off");
+  CHECK(draft->text().isEmpty() && assigned[1].key.isEmpty());
+  CHECK(draft->placeholderText() == "Disabled");
+  text("key-overlay", "F6");
+  text("key-overlay", "");
+  CHECK(draft->text().isEmpty() && assigned[1].key.isEmpty());
   click("record-overlay");
   QTest::keyClick(record, Qt::Key_F7);
   text("key-console", "F8");
   CHECK(panel->findChild<QLineEdit *>("key-overlay")->text() == "F7");
   CHECK(assigned[0].text() == "F8");
   text("key-overlay", "F8");
-  CHECK(assigned[1].text() == "F3" && draft->text() == "F3");
+  CHECK(assigned[1].text() == "F7" && draft->text() == "F7");
   auto *warning = panel->findChild<QLabel *>("waiting");
   CHECK(warning && warning->text().contains("Toggle console"));
-  draft->setText("f7");
-  click("apply-key-overlay");
+  panel->activateWindow();
+  CHECK(QTest::qWaitForWindowActive(panel));
+  draft->setFocus();
+  draft->selectAll();
+  QTest::keyClicks(draft, "f6");
+  CHECK(assigned[1].text() == "F7");
+  record->setFocus();
+  CHECK(assigned[1].text() == "F6" && draft->text() == "F6");
+  draft->setFocus();
+  draft->selectAll();
+  QTest::keyClick(draft, Qt::Key_Backspace);
+  CHECK(assigned[1].text() == "F6");
+  record->setFocus();
+  CHECK(draft->text().isEmpty() && assigned[1].key.isEmpty());
+  text("key-overlay", "f7");
   CHECK(assigned[1].text() == "F7" && draft->text() == "F7");
   CHECK(warning->text().isEmpty());
-  draft->setText("F8");
-  click("apply-key-overlay");
+  text("key-overlay", "F8");
   CHECK(assigned[1].text() == "F7" && draft->text() == "F7");
   click("resetKeys");
   gate.update(Window::Passive);
@@ -1177,6 +1234,48 @@ static void testBingoCard(Launcher *launcher, QWebSocket *game) {
       R"({"Event":"MatchCreated","Data":{"MatchGuid":"bingo"}})");
   CHECK(QTest::qWaitFor([&] { return !clickable(); }));
   game->sendTextMessage(
+      R"({"Event":"MatchInitialized","Data":{"MatchGuid":"bingo"}})");
+  game->sendTextMessage(
+      R"({"Event":"RoundStarted","Data":{"MatchGuid":"bingo"}})");
+  game->sendTextMessage(
+      R"({"Event":"UpdateState","Data":{"MatchGuid":"bingo","Game":{"PlaylistId":13,"TimeSeconds":234},"Players":[{"Name":"Alex","TeamNum":0,"PrimaryId":"Steam|123|0"}]}})");
+  CHECK(QTest::qWaitFor([&] { return hud->isVisible() && !clickable(); }));
+  auto *clicks = button("bingoConsoleClicks");
+  CHECK(clicks && !clicks->isChecked());
+  console->toggle(false);
+  QCoreApplication::processEvents();
+  CHECK(!clickable());
+  clicks->click();
+  CHECK(QTest::qWaitFor(clickable));
+  // Exercise the shared input surface even on the offscreen Qt backend.
+  {
+    PanelSurface surface;
+    surface.resize(400, 320);
+    QWidget cover(&surface);
+    cover.setGeometry(0, 0, 100, 100);
+    surface.show();
+    auto *target = hud->findChild<QLabel *>("cell16");
+    CHECK(target);
+    int hits = 0;
+    surface.hudTarget = [&](QPoint) {
+      ++hits;
+      return target;
+    };
+    QTest::mouseClick(&surface, Qt::LeftButton, {}, {40, 40});
+    CHECK(hits == 0);
+    QTest::mouseClick(&surface, Qt::LeftButton, {}, {140, 140});
+    CHECK(QTest::qWaitFor([&] { return claim["index"] == 16; }, 1500));
+    send({{"type", "ack"}, {"seq", 1}});
+    claim = {};
+  }
+  console->dismiss();
+  CHECK(QTest::qWaitFor([&] { return !clickable(); }));
+  console->toggle(false);
+  CHECK(QTest::qWaitFor(clickable));
+  clicks->click();
+  CHECK(QTest::qWaitFor([&] { return !clickable(); }));
+  console->dismiss();
+  game->sendTextMessage(
       R"({"Event":"MatchDestroyed","Data":{"MatchGuid":"bingo"}})");
   CHECK(QTest::qWaitFor(clickable));
   auto *square = hud->findChild<QLabel *>("cell8");
@@ -1185,7 +1284,7 @@ static void testBingoCard(Launcher *launcher, QWebSocket *game) {
   QTest::mouseClick(square, Qt::LeftButton);
   CHECK(QTest::qWaitFor([&] { return claim["index"] == 8; }, 1500));
   CHECK(claim["checked"].toBool());
-  send({{"type", "ack"}, {"seq", 1}});
+  send({{"type", "ack"}, {"seq", 2}});
   claim = {};
   auto *area = panel->findChild<QScrollArea *>();
   area->ensureWidgetVisible(tile);
@@ -1196,7 +1295,7 @@ static void testBingoCard(Launcher *launcher, QWebSocket *game) {
   CHECK(QTest::qWaitFor([&] { return !claim.isEmpty(); }, 1500));
   CHECK(claim["type"] == "manual" && claim["index"] == 4 &&
         claim["checked"].toBool());
-  send({{"type", "ack"}, {"seq", 2}});
+  send({{"type", "ack"}, {"seq", 3}});
   progress[4] = 1;
   update(true);
   CHECK(
@@ -1459,6 +1558,16 @@ void Focus::watch(QObject &owner, Gate &gate) {
       CHECK(launcher->grab().save(path));
     auto *home = launcher->findChild<QWidget *>("dashboard");
     CHECK(home && home->isVisible());
+    auto *preview = home->findChild<QWidget *>("hudPreview");
+    CHECK(preview && preview->isVisible() && preview->width() > 100);
+    CHECK(preview->accessibleDescription().contains("Scoreboard"));
+    if (auto path = qEnvironmentVariable("TEST_HUD_HOME"); !path.isEmpty()) {
+      launcher->resize(1280, 800);
+      QCoreApplication::processEvents();
+      CHECK(launcher->grab().save(path));
+      launcher->resize(initialSize);
+      QCoreApplication::processEvents();
+    }
     auto *input = home->findChild<QLineEdit *>("homePort");
     auto *savePort = home->findChild<QPushButton *>("savePort");
     auto *cancelPort = home->findChild<QPushButton *>("cancelPort");
@@ -1558,8 +1667,9 @@ void Focus::watch(QObject &owner, Gate &gate) {
     auto *save = options->findChild<QPushButton *>("saveConnection");
     CHECK(!port->isVisible() && !save->isVisible());
     toggleConnection->click();
-    CHECK(port->isVisible() && save->isVisible());
+    CHECK(port->isVisible() && !save->isVisible());
     port->setText("49212");
+    CHECK(save->isVisible());
     toggleConnection->click();
     CHECK(form->isVisible() && !port->isVisible());
     toggleConnection->click();
@@ -1887,10 +1997,16 @@ void Focus::watch(QObject &owner, Gate &gate) {
         CHECK(options->findChild<QPushButton *>("clearPlayer"));
         CHECK(options->findChild<QPushButton *>("editConnection"));
         options->openHome();
+        QCoreApplication::processEvents();
+        const int homeTop = card->mapTo(launcher, QPoint()).y();
         clickWithoutNewWindow(player);
+        QCoreApplication::processEvents();
+        auto *profile = options->findChild<QWidget *>("playerCard");
+        CHECK(profile && profile->mapTo(launcher, QPoint()).y() == homeTop);
         const auto previous = launcher->size();
         for (const auto size :
-             {initialSize, QSize(2520, 1220), QSize(2530, 1384), initialSize}) {
+             {initialSize, QSize(1280, 800), QSize(2520, 1220),
+              QSize(2530, 1384), initialSize}) {
           launcher->resize(size);
           QCoreApplication::processEvents();
           auto *card = options->findChild<QWidget *>("playerCard");
@@ -1910,6 +2026,34 @@ void Focus::watch(QObject &owner, Gate &gate) {
                 dir + "/account-" + QString::number(size.width()) + ".png"));
           CHECK(card->width() > size.width() * 0.9);
           CHECK(card->height() > size.height() / 2);
+          auto *connection = card->findChild<QPushButton *>("editConnection");
+          CHECK(connection && connection->isVisible());
+          CHECK(card->findChild<QLabel *>("connected"));
+          const int bannerHeight = card->height();
+          CHECK(bannerHeight ==
+                viewport->height() -
+                    viewport->widget()->layout()->contentsMargins().bottom());
+          connection->click();
+          QCoreApplication::processEvents();
+          auto *port = options->findChild<QLineEdit *>("webPort");
+          CHECK(port && port->isVisible());
+          CHECK(QTest::qWaitFor(
+              [&] { return viewport->verticalScrollBar()->value() > 0; }, 500));
+          CHECK(card->height() == bannerHeight);
+          CHECK(port->mapTo(options, QPoint()).y() >=
+                card->mapTo(options, QPoint()).y() + card->height());
+          if (auto dir = qEnvironmentVariable("TEST_ACCOUNT_DIR");
+              !dir.isEmpty())
+            CHECK(launcher->grab().save(
+                dir + "/connection-" + QString::number(size.width()) + ".png"));
+          connection->click();
+          CHECK(!port->isVisible());
+          CHECK(QTest::qWaitFor(
+              [&] {
+                return viewport->verticalScrollBar()->value() == 0 &&
+                       card->height() == bannerHeight;
+              },
+              500));
           details->click();
           CHECK(id->isVisible() && id->text() == "Steam|123|0");
           details->click();
@@ -1951,7 +2095,39 @@ void Focus::watch(QObject &owner, Gate &gate) {
     CHECK(!panel->findChild<QPushButton *>("chatSpeedTurbo"));
     click("enableChat");
     CHECK(!panel->findChild<QPushButton *>("saveChat"));
-    panel->findChild<QLineEdit *>("chatMessage1")->clear();
+    auto *draftMessage = panel->findChild<QLineEdit *>("chatMessage1");
+    draftMessage->clear();
+    const auto args = qApp->arguments();
+    const auto chatFile =
+        QFileInfo(args.at(args.indexOf("--layout-file") + 1)).absolutePath() +
+        "/chat.json";
+    // A running game can use a shortcut without leaving the launcher page.
+    click("chatChannel1All");
+    click("chatAutoTeam");
+    auto liveChat = ChatConfig::load(chatFile);
+    CHECK(liveChat.enabled && liveChat.channels.at(0) == "all");
+    CHECK(liveChat.autoChannel == "team" &&
+          liveChat.messages.at(0) == "Good Luck");
+    CHECK(draftMessage->text().isEmpty());
+    // A failed write must leave the checked button on the active channel.
+    const auto backup = chatFile + ".bak";
+    CHECK(QFile::rename(chatFile, backup));
+    CHECK(QDir().mkdir(chatFile));
+    click("chatChannel1Team");
+    const bool reverted =
+        panel->findChild<QPushButton *>("chatChannel1All")->isChecked();
+    CHECK(QDir().rmdir(chatFile));
+    CHECK(QFile::rename(backup, chatFile));
+    CHECK(reverted);
+    auto *second = panel->findChild<QLineEdit *>("chatMessage2");
+    second->selectAll();
+    QTest::keyClicks(second, "Well played");
+    CHECK(ChatConfig::load(chatFile).messages.at(1) == "Well played");
+    CHECK(ChatConfig::load(chatFile).messages.at(0) == "Good Luck");
+    click("chatChannel1Team");
+    click("chatAutoOff");
+    CHECK(ChatConfig::load(chatFile).channels.at(0) == "team");
+    CHECK(ChatConfig::load(chatFile).autoChannel == "off");
     click("done");
     CHECK(panel->isVisible());
     panel->findChild<QLineEdit *>("chatMessage1")->setText("Good Luck");
@@ -1971,7 +2147,12 @@ void Focus::watch(QObject &owner, Gate &gate) {
     CHECK(record->isChecked() && draft->text() == previous);
     QTest::keyClick(record, Qt::Key_F8);
     CHECK(!record->isChecked() && draft->text() == "F8");
-    click("apply-key-chat1");
+    CHECK(assigned[3].text() == "F8");
+    draft->clear();
+    QTest::keyClick(draft, Qt::Key_Return);
+    CHECK(assigned[3].key.isEmpty() && draft->text().isEmpty());
+    click("record-chat1");
+    QTest::keyClick(record, Qt::Key_F8);
     CHECK(assigned[3].text() == "F8");
     click("page-0");
     CHECK(panel->findChild<QLineEdit *>("chatMessage1")->text() == "Good Luck");
@@ -2190,10 +2371,10 @@ void Focus::watch(QObject &owner, Gate &gate) {
     tab("plugin.enable");
     CHECK(menu->count() == 4);
     tab("plugin.set");
-    CHECK(menu->count() == 1 &&
-          menu->item(0)->data(Qt::UserRole) == "plugin.set rivals");
-    QTest::keyClick(input, Qt::Key_Tab);
-    QTest::keyClick(input, Qt::Key_Tab);
+    CHECK(menu->count() == 2 &&
+          menu->item(0)->data(Qt::UserRole) == "plugin.set rivals" &&
+          menu->item(1)->data(Qt::UserRole) == "plugin.set scoreboard");
+    tab("plugin.set rivals");
     CHECK(input->text() == "plugin.set rivals " && menu->count() == 3);
     tab("plugin.set rivals hideSelf t");
     CHECK(input->text() == "plugin.set rivals hideSelf true");

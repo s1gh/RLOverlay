@@ -111,6 +111,19 @@ Overlay::Overlay(const QCommandLineParser &options, Profile &player,
            api.mode == "match" && !api.historyReplay && api.phase != "paused" &&
            !editor && !openPanel();
   };
+  // The full-screen panel catches clicks outside the console on Windows
+  // and Wayland. Only route uncovered, visible card squares to the HUD.
+  if (panelSurface)
+    panelSurface->hudTarget = [this](QPoint point) -> QWidget * {
+      if (!bingoConsoleClicks || !console.isOpen() || openPanel() != &console ||
+          !focus.active || !focus.hudVisible || editor || !bingo.interactive())
+        return nullptr;
+      auto *card = manager.find("bingo");
+      if (!card || !card->isVisible() || !enabled(*card))
+        return nullptr;
+      auto *cell = card->childAt(point - card->placed.topLeft());
+      return cell && cell->property("square").isValid() ? cell : nullptr;
+    };
   panelChanges.setSingleShot(true);
   console.installEventFilter(&panelChanges);
   QObject::connect(&panelChanges, &QTimer::timeout, [this] {
@@ -134,13 +147,12 @@ Overlay::Overlay(const QCommandLineParser &options, Profile &player,
     if (launcher && launcher->options)
       launcher->options->refreshBingo();
   };
+  manager.setDefaultOpacity(console.appearance().widgetOpacity);
   manager.changed = [this] {
     if (auto *p = manager.find("bingo"))
       bingo.render(*p, motion);
     else if (bingo.active())
       bingo.leave();
-    for (auto &plugin : manager.active)
-      plugin->setHudOpacity(console.appearance().widgetOpacity);
     if (mode == "demo" && !demoTracker) {
       for (const auto &plugin : manager.active)
         if (plugin->subscribed("PlayerDemolished")) {
@@ -220,9 +232,11 @@ bool Overlay::inGameMenu() const {
 
 void Overlay::bingoInput(Plugin &plugin) {
   const auto &api = profile.api;
-  const bool clickable =
-      bingo.interactive() && focus.active && !editor && !openPanel() &&
-      (api.phase == "ended" || api.phase == "podium" || inGameMenu());
+  auto *panel = openPanel();
+  const bool menu = api.phase == "ended" || api.phase == "podium" || inGameMenu();
+  const bool viaConsole = bingoConsoleClicks && panel == &console && console.isOpen();
+  const bool clickable = bingo.interactive() && focus.active && !editor &&
+                         ((!panel && menu) || viaConsole);
   plugin.setWindowFlag(Qt::WindowTransparentForInput, !clickable);
 }
 

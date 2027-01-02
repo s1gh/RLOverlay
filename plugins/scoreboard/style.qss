@@ -29,3 +29,27 @@ QLabel[state="orangeDot"] { color: #ffa55d; font-size: 19px; }
 #panel[wide="true"] #phase { color: transparent; background: #90a4c5; }
 #panel[wide="true"] #phase[state="overtime"] { background: #ffdc76; }
 #panel[wide="true"] #clock { font-size: 39px; }
+
+#panel[design="Pinstripe"] #blue, #panel[design="Pinstripe"] #orange { font: 600 54px "Fira Sans"; }
+#panel[design="Pinstripe"] #clock { font: 600 48px "Fira Sans"; }
+#panel[design="Pinstripe"] #blue, #panel[design="Floodlight"] #blue, #panel[design="Pit Wall"] #blue, #teamBlue { color: #73d7ff; }
+#panel[design="Pinstripe"] #orange, #panel[design="Floodlight"] #orange, #panel[design="Pit Wall"] #orange, #teamOrange { color: #ffaf65; }
+
+#panel[design="Pit Wall"] #blue, #panel[design="Pit Wall"] #orange { font-size: 33px; }
+#panel[design="Pit Wall"] #blueShots, #panel[design="Pit Wall"] #blueSaves,
+#panel[design="Pit Wall"] #orangeShots, #panel[design="Pit Wall"] #orangeSaves { font: 600 25px "Fira Sans"; color: white; }
+#panel[design="Pit Wall"] #shotLeft, #panel[design="Pit Wall"] #saveLeft, #teamHeader { font-size: 15px; }
+#teamBlue, #teamOrange { font-size: 22px; }
+#panel[design="Pit Wall"] #clock { font-size: 51px; }
+
+#panel[design="Ticket"] #clock { font: 600 54px "Fira Sans"; color: #081426; }
+#panel[design="Ticket"] #blue, #panel[design="Ticket"] #orange { font: 600 65px "Fira Sans"; }
+#period { color: #081426; font-size: 14px; letter-spacing: 2px; }
+#period[state="overtime"], #panel[design="Ticket"] #clock[state="overtime"] { color: #a44209; }
+
+#panel[design="Floodlight"] #blue, #panel[design="Floodlight"] #orange { font-size: 64px; }
+#panel[design="Floodlight"] #clock { font: 600 46px "Fira Sans"; }
+#panel[design="Floodlight"] #blueShots, #panel[design="Floodlight"] #orangeShots,
+#panel[design="Floodlight"] #blueSaves, #panel[design="Floodlight"] #orangeSaves { font: 600 18px "Fira Sans"; }
+#shotsBarBlue, #savesBarBlue { background: #73d7ff; }
+#shotsBarOrange, #savesBarOrange { background: #ffaf65; }

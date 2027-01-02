@@ -53,13 +53,23 @@ bool ChatConfig::save(const QString &path) const {
                          {"messages", QJsonArray::fromStringList(messages)}});
 }
 
-Chat::Chat(const QString &file) : config(ChatConfig::load(file)) {
+Chat::Chat(const QString &file) : config(ChatConfig::load(file)), path(file) {
   timer.setSingleShot(true);
   timer.setTimerType(Qt::PreciseTimer);
   QObject::connect(&timer, &QTimer::timeout, [this] { advance(); });
 }
 
 Chat::~Chat() { cancel(); }
+
+bool Chat::apply(const ChatConfig &next) {
+  if (config == next)
+    return true;
+  if (!next.save(path))
+    return false;
+  cancel();
+  config = next;
+  return true;
+}
 
 void Chat::cancel() {
   timer.stop();

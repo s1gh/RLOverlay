@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(RLOverlay VERSION 0.1.21 LANGUAGES CXX)
+project(RLOverlay VERSION 0.1.22 LANGUAGES CXX)
 find_package(ZLIB REQUIRED)
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -13,7 +13,7 @@ add_library(keybindings STATIC src/bindings.cpp)
 target_link_libraries(keybindings PUBLIC Qt6::Core)
 add_library(overlay_widgets STATIC
   src/applog.cpp src/gamesetup.cpp src/setupview.cpp src/api.cpp src/events.cpp src/console.cpp src/consolecommands.cpp src/layout.cpp src/layoutstore.cpp src/platform.cpp
-  src/motion.cpp src/chat.cpp src/plugins.cpp src/plugin.cpp src/manifest.cpp src/overview.cpp src/package.cpp src/installedplugins.cpp src/luabindings.cpp src/widgetrenderer.cpp src/widgetlayout.cpp src/option.cpp src/metrics.cpp)
+  src/motion.cpp src/chat.cpp src/plugins.cpp src/bingotile.cpp src/plugin.cpp src/manifest.cpp src/overview.cpp src/package.cpp src/installedplugins.cpp src/luabindings.cpp src/widgetrenderer.cpp src/widgetlayout.cpp src/option.cpp src/metrics.cpp)
 target_include_directories(overlay_widgets PUBLIC src PRIVATE ${LUA_INCLUDE_DIR})
 target_link_libraries(overlay_widgets PUBLIC keybindings Qt6::Sql Qt6::Widgets PRIVATE Qt6::Svg Qt6::Concurrent ZLIB::ZLIB ${LUA_LIBRARIES})
 
@@ -21,7 +21,7 @@ file(GLOB release_notes CONFIGURE_DEPENDS RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}"
 qt_add_resources(overlay_widgets hudassets PREFIX "/" FILES
   ${release_notes}
   sdk/plugin.schema.json assets/chat.svg plugins/bingo/cup.svg plugins/bingo/shield.svg
-  fonts/FiraSansCondensed-HeavyItalic.ttf fonts/FiraSans-SemiBold.ttf assets/player-field.svg assets/player-stadium.png assets/night-match.png
+  fonts/FiraSansCondensed-HeavyItalic.ttf fonts/FiraSans-SemiBold.ttf assets/player-field.svg assets/hud-pitch.svg assets/player-stadium.png assets/night-match.png
   assets/platforms/steam.svg assets/platforms/epic.svg assets/platforms/switch.svg
   assets/platforms/xbox.svg assets/platforms/playstation.svg)
 add_library(overlay_app OBJECT src/main.cpp src/overlay.cpp src/launcher.cpp src/dispatch.cpp src/boostmonitor.cpp src/eventtrace.cpp src/commands.cpp
@@ -149,6 +149,10 @@ if(BUILD_TESTING)
       TIMEOUT 10)
   endforeach()
   add_test(NAME applog_verbose COMMAND applog_tests --verbose)
+  # Bundled plugin manifests are checked against the running Core version.
+  foreach(name plugin plugins overview sdk bingo)
+    target_compile_definitions(${name}_tests PRIVATE RLO_VERSION="${PROJECT_VERSION}")
+  endforeach()
   target_sources(overview_tests PRIVATE src/overviewform.cpp src/settingscontrols.cpp)
   target_link_libraries(overview_tests PRIVATE Qt6::Svg)
   target_sources(bingo_tests PRIVATE src/bingo.cpp)

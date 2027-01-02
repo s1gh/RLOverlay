@@ -7,6 +7,7 @@
 #include <QJsonDocument>
 #include <QTemporaryDir>
 #include <QSqlQuery>
+#include <QTest>
 
 int main(int argc, char **argv) {
   QCoreApplication app(argc, argv);
@@ -108,18 +109,35 @@ int main(int argc, char **argv) {
       auto guest = rival;
       guest["PrimaryId"] = "Epic|789|0";
       auto joined = data;
-      joined["Players"] = QJsonArray{me, guest};
+      auto renamed = me;
+      renamed["Name"] = "Changed under lock";
+      joined["Players"] = QJsonArray{renamed, guest};
       QSqlQuery timeout;
       CHECK(timeout.exec("PRAGMA busy_timeout=1500"));
       timeout.finish();
       QElapsedTimer elapsed;
       elapsed.start();
       p.observe("UpdateState", joined);
+      CHECK(p.playerName() == "Changed under lock");
+      p.api.mode = "match";
+      p.api.spectating = true;
+      CHECK(p.rememberFinish());
+      QCoreApplication::processEvents();
       CHECK(elapsed.elapsed() < 500 && p.api.opponents.isEmpty());
       CHECK(timeout.exec("PRAGMA busy_timeout") && timeout.next());
       CHECK(timeout.value(0).toInt() == 1500);
       timeout.finish();
       CHECK(lock.exec("ROLLBACK"));
+      CHECK(QTest::qWaitFor(
+          [&] {
+            QSqlQuery check(otherDb);
+            return check.exec("SELECT display_name,match_id FROM "
+                              "identity,last_finish") &&
+                   check.next() &&
+                   check.value(0).toString() == "Changed under lock" &&
+                   check.value(1).toString() == "one";
+          },
+          2000));
       p.observe("UpdateState", joined);
       CHECK(p.api.opponents["Epic|789|0"].toInt(-1) == 0);
     }
@@ -141,7 +159,6 @@ int main(int argc, char **argv) {
     CHECK(p.playerStatus(true) == "Playing as Twin (Steam).");
     p.api.mode = "match";
     p.api.spectating = true;
-    CHECK(p.rememberFinish());
     CHECK(!p.rememberFinish());
     p.observe("Disconnected", {});
     CHECK(p.console("player.status").contains("Waiting for game data"));

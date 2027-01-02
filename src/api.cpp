@@ -7,8 +7,11 @@
 #include <QSqlError>
 #include <QSqlQuery>
 #include <QSqlRecord>
+#include <QtConcurrentRun>
+#include <QUuid>
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 const QStringList Api::rawEvents = {
     "UpdateState",         "BallHit",          "BoostPickup",
@@ -105,6 +108,8 @@ bool Profile::valid(const QString &id) {
 }
 
 Profile::Profile(QString path) {
+  QObject::connect(&writer, &QFutureWatcher<void>::finished, &writer,
+                   [this] { saveMetadata(); });
   db = QSqlDatabase::addDatabase("QSQLITE");
   db.setDatabaseName(path);
   if (!db.open()) {
@@ -139,6 +144,59 @@ Profile::Profile(QString path) {
   }
 }
 
+Profile::~Profile() { drainMetadata(); }
+
+void Profile::Metadata::write(QSqlDatabase connection) const {
+  if (!name.isEmpty()) {
+    QSqlQuery query(connection);
+    query.prepare("UPDATE identity SET display_name=? WHERE slot=1 AND player=?");
+    query.addBindValue(name);
+    query.addBindValue(player);
+    if (!query.exec())
+      qWarning() << "Cannot save display name" << query.lastError();
+  }
+  if (!finish.isEmpty()) {
+    QSqlQuery query(connection);
+    query.prepare("INSERT OR REPLACE INTO last_finish VALUES(1,?,?)");
+    query.addBindValue(finish);
+    query.addBindValue(spectating);
+    if (!query.exec())
+      qWarning() << "Cannot save last match finish" << query.lastError();
+  }
+}
+
+void Profile::saveMetadata() {
+  // Coalesce changes while a write is outstanding. Only the latest display
+  // name and match finish need to survive a restart.
+  if (writer.isRunning() || (pending.name.isEmpty() && pending.finish.isEmpty()))
+    return;
+  const auto data = std::exchange(pending, Metadata{});
+  const auto path = db.databaseName();
+  if (path == ":memory:" || path.isEmpty()) {
+    data.write(db);
+    return;
+  }
+  writer.setFuture(QtConcurrent::run([path, data] {
+    // Qt SQL connections and their queries belong to the creating thread.
+    const auto id = QUuid::createUuid().toString();
+    const auto remove = qScopeGuard([&] { QSqlDatabase::removeDatabase(id); });
+    auto connection = QSqlDatabase::addDatabase("QSQLITE", id);
+    connection.setDatabaseName(path);
+    connection.setConnectOptions("QSQLITE_BUSY_TIMEOUT=3000");
+    if (!connection.open()) {
+      qWarning() << "Cannot open profile for saving" << connection.lastError();
+      return;
+    }
+    data.write(connection);
+  }));
+}
+
+void Profile::drainMetadata() {
+  writer.waitForFinished();
+  saveMetadata();
+  writer.waitForFinished();
+}
+
 // Only the last finish is needed to recognize looping highlights on restart.
 bool Profile::rememberFinish() {
   if (guid.isEmpty() || guid == api.finishedId || api.mode != "match" ||
@@ -146,12 +204,9 @@ bool Profile::rememberFinish() {
     return false;
   api.finishedId = guid;
   api.finishedSpectating = api.spectating;
-  QSqlQuery q(db);
-  q.prepare("INSERT OR REPLACE INTO last_finish VALUES(1,?,?)");
-  q.addBindValue(guid);
-  q.addBindValue(api.spectating);
-  if (!q.exec())
-    qWarning() << "Cannot save last match finish" << q.lastError();
+  pending.finish = guid;
+  pending.spectating = api.spectating;
+  saveMetadata();
   return true;
 }
 
@@ -207,12 +262,11 @@ void Profile::refresh() {
   const auto name = api.me.value("Name").toString();
   if (!name.isEmpty() && name != lastName && !inReplay()) {
     lastName = name;
-    QSqlQuery save(db);
-    save.prepare("UPDATE identity SET display_name=? WHERE slot=1 AND player=?");
-    save.addBindValue(name);
-    save.addBindValue(api.player);
-    if (!save.exec())
-      qWarning() << "Cannot save display name" << save.lastError();
+    pending.player = api.player;
+    pending.name = name;
+    // Finish processing this roster before starting a competing SQLite write.
+    QMetaObject::invokeMethod(&writer, [this] { saveMetadata(); },
+                              Qt::QueuedConnection);
   }
   int team = api.me.value("TeamNum").toInt(-1);
   if (api.historyReplay || (team != 0 && team != 1) || guid.isEmpty() ||
@@ -293,6 +347,8 @@ bool Profile::resetHistory() {
 }
 
 bool Profile::resetAll() {
+  // A late finish must not repopulate a reset profile.
+  drainMetadata();
   if (!db.transaction())
     return false;
   QSqlQuery query(db);
@@ -410,18 +466,29 @@ QList<QPair<QString, QString>> Profile::accounts() const {
 }
 
 QString Profile::selectAccount(const QString &id) {
+  QString name;
   if (!id.isEmpty()) {
     const auto players = accounts();
-    if (std::none_of(players.begin(), players.end(),
-                     [&](const auto &entry) { return entry.first == id; }))
+    const auto player =
+        std::find_if(players.begin(), players.end(),
+                     [&](const auto &entry) { return entry.first == id; });
+    if (player == players.end())
       return "That account is no longer available.";
+    name = player->second;
   }
+  // If an older name can still land after this selection, queue the
+  // selection's name behind it, even if it finishes during q.exec().
+  const bool writing = writer.isRunning();
   QSqlQuery q(db);
-  q.prepare("INSERT OR REPLACE INTO identity(slot,player) VALUES(1,?)");
+  q.prepare("INSERT OR REPLACE INTO identity(slot,player,display_name) "
+            "VALUES(1,?,?)");
   q.addBindValue(id.isEmpty() ? QStringLiteral("") : id);
+  q.addBindValue(name);
   if (!q.exec())
     return "Cannot save profile.";
-  lastName.clear();
+  pending.player = id;
+  pending.name = writing ? name : QString();
+  lastName = name;
   api.player = id;
   reported = Detection::Waiting;
   counts = {};

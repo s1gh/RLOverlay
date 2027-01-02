@@ -1,0 +1,24 @@
+<svg viewBox="0 0 375 212" xmlns="http://www.w3.org/2000/svg">
+<defs>
+<linearGradient id="sky" x2="0" y2="1">
+<stop stop-color="#091930"/>
+<stop offset="1" stop-color="#22557b"/>
+</linearGradient>
+<linearGradient id="grass" x2="0" y2="1">
+<stop stop-color="#17475a"/>
+<stop offset="1" stop-color="#16615a"/>
+</linearGradient>
+</defs>
+<path fill="url(#sky)" d="M0 0h375v212H0z"/>
+<path d="M0 58Q180 145 375 58V151H0Z" fill="#112d4a"/>
+<path fill="none" stroke="#4476a1" stroke-width="2" stroke-dasharray="2 5" d="M0 72Q182 153 375 72M0 80Q182 161 375 80M0 99Q182 169 375 99M0 108Q182 173 375 108"/>
+<path d="M0 58Q180 145 375 58M0 90Q185 161 375 90" stroke="#427ba6" stroke-width="2" fill="none"/>
+<path d="M0 57Q46 78 101 92M279 91Q334 76 375 57" stroke="#85dfff" stroke-width="2.5" fill="none"/>
+<path d="M0 144H375V212H0z" fill="url(#grass)"/>
+<path d="M113 144 0 212h68l74-68M233 144l74 68h68l-113-68M174 144l-15 68h57l-15-68" opacity=".31" fill="#0e393e"/>
+<g fill="none" stroke="#76b9ba" opacity=".8">
+<path d="M0 145H375M187 145v67M0 186h375"/>
+<ellipse cx="187" cy="186" rx="61" ry="16"/>
+<path d="M139 144v-25h96v25M145 144v-20h84v20"/>
+</g>
+</svg>

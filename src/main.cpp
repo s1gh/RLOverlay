@@ -5,6 +5,7 @@
 #include <QApplication>
 #include <QIcon>
 #include <QSocketNotifier>
+#include <QScopeGuard>
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #ifdef Q_OS_WIN
@@ -142,6 +143,7 @@ int main(int argc, char **argv) {
   QCommandLineParser cli;
   addOptions(cli);
   cli.process(app);
+  const auto drainLog = qScopeGuard(AppLog::stop);
   // Commands and timed runs keep their stdout/stderr contract for scripts.
   if (cli.value("mode") == "live" && !cli.isSet("preview") &&
       !cli.isSet("duration") && !cli.isSet("diagnostics") &&

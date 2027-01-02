@@ -29,6 +29,8 @@ QPushButton *button(const QString &text, const QString &id,
                     std::function<void()> action, const QString &style = {});
 QHBoxLayout *row(QBoxLayout *parent, const QString &title = {});
 void separator(QBoxLayout *box);
+void restoreDefaults(QVBoxLayout *body, const QString &id,
+                     std::function<void()> reset);
 QVBoxLayout *editorWithPreview(QVBoxLayout *body, QWidget *preview);
 QVBoxLayout *playerIntro(QVBoxLayout *body);
 QLineEdit *field(QHBoxLayout *line, const QString &value, const QString &id,

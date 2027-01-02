@@ -5,11 +5,14 @@
 #include <QJsonObject>
 #include <QSaveFile>
 
-inline bool saveJson(const QString &path, const QJsonObject &data) {
-  if (!QDir().mkpath(QFileInfo(path).absolutePath()))
+inline bool stageJson(QSaveFile &file, const QJsonObject &data) {
+  if (!QDir().mkpath(QFileInfo(file.fileName()).absolutePath()))
     return false;
-  QSaveFile file(path);
   const auto bytes = QJsonDocument(data).toJson();
-  return file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size() &&
-         file.commit();
+  return file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size();
+}
+
+inline bool saveJson(const QString &path, const QJsonObject &data) {
+  QSaveFile file(path);
+  return stageJson(file, data) && file.commit();
 }

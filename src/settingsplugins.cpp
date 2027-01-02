@@ -18,6 +18,7 @@
 #include <QScrollBar>
 #include <QShortcut>
 #include <QSlider>
+#include <QSignalBlocker>
 #include <QSvgRenderer>
 #include <QVBoxLayout>
 #include <algorithm>
@@ -276,7 +277,15 @@ void Settings::pluginPage(QVBoxLayout *body) {
 
   auto *views = row(details);
   views->setSpacing(14);
-  auto *group = new QButtonGroup(views);
+  auto *strip = new QFrame;
+  strip->setObjectName("pluginTabs");
+  strip->setProperty("single", chat);
+  strip->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+  auto *segments = new QHBoxLayout(strip);
+  segments->setContentsMargins(3, 3, 3, 3);
+  segments->setSpacing(3);
+  views->addWidget(strip);
+  auto *group = new QButtonGroup(strip);
   for (bool visibility : {false, true}) {
     if (chat && visibility)
       continue;
@@ -292,8 +301,10 @@ void Settings::pluginPage(QVBoxLayout *body) {
         "pluginTab");
     tab->setCheckable(true);
     tab->setChecked(chat || editingVisibility == visibility);
+    tab->setEnabled(!chat);
+    tab->setFocusPolicy(Qt::TabFocus);
     group->addButton(tab);
-    views->addWidget(tab);
+    segments->addWidget(tab, 1);
   }
   views->addStretch();
   if (chat) {
@@ -332,12 +343,12 @@ void Settings::pluginPage(QVBoxLayout *body) {
   if (editingVisibility) {
     addNotice();
     if (plugin) {
-      visibilityPage(details, *plugin, true);
+      visibilityPage(details, views, *plugin, true);
     } else {
       // Use the same isolated sample as Overview, without enabling the HUD.
       WidgetPreview preview(app.manager, id, app.profile.api.display,
                             app.rendering, app.console.appearance());
-      visibilityPage(details, preview.sample(), false);
+      visibilityPage(details, views, preview.sample(), false);
     }
     details->addStretch();
     return;
@@ -391,7 +402,48 @@ void Settings::pluginPage(QVBoxLayout *body) {
           }
           refreshPluginOptions(app.manager.setOption(id, key, text));
         };
-        optionRow(details, scroll, key, option, value, change);
+        if (key == "style" && plugin->hasDesigns() &&
+            option.choices.size() <= 5) {
+          details->addWidget(label(option.label, "rowTitle"));
+          auto *choices = row(details);
+          choices->setSpacing(6);
+          // Render the same sample match for every choice, without changing
+          // the active HUD or calling into the live script.
+          WidgetPreview thumbnails(app.manager, id, app.profile.api.display,
+                                   "competitive", app.console.appearance(),
+                                   false);
+          auto &demo = thumbnails.sample();
+          for (const auto &choice : option.choices) {
+            demo.settings[key] = choice;
+            demo.deliver("SettingsChanged", demo.settings, false);
+            demo.place(demo.original);
+            auto *pick = button(
+                {}, "option-style-" + choice,
+                [change, choice] { change(choice); }, "overviewChoice");
+            pick->setCheckable(true);
+            pick->setChecked(choice == value.toString());
+            pick->setAccessibleName(choice);
+            pick->setToolTip(choice);
+            pick->setMinimumHeight(80);
+            pick->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+            auto *stack = new QVBoxLayout(pick);
+            stack->setContentsMargins(3, 4, 3, 5);
+            stack->setSpacing(3);
+            auto *image = new QLabel;
+            image->setAlignment(Qt::AlignCenter);
+            auto icon = demo.grab().scaled(160, 72, Qt::KeepAspectRatio,
+                                           Qt::SmoothTransformation);
+            icon.setDevicePixelRatio(2);
+            image->setPixmap(icon);
+            stack->addWidget(image, 1);
+            auto *caption = label(choice, "hint");
+            caption->setAlignment(Qt::AlignCenter);
+            stack->addWidget(caption);
+            choices->addWidget(pick, 1);
+          }
+        } else {
+          optionRow(details, scroll, key, option, value, change);
+        }
       }
   }
   if (sample.error.isEmpty()) {
@@ -401,7 +453,7 @@ void Settings::pluginPage(QVBoxLayout *body) {
     line->setContentsMargins(14, 10, 14, 10);
     auto *copy = new QVBoxLayout;
     copy->setSpacing(3);
-    copy->addWidget(label("Show widget", "rowTitle"));
+    copy->addWidget(label("Visibility", "rowTitle"));
     const auto &visibility = (plugin ? *plugin : sample).visibilityOptions();
     QStringList active;
     for (const auto &key : WidgetVisibility::keys)
@@ -421,30 +473,62 @@ void Settings::pluginPage(QVBoxLayout *body) {
   }
 }
 
-void Settings::visibilityPage(QVBoxLayout *body, const Plugin &plugin,
-                              bool enabled) {
+void Settings::visibilityPage(QVBoxLayout *body, QHBoxLayout *views,
+                              const Plugin &plugin, bool enabled) {
   if (!plugin.error.isEmpty()) {
     body->addWidget(label(plugin.error));
     return;
   }
   const auto id = plugin.id;
   const auto options = plugin.visibilityOptions();
-  auto *head = row(body);
-  head->addWidget(label("SHOW WIDGET", "section"));
-  head->addStretch();
-  auto *reset = button(
-      "Reset visibility", "resetVisibility",
-      [this, id] { refreshPluginOptions(app.manager.saveVisibility(id, {})); },
-      "quiet");
-  reset->setEnabled(!options.overrides.isEmpty());
-  head->addWidget(reset);
   if (!enabled)
     body->addWidget(
-        label("These choices take effect when you enable the plugin.", "hint"));
-  if (plugin.hasVisibilityRule())
-    body->addWidget(
-        label("The plugin can also hide itself when its conditions aren't met.",
-              "hint"));
+        label("These settings apply when you enable the plugin.", "hint"));
+  auto *reset = button(
+      "Reset visibility", "resetVisibility",
+      [this, id] { refreshPluginOptions(app.manager.saveVisibility(id, {}, true)); },
+      "quiet");
+  views->addWidget(reset);
+  auto updateReset = [this, id, reset, custom = !options.overrides.isEmpty()] {
+    reset->setVisible(custom || app.manager.hasOpacityOverride(id));
+  };
+  updateReset();
+  auto *opacity = row(body);
+  auto *slider = new QSlider(Qt::Horizontal);
+  slider->setObjectName("pluginOpacity");
+  slider->setAccessibleName("Widget opacity");
+  slider->setRange(10, 100);
+  slider->setTracking(false);
+  slider->setValue(app.manager.opacity(id));
+  slider->setMinimumHeight(38);
+  slider->setMaximumWidth(240);
+  const auto hint = QString("Default opacity is %1%.")
+                        .arg(app.manager.defaultOpacity(id));
+  slider->setToolTip(hint);
+  slider->setAccessibleDescription(hint);
+  auto *percent = label({}, "rowTitle");
+  percent->setFixedWidth(72);
+  percent->setAlignment(Qt::AlignCenter);
+  // Keep the value aligned with the visibility switches below.
+  opacity->addWidget(label("Opacity", "rowTitle"), 1);
+  opacity->addWidget(slider, 2);
+  opacity->addWidget(percent);
+  auto display = [percent](int value) {
+    percent->setText(QString::number(value) + "%");
+  };
+  display(slider->value());
+  connect(slider, &QSlider::sliderMoved, percent, display);
+  connect(slider, &QSlider::valueChanged, slider,
+          [this, id, slider, display, updateReset](int value) {
+            const auto error = app.manager.saveOpacity(id, value);
+            if (!error.isEmpty()) {
+              const QSignalBlocker block(slider);
+              slider->setValue(app.manager.opacity(id));
+            }
+            display(slider->value());
+            updateReset();
+            message->setText(error);
+          });
 
   auto add = [this, body, id, options](const QString &key,
                                        const QString &hint = {}) {
@@ -476,12 +560,23 @@ void Settings::visibilityPage(QVBoxLayout *body, const Plugin &plugin,
     line->addWidget(toggle);
   };
   separator(body);
+  body->addWidget(label("LIVE MATCHES", "section"));
   add("match", "Includes countdowns, pauses and overtime.");
   add("goalReplay");
   add("postMatch", "Podium, final scoreboard and highlights.");
-  add("spectator", "Extends the match choices above to spectators.");
+  add("spectator", "Use the same settings when you spectate.");
   separator(body);
+  body->addWidget(label("PRACTICE AND REPLAYS", "section"));
   add("freeplay");
   add("training");
   add("savedReplay");
+
+  if (plugin.hasVisibilityRule()) {
+    QString hint = "This plugin controls when it appears in the selected modes.";
+    if (id == "scoreboard")
+      hint = "The scoreboard needs both the score and the game clock.";
+    else if (id == "rivals")
+      hint = "Déjà Vu appears when at least one other player is present.";
+    body->addWidget(label(hint, "hint"));
+  }
 }

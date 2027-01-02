@@ -63,7 +63,7 @@ QString installScript(const QJsonArray &bindings, QStringList &conflicts,
       break;
     }
     if (taken) {
-      conflicts << key.text();
+      conflicts << key.display();
       continue;
     }
     // Only fixed action names and validated key tokens reach Lua.
@@ -153,14 +153,14 @@ static void assignHypr(const Bindings &keys) {
     if (key.key.isEmpty())
       continue;
     ++enabled;
-    missing << key.text();
+    missing << key.display();
     for (auto entry : current) {
       auto b = entry.toObject();
       if (b["description"].toString() ==
               QString("RLOverlay temporary %1").arg(key.name) &&
           matches(b, key)) {
         missing.removeLast();
-        bound.append(QString("%1 %2").arg(key.name, key.text()));
+        bound.append(QString("%1 %2").arg(key.name, key.display()));
         break;
       }
     }
@@ -303,7 +303,7 @@ struct Portal : QObject {
     QStringList assigned, missing;
     for (const auto &key : keys)
       if (!key.key.isEmpty())
-        missing << key.text();
+        missing << key.display();
     for (guint i = 0; i < list->len; i++) {
       auto *entry = static_cast<XdpGlobalShortcutAssigned *>(list->pdata[i]);
       auto id = xdp_global_shortcut_assigned_get_shortcut_id(entry);
@@ -313,7 +313,7 @@ struct Portal : QObject {
       if (!index || keys[index - 1].key.isEmpty())
         continue;
       if (!trigger.isEmpty())
-        missing.removeOne(keys[index - 1].text());
+        missing.removeOne(keys[index - 1].display());
       assigned.append(QString(id) + " " +
                       (trigger.isEmpty() ? "(no trigger reported)" : trigger));
     }

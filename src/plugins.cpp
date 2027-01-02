@@ -55,9 +55,15 @@ Plugins::Plugins(QDir directory, QString configPath, Api &game,
     // The worker only receives a snapshot, never Lua or widget objects.
     dirty = false;
     writing = true;
-    writer.setFuture(QtConcurrent::run([path = file, data = snapshot(saved)] {
-      return saveJson(path, data);
-    }));
+    publication.superseded = false;
+    writer.setFuture(QtConcurrent::run(
+        [path = file, data = snapshot(saved), &state = publication] {
+          QSaveFile output(path);
+          const bool staged = stageJson(output, data);
+          QMutexLocker guard(&state.mutex);
+          // A newer explicit save can win while this copy is being written.
+          return state.superseded || (staged && output.commit());
+        }));
   });
   QObject::connect(&writer, &QFutureWatcher<bool>::finished, [this] {
     if (!writing || !writer.isFinished())
@@ -66,17 +72,17 @@ Plugins::Plugins(QDir directory, QString configPath, Api &game,
     finishWrite();
     if (changedWhileWriting && !timer.isActive())
       timer.start();
-    if (!writer.result() && warning)
+    if (!publication.superseded && !writer.result() && warning)
       warning("Could not save plugin data in " + this->file);
   });
 }
 
-// Explicit edits, resets and shutdown must never be overtaken by an older save.
+// Only shutdown needs to wait for an unfinished worker.
 void Plugins::finishWrite() {
   if (!writing)
     return;
   writer.waitForFinished();
-  if (!writer.result())
+  if (!publication.superseded && !writer.result())
     dirty = true;
   writing = false;
 }
@@ -149,9 +155,19 @@ QJsonObject Plugins::snapshot(const QJsonObject &config) const {
   return updated;
 }
 
+bool Plugins::publishConfig(const QJsonObject &data) {
+  QSaveFile output(file);
+  if (!stageJson(output, data))
+    return false;
+  QMutexLocker guard(&publication.mutex);
+  if (!output.commit())
+    return false;
+  publication.superseded = true;
+  return true;
+}
+
 bool Plugins::writeConfig(const QJsonObject &config) {
-  finishWrite();
-  return saveJson(file, snapshot(config));
+  return publishConfig(snapshot(config));
 }
 
 void Plugins::collectStorage() {
@@ -206,6 +222,8 @@ std::unique_ptr<Plugin> Plugins::makePreview(const QString &id, Api &sample,
     widget->setParent(parent);
     widget->show();
   }
+  if (widget->error.isEmpty())
+    widget->setHudOpacity(opacity(id));
   initialize(*widget, sample, parent != nullptr);
   widget->deliver("Preview", Events::match(sample), true);
   return widget;
@@ -236,8 +254,7 @@ void Plugins::resetMatch() {
 }
 
 bool Plugins::resetAll() {
-  finishWrite();
-  if (!saveJson(file, {}))
+  if (!publishConfig({}))
     return false;
   timer.stop();
   dirty = false;
@@ -265,7 +282,6 @@ QString Plugins::loadImpl(QString id, std::optional<bool> enable,
     return "No plugins in " + root.absolutePath();
   if (!id.isEmpty() && !ids.contains(id))
     return "Unknown plugin: " + id;
-  finishWrite();
   if (dirty && !save())
     return "Could not save plugin data";
   decltype(active) next;
@@ -314,6 +330,7 @@ QString Plugins::loadImpl(QString id, std::optional<bool> enable,
         warning(message);
       continue;
     }
+    p->setHudOpacity(opacity(key));
     next.push_back(std::move(p));
   }
   if (clearStorage) {
@@ -537,8 +554,46 @@ QString Plugins::execute(const QString &line) {
   return "Unknown plugin command";
 }
 
+void Plugins::setDefaultOpacity(int percent) {
+  widgetOpacity = percent;
+  for (const auto &plugin : active)
+    plugin->setHudOpacity(opacity(plugin->id));
+}
+
+int Plugins::defaultOpacity(const QString &id) const {
+  // The scoreboard covers Rocket League's own score and clock.
+  return id == "scoreboard" ? 100 : widgetOpacity;
+}
+
+int Plugins::opacity(const QString &id) const {
+  const int value = saved.value(id).toObject().value("opacity").toInt(-1);
+  return value >= 10 && value <= 100 ? value : defaultOpacity(id);
+}
+
+bool Plugins::hasOpacityOverride(const QString &id) const {
+  return saved.value(id).toObject().contains("opacity");
+}
+
+QString Plugins::saveOpacity(const QString &id, int percent) {
+  auto *plugin = find(id);
+  if (!plugin && !installedIds().contains(id))
+    return "Unknown plugin: " + id;
+  if (percent < 10 || percent > 100)
+    return "Choose an opacity between 10% and 100%.";
+  auto config = saved.value(id).toObject();
+  if (percent == defaultOpacity(id))
+    config.remove("opacity");
+  else
+    config["opacity"] = percent;
+  if (!commit(id, config))
+    return "Could not save widget opacity.";
+  if (plugin)
+    plugin->setHudOpacity(percent);
+  return {};
+}
+
 QString Plugins::saveVisibility(const QString &id,
-                                const QJsonObject &overrides) {
+                                const QJsonObject &overrides, bool resetOpacity) {
   auto *p = find(id);
   if (!p && !installedIds().contains(id))
     return "Unknown plugin: " + id;
@@ -546,12 +601,16 @@ QString Plugins::saveVisibility(const QString &id,
     if (!WidgetVisibility::keys.contains(it.key()) || !it.value().isBool())
       return "Invalid visibility setting: " + it.key();
   auto config = saved.value(id).toObject();
+  if (resetOpacity)
+    config.remove("opacity");
   if (overrides.isEmpty())
     config.remove("visibility");
   else
     config["visibility"] = overrides;
   if (!commit(id, config))
     return "Could not save widget visibility.";
+  if (p && resetOpacity)
+    p->setHudOpacity(defaultOpacity(id));
   if (p && p->applyVisibility(overrides) && visibilityChanged)
     visibilityChanged();
   return {};
@@ -595,15 +654,23 @@ QString Plugins::saveSettings(Plugin &plugin, const QJsonObject &settings,
     if (plugin.defaults.value(it.key()) != it.value())
       overrides.insert(it.key(), it.value());
   config["settings"] = overrides;
-  if (resetVisibility)
+  if (resetVisibility) {
     config.remove("visibility");
+    config.remove("opacity");
+  }
   if (!commit(id, config))
     return "Could not save plugin settings";
+  const bool redesign = plugin.hasDesigns() && plugin.settings.value("style") !=
+                                                   settings.value("style");
   plugin.settings = settings;
   const bool wasVisible = plugin.visibleInMatch();
-  if (resetVisibility)
+  if (resetVisibility) {
     plugin.applyVisibility({});
+    plugin.setHudOpacity(defaultOpacity(id));
+  }
   plugin.deliver("SettingsChanged", settings, false);
+  if (redesign && changed)
+    changed();
   if (visibilityChanged && wasVisible != plugin.visibleInMatch())
     visibilityChanged();
   return plugin.error.isEmpty()
