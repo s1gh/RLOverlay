@@ -10,10 +10,11 @@
     },
     {
       "id": "bingo",
-      "version": "1.2.1",
+      "version": "1.3.0",
       "api": 1,
+      "minCore": "0.1.22",
       "repository": "s1gh/RLOverlay",
-      "sha256": "a3cb413a0fcfd6a1c87183f7406bf68c964d62705e5253adf8bb4e5d630b213a"
+      "sha256": "87d2b858d4b4d8f02bbab5ac74ee91560845dc9303a4f6661f137a49366427e2"
     },
     {
       "id": "demos",
